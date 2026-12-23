@@ -383,6 +383,7 @@ func (h *Hub) commandUpdate(ctx context.Context, d *device, u *pb.CommandUpdate)
 		return nil
 	}
 	var changed *store.Command
+	first := false
 	err := h.st.Tx(ctx, func(tx pgx.Tx) error {
 		// The device id in the condition keeps one device from answering for another.
 		c, err := store.One[store.Command](ctx, tx, `SELECT * FROM commands WHERE id=$1 AND device_id=$2 FOR UPDATE`, u.GetCommandId(), d.id)
@@ -390,6 +391,11 @@ func (h *Hub) commandUpdate(ctx context.Context, d *device, u *pb.CommandUpdate)
 			return err
 		}
 		// A result that arrives after expiry is still what really happened.
+		if c.State == state && c.Finished() && len(c.LogLines) == 0 && len(u.GetLogLines()) > 0 {
+			c.LogLines, changed = lines(u.GetLogLines()), c
+			_, err = tx.Exec(ctx, `UPDATE commands SET log_lines=$2 WHERE id=$1`, c.ID, c.LogLines)
+			return err
+		}
 		if c.Finished() && (c.State != "expired" || state == "accepted") || c.State == "accepted" && state == "accepted" {
 			return nil
 		}
@@ -401,13 +407,13 @@ func (h *Hub) commandUpdate(ctx context.Context, d *device, u *pb.CommandUpdate)
 		if state != "accepted" {
 			c.FinishedAt, c.LogLines = &now, lines(u.GetLogLines())
 		}
-		changed = c
+		changed, first = c, c.Finished()
 		_, err = tx.Exec(ctx, `UPDATE commands SET state=$2,message=$3,accepted_at=$4,finished_at=$5,log_lines=$6 WHERE id=$1`,
 			c.ID, c.State, c.Message, c.AcceptedAt, c.FinishedAt, c.LogLines)
 		return err
 	})
 	if err == nil && changed != nil {
-		if changed.Finished() {
+		if first {
 			h.finished(changed)
 		} else {
 			h.bus.Publish("command", changed)

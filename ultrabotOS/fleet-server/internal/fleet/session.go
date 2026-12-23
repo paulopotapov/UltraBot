@@ -225,7 +225,7 @@ func (h *Hub) attach(ctx context.Context, d *device, s *session, m *pb.AgentMess
 		Attrs: map[string]string{"boot_id": boot, "agent_version": store.Clean(info.GetAgentVersion(), 32)}}); err != nil {
 		return fail(err)
 	}
-	if err := h.inventory(ctx, d, s, hello.GetInventory(), now); err != nil {
+	if err := h.inventory(ctx, d, hello.GetInventory(), now); err != nil {
 		return fail(err)
 	}
 	if err := h.markOnline(ctx, d, now); err != nil {
@@ -285,7 +285,7 @@ func (h *Hub) receive(ctx context.Context, d *device, s *session, m *pb.AgentMes
 	case *pb.AgentMessage_Telemetry:
 		return h.telemetry(ctx, d, b.Telemetry, now)
 	case *pb.AgentMessage_Inventory:
-		err := h.inventory(ctx, d, s, b.Inventory, now)
+		err := h.inventory(ctx, d, b.Inventory, now)
 		h.PublishDevice(ctx, d.id)
 		return err
 	case *pb.AgentMessage_DeploymentUpdate:
@@ -371,7 +371,7 @@ func (h *Hub) deploymentUpdate(ctx context.Context, d *device, u *pb.DeploymentU
 	return err
 }
 
-func (h *Hub) inventory(ctx context.Context, d *device, s *session, inv *pb.Inventory, now time.Time) error {
+func (h *Hub) inventory(ctx context.Context, d *device, inv *pb.Inventory, now time.Time) error {
 	if inv == nil {
 		return nil
 	}
@@ -383,8 +383,9 @@ func (h *Hub) inventory(ctx context.Context, d *device, s *session, inv *pb.Inve
 		d.id, d.version, store.Clean(inv.GetPreviousVersion(), 32), versions(inv.GetInstalledVersions()), d.services, d.health); err != nil {
 		return err
 	}
+	// Hello lists results in short form, without log lines. They are not acknowledged here, so the device also sends the full ones.
 	for _, c := range inv.GetRecentCommands() {
-		if err := h.ackCommand(ctx, d, s, c); err != nil {
+		if err := h.commandUpdate(ctx, d, c); err != nil {
 			return err
 		}
 	}

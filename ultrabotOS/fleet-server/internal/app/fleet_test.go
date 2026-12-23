@@ -223,6 +223,13 @@ func TestPresenceAndReconciliation(t *testing.T) {
 	s.hello(store.NewID(), 1, time.Now(), &pb.Inventory{CurrentVersion: "1.0.0", RecentCommands: []*pb.CommandUpdate{{CommandId: cmd, State: pb.CommandState_COMMAND_SUCCEEDED}}})
 	s.next(isWelcome)
 	e.wait(3*time.Second, "late result", func() bool { return e.state("commands", cmd) == "succeeded" })
+	// Hello carries the short form; the log lines that follow must still be stored.
+	must(t, s.st.Send(&pb.AgentMessage{Seq: 2, Body: &pb.AgentMessage_CommandUpdate{CommandUpdate: &pb.CommandUpdate{CommandId: cmd,
+		State: pb.CommandState_COMMAND_SUCCEEDED, LogLines: []string{"kept"}}}}))
+	s.next(func(m *pb.ServerMessage) bool { return m.GetCommandUpdateAck() != nil })
+	if got := e.ok("GET", "/commands/"+cmd, nil)["log_lines"].([]any); len(got) != 1 || got[0] != "kept" {
+		t.Errorf("log lines after a short result: %v", got)
+	}
 }
 
 func TestStreamReportsAndViews(t *testing.T) {
