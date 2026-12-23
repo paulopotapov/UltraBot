@@ -1,0 +1,77 @@
+name: ultrabotOS
+
+on:
+  push:
+    paths: ["ultrabotOS/**", ".github/workflows/ultrabotos.yml"]
+  pull_request:
+    paths: ["ultrabotOS/**", ".github/workflows/ultrabotos.yml"]
+  workflow_dispatch:
+
+# Build and test only: the token can read the code and nothing else, no secret is used, nothing is published.
+permissions:
+  contents: read
+
+concurrency:
+  group: ultrabotos-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: ultrabotOS
+
+jobs:
+  simulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: git submodule update --init --depth 1 ../agv-platform
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build nlohmann-json3-dev libgtest-dev
+      - run: cmake -S device-simulator -B build/sim -G Ninja && cmake --build build/sim
+      - run: ctest --test-dir build/sim --output-on-failure
+      - run: cmake -S device-simulator -B build/sim-asan -G Ninja -DUBOS_SIM_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build build/sim-asan
+      - run: ctest --test-dir build/sim-asan --output-on-failure
+
+  agent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: ["", "address,undefined"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: >
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build pkg-config
+          libgrpc++-dev protobuf-compiler-grpc libprotobuf-dev protobuf-compiler libsqlite3-dev libssl-dev
+          libarchive-dev nlohmann-json3-dev libgtest-dev libgmock-dev
+      - run: cmake -S edge-agent -B build/agent -G Ninja -DUBOS_BUILD_TESTS=ON "-DUBOS_SANITIZE=${{ matrix.sanitizer }}" && cmake --build build/agent
+      - run: ctest --test-dir build/agent --output-on-failure
+
+  dashboard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ultrabotOS/frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: {node-version: 24}
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+
+  configuration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: scripts/lint.sh
+      - run: observability/check.sh

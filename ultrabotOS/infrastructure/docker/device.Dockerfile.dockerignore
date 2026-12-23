@@ -1,0 +1,9 @@
+*
+!communication
+!process-supervisor
+!edge-agent
+**/build
+**/build-*
+**/._*
+**/*.key
+**/*.pem
