@@ -65,13 +65,13 @@ YAML
 
 fleet_online() {
   local want="$1" online i
-  online="$(api GET /devices | jq -r '.items[] | select(.status == "online") | .id')"
+  online="$(ctl_json devices | jq -r '.items[] | select(.status == "online") | .id')"
   for ((i = 1; i <= want; i++)); do grep -qx "$(device_id "$i")" <<<"$online" || return 1; done
 }
 
 create() {
   local count="$1" i id wanted=() missing=() all=() known
-  known="$(api GET '/devices' | jq -r '.items[] | select(.status != "never") | .id')"
+  known="$(ctl_json devices | jq -r '.items[] | select(.status != "never") | .id')"
   for ((i = 1; i <= count; i++)); do
     id="$(device_id "$i")"
     wanted+=("$id")
@@ -113,9 +113,6 @@ case "${1:-}" in
     fi
     "$1" "$((10#$2))"
     ;;
-  list)
-    api GET /devices |
-      jq -r '.items[] | [.id, .status, .health, .current_version // "-", (.rtt_ms // "-" | tostring)] | @tsv' | column -t
-    ;;
+  list) ctl devices ;;
   *) die "usage: fleet.sh create N | shrink N | list" ;;
 esac

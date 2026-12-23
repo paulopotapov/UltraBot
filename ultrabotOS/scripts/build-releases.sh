@@ -40,7 +40,7 @@ for version in "${release_versions[@]}"; do
 done
 
 [[ "$upload" == yes ]] || exit 0
-present="$(api GET /releases | jq -r '.items[].version')"
+present="$(ctl_json release list | jq -r '.items[].version')"
 for version in "${release_versions[@]}"; do
   if grep -qx "$version" <<<"$present"; then
     say "$version is already on the server"

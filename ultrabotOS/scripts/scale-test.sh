@@ -45,7 +45,7 @@ for size in "${sizes[@]}"; do
        postgres: (map(select(.name == "ultrabotos-postgres-1")) | .[0] | {cpu_pct: .cpu, mem_mb: .mem}),
        devices: (map(select(.name | startswith("ubot-"))) | {count: length, cpu_pct_total: (map(.cpu) | add), mem_mb_total: (map(.mem) | add),
          mem_mb_mean: ((map(.mem) | add) / length), pids_total: (map(.pids) | add)})}')"
-  fleet="$(api GET /devices | jq -c --argjson n "$size" '
+  fleet="$(ctl_json devices | jq -c --argjson n "$size" '
     def pct(p): sort | if length == 0 then null else .[((length * p) | ceil) - 1] end;
     [.items[] | select(.id | test("^ubot-[0-9]{3}$")) | select((.id[5:] | tonumber) <= $n)]
     | {online: (map(select(.status == "online")) | length), healthy: (map(select(.health == "healthy")) | length),

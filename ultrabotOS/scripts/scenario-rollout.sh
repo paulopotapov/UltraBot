@@ -31,9 +31,9 @@ mapfile -t devices < <(for ((i = 1; i <= count; i++)); do device_id "$i"; echo; 
 check "baseline" 0 "$count devices healthy on 1.0.0"
 
 say "step 2: canary rollout of 1.1.0"
-good="$(start_deployment 1.1.0 '{"strategy":"canary","canary_count":1,"concurrency":3,"soak_ms":5000,"health_timeout_ms":20000}' "${devices[@]}")"
+good="$(start_deployment 1.1.0 "--strategy canary --canary 1 --concurrency 3 --soak 5s --health-timeout 20s" "${devices[@]}")"
 wait_for 300 "deployment $good" deployment_ended "$good"
-good_result="$(api GET "/deployments/$good")"
+good_result="$(ctl_json deployment show "$good")"
 check "1.1.0 succeeds everywhere" "$(holds "$good_result" '.state == "succeeded" and all(.targets[]; .state == "succeeded")')" \
   "$(jq -r '"\(.state), \([.targets[] | select(.state == "succeeded")] | length) of \(.targets | length) targets"' <<<"$good_result")"
 check "canary first" "$(holds "$good_result" '
@@ -44,20 +44,20 @@ wait_for 30 "devices healthy on 1.1.0" fleet_healthy_on 1.1.0 "$count"
 check "fleet healthy on 1.1.0" 0 "$count devices"
 
 say "step 3: canary rollout of 1.2.0, which is known to be bad"
-bad="$(start_deployment 1.2.0 '{"strategy":"canary","canary_count":1,"concurrency":3,"soak_ms":5000,"health_timeout_ms":12000}' "${devices[@]}")"
+bad="$(start_deployment 1.2.0 "--strategy canary --canary 1 --concurrency 3 --soak 5s --health-timeout 12s" "${devices[@]}")"
 wait_for 180 "deployment $bad" deployment_ended "$bad"
-bad_result="$(api GET "/deployments/$bad")"
+bad_result="$(ctl_json deployment show "$bad")"
 check "1.2.0 stops and is rolled back" "$(holds "$bad_result" '.state == "rolled_back"')" \
   "$(jq -r '"\(.state): \(.state_reason)"' <<<"$bad_result")"
 check "canary rolled back on the device" "$(holds "$bad_result" '[.targets[] | select(.wave == 0)] | length == 1 and .[0].state == "rolled_back"')" \
   "$(jq -r '.targets[] | select(.wave == 0) | "\(.device_id) \(.state): \(.message)"' <<<"$bad_result")"
 check "other devices untouched" "$(holds "$bad_result" 'all(.targets[] | select(.wave > 0); .state == "skipped" or .state == "pending")')" \
   "$(jq -r '[.targets[] | select(.wave > 0) | .state] | group_by(.) | map("\(length) \(.[0])") | join(", ")' <<<"$bad_result")"
-release="$(api GET /releases/1.2.0)"
+release="$(ctl_json release show 1.2.0)"
 check "1.2.0 is quarantined" "$(holds "$release" '.status == "quarantined"')" "$(jq -r '"\(.status): \(.quarantine_reason)"' <<<"$release")"
 healthy=0
 wait_for 30 "devices healthy on 1.1.0" fleet_healthy_on 1.1.0 "$count" || healthy=1
-check "all devices healthy on 1.1.0 after the rollback" "$healthy" "$(api GET /devices |
+check "all devices healthy on 1.1.0 after the rollback" "$healthy" "$(ctl_json devices |
   jq -r '[.items[] | select(.status == "online") | "\(.current_version) \(.health)"] | group_by(.) | map("\(length) x \(.[0])") | join(", ")')"
 # The server's view could be wrong, so ask the canary's own file system too.
 canary="$(jq -r '.targets[] | select(.wave == 0) | .device_id' <<<"$bad_result")"

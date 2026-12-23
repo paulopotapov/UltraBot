@@ -27,7 +27,7 @@ for id in "$@"; do
   chmod 0644 "$generated/devices/$id/agent.json"
 
   token_file="$secrets/devices/$id.token"
-  token="$(api POST /enrollment-tokens "$(jq -n --arg id "$id" '{device_id: $id, virtual: true, ttl_s: 3600}')" | jq -er .token)"
+  token="$(ctl token create --device "$id" --virtual=true --ttl 1h)"
   # Readable by the group so that the agent, root without any DAC capability, can read it through
   # group_add. On the host the folder is 0700. Written in place because it is bind-mounted as a file.
   [[ -e "$token_file" ]] || install -m 0640 /dev/null "$token_file"

@@ -8,7 +8,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "${work:?}"' EXIT
 run_info "scripts/collect-results.sh" >"$work/info"
 api GET /overview >"$work/overview"
-api GET /experiments/summary >"$work/summary"
+ctl_json experiment summary >"$work/summary"
 api GET '/metrics/fleet?range=24h' >"$work/fleet"
 api GET '/experiments?limit=500' >"$work/experiments"
 api GET '/deployments?limit=500' >"$work/deployments"

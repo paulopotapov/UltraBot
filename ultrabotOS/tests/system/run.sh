@@ -30,20 +30,17 @@ expect() { # DESCRIPTION ACTUAL EXPECTED
   [[ "$2" == "$3" ]] || fail "$1: expected '$3', got '$2'"
   echo "ok: $1 = $3"
 }
-target() { api GET "/deployments/$1" | jq -r --arg d "$2" '.targets[] | select(.device_id == $d) | .state'; }
+target() { ctl_json deployment show "$1" | jq -r --arg d "$2" '.targets[] | select(.device_id == $d) | .state'; }
 target_in() { [[ "$(target "$1" "$2")" =~ ^($3)$ ]]; }
 status_is() { [[ "$(device_field "$1" .status)" == "$2" ]]; }
 healthy_on() { [[ "$(device_field "$1" '"\(.status) \(.health) \(.current_version)"')" == "online healthy $2" ]]; }
 link_version() { docker exec "$1" readlink /var/lib/ultrabotos/current | sed 's#.*/##'; }
 event_count() { # DEVICE KIND SINCE
-  api GET "/events?device=$1&kind=$2&limit=500" | jq --arg s "$3" '[.items[] | select(.received_at >= $s)] | length'
+  ctl_json events --device "$1" --kind "$2" --limit 500 | jq --arg s "$3" '[.items[] | select(.received_at >= $s)] | length'
 }
 event_seen() { (($(event_count "$@") > 0)); }
 utc() { date -u +%FT%T.%3NZ; }
-single() { # VERSION DEVICE [OVERRIDES]
-  local extra="${3:-}"
-  start_deployment "$1" "$(jq -nc --argjson e "${extra:-"{}"}" '{strategy: "rolling", concurrency: 1, soak_ms: 0, health_timeout_ms: 20000} + $e')" "$2"
-}
+single() { start_deployment "$1" "--strategy rolling --concurrency 1 --soak 0s --health-timeout ${3:-20s}" "$2"; } # VERSION DEVICE [HEALTH_TIMEOUT]
 settle() { # DEVICE VERSION: the known starting point of a case
   local id
   wait_for 90 "$1 online" status_is "$1" online
@@ -121,7 +118,7 @@ case_invalid_signature() {
   id="$(single 1.0.0 "$device")"
   wait_for 60 "the deployment to end" deployment_ended "$id"
   expect "target on a device that does not trust the key" "$(target "$id" "$device")" rejected
-  echo "message: $(api GET "/deployments/$id" | jq -r '.targets[0].message')"
+  echo "message: $(ctl_json deployment show "$id" | jq -r '.targets[0].message')"
   expect "version on that device" "$(device_field "$device" '.current_version // "none" | if . == "" then "none" else . end')" none
   release_available 1.0.0
 }
@@ -129,7 +126,7 @@ case_invalid_signature() {
 start_test_device() { # ID TRUSTED_KEYS_DIR valid|invalid
   local id="$1" trusted="$2" token
   if [[ "$3" == valid ]]; then
-    token="$(api POST /enrollment-tokens "$(jq -n --arg id "$id" '{device_id: $id, virtual: true, ttl_s: 600}')" | jq -er .token)"
+    token="$(ctl token create --device "$id" --ttl 10m)"
   else
     token="$(openssl rand -hex 32)"
   fi
@@ -156,25 +153,25 @@ case_corrupted_package() {
   expect "upload of a changed artifact" "$(upload_status "$work")" "422 checksum_mismatch"
   settle "$device" 1.0.0
   before="$(link_version "$device")"
-  id="$(api POST /experiments "$(jq -nc --arg d "$device" '{kind: "corrupted_artifact", device_id: $d, duration_ms: 60000}')" | jq -er .id)"
+  id="$(ctl_json experiment run corrupted_artifact --device "$device" --duration 60s | jq -er .id)"
   wait_for 120 "the experiment to end" experiment_ended "$id"
-  echo "outcome: $(api GET "/experiments/$id" | jq -r .outcome)"
-  expect "bytes changed during the download" "$(api GET "/experiments/$id" | jq -r .state)" passed
+  echo "outcome: $(ctl_json experiment show "$id" | jq -r .outcome)"
+  expect "bytes changed during the download" "$(ctl_json experiment show "$id" | jq -r .state)" passed
   expect "version on the device" "$(link_version "$device")" "$before"
 }
-experiment_ended() { [[ "$(api GET "/experiments/$1" | jq -r .state)" != running ]]; }
+experiment_ended() { [[ "$(ctl_json experiment show "$1" | jq -r .state)" != running ]]; }
 
 case_failing_health_checks() {
   local device=ubot-004 id
   release_available 1.2.0
   settle "$device" 1.0.0
-  id="$(single 1.2.0 "$device" '{"health_timeout_ms":10000}')"
+  id="$(single 1.2.0 "$device" 10s)"
   wait_for 90 "the deployment to end" deployment_ended "$id"
   expect "deployment" "$(deployment_state "$id")" rolled_back
   expect "target" "$(target "$id" "$device")" rolled_back
   wait_for 30 "healthy on the previous version" healthy_on "$device" 1.0.0
   expect "version on the device" "$(link_version "$device")" 1.0.0
-  expect "release" "$(api GET /releases/1.2.0 | jq -r .status)" quarantined
+  expect "release" "$(ctl_json release show 1.2.0 | jq -r .status)" quarantined
 }
 
 case_network_interruption() {
@@ -193,12 +190,13 @@ case_network_interruption() {
   echo "ok: the agent reported its reconnection"
 }
 
+motion_is() { [[ "$(device_field "$1" '.services[] | select(.name == "motion-mock") | .state')" == "$2" ]]; }
 case_repeated_crashes() {
-  local device=ubot-006 since i pid state id
+  local device=ubot-006 since i pid state
   settle "$device" 1.0.0
   # A clean start gives the service its full restart budget.
-  api POST "/devices/$device/services/motion-mock/restart" >/dev/null
-  sleep 5
+  ctl service restart "$device" motion-mock --wait >/dev/null
+  wait_for 15 "motion-mock healthy" motion_is "$device" healthy
   since="$(utc)"
   for ((i = 0; i < 12; i++)); do
     state="$(device_field "$device" '.services[] | select(.name == "motion-mock") | .state')"
@@ -207,14 +205,12 @@ case_repeated_crashes() {
     if [[ -n "$pid" ]]; then docker exec "$device" kill -9 "$pid" || true; fi
     sleep 3
   done
-  motion_is() { [[ "$(device_field "$device" '.services[] | select(.name == "motion-mock") | .state')" == "$1" ]]; }
-  wait_for 40 "motion-mock FAILED" motion_is failed
+  wait_for 40 "motion-mock FAILED" motion_is "$device" failed
   echo "ok: restarts stopped after $(event_count "$device" service.exited "$since") crashes"
   wait_for 10 "service.failed" event_seen "$device" service.failed "$since"
   expect "health with a failed service that is not critical" "$(device_field "$device" .health)" degraded
-  id="$(api POST "/devices/$device/services/motion-mock/restart" | jq -er .command.id)"
-  wait_for 30 "motion-mock healthy after the operator's restart" motion_is healthy
-  expect "operator command" "$(api GET "/commands/$id" | jq -r .state)" succeeded
+  expect "operator's restart command" "$(ctl_json service restart "$device" motion-mock --wait | jq -r '.state // .command.state')" succeeded
+  wait_for 30 "motion-mock healthy after the operator's restart" motion_is "$device" healthy
   wait_for 15 "$device healthy" healthy_on "$device" 1.0.0
 }
 
@@ -230,7 +226,7 @@ case_unregistered_device() {
   wait_for 40 "the refusal in the audit log" audit_refusal
   audit_refusal
   echo "ok: refused, $(jq -r '"\(.action) \(.outcome)"' <<<"$audit")"
-  expect "device record" "$(api GET /devices | jq -r --arg d "$device" '[.items[] | select(.id == $d and .status != "never")] | length')" 0
+  expect "device record" "$(ctl_json devices | jq -r --arg d "$device" '[.items[] | select(.id == $d and .status != "never")] | length')" 0
   expect "identity on the device" "$(docker exec "$device" sh -c 'ls /var/lib/ultrabotos/identity/*.crt /var/lib/ultrabotos/identity/*cert* 2>/dev/null | wc -l')" 0
   # Without a client certificate the fleet port ends the TLS session.
   answer="$(docker run --rm --name "$test_container-tls-$$" --network ubos-net -v "$secrets/dev-ca.crt:/ca.crt:ro" \
@@ -243,8 +239,8 @@ case_unregistered_device() {
 case_server_killed_during_rollout() {
   local id pid container restarts devices=(ubot-001 ubot-002 ubot-003 ubot-004)
   for device in "${devices[@]}"; do settle "$device" 1.0.0; done
-  id="$(start_deployment 1.1.0 '{"strategy":"canary","canary_count":1,"concurrency":1,"soak_ms":3000,"health_timeout_ms":20000}' "${devices[@]}")"
-  second_wave() { [[ "$(api GET "/deployments/$id" | jq '[.targets[] | select(.state == "succeeded")] | length')" -ge 1 ]]; }
+  id="$(start_deployment 1.1.0 "--strategy canary --canary 1 --concurrency 1 --soak 3s --health-timeout 20s" "${devices[@]}")"
+  second_wave() { [[ "$(ctl_json deployment show "$id" | jq '[.targets[] | select(.state == "succeeded")] | length')" -ge 1 ]]; }
   wait_for 60 "the first device to finish" second_wave
   container="$(compose ps -q server)"
   restarts="$(docker inspect -f '{{.RestartCount}}' "$container")"
@@ -258,7 +254,7 @@ case_server_killed_during_rollout() {
   wait_for 180 "the rollout to end" deployment_ended "$id"
   expect "rollout after the crash" "$(deployment_state "$id")" succeeded
   for device in "${devices[@]}"; do wait_for 30 "$device healthy" healthy_on "$device" 1.1.0; done
-  expect "one successful attempt per device" "$(api GET "/deployments/$id" | jq -c '[.targets[].state] | unique')" '["succeeded"]'
+  expect "one successful attempt per device" "$(ctl_json deployment show "$id" | jq -c '[.targets[].state] | unique')" '["succeeded"]'
   for device in "${devices[@]}"; do settle "$device" 1.0.0; done
 }
 
@@ -267,7 +263,7 @@ case_persistence_after_full_restart() {
   # shellcheck disable=SC2016  # jq variables
   query='{releases: $r.items | map({version, sha256, status}) | sort_by(.version),
     devices: $d.items | map(select(.id | test("^ubot-[0-9]{3}$"))) | map({id, current_version, enrolled_at, cert_not_after}) | sort_by(.id)}'
-  snapshot() { jq -nS --argjson r "$(api GET /releases)" --argjson d "$(api GET /devices)" "$query"; }
+  snapshot() { jq -nS --argjson r "$(ctl_json release list)" --argjson d "$(ctl_json devices)" "$query"; }
   count="$(fleet_devices | wc -l)"
   before="$(snapshot)"
   local old_deployment
@@ -299,7 +295,7 @@ run_case() { # NAME: runs in a subshell so that one failure does not end the oth
 prepare() {
   "$root/scripts/fleet.sh" create 6
   "$root/scripts/build-releases.sh" >/dev/null
-  if ! api GET "/releases/$padded" >/dev/null 2>&1; then
+  if ! ctl release show "$padded" >/dev/null 2>&1; then
     local dir="$root/build/padded"
     mkdir -p "$dir/bin"
     cp "$root/build/simulator/releases/1.0.0/bin/"* "$dir/bin/"

@@ -32,27 +32,28 @@ trap 'rm -rf "${work:?}"' EXIT
 
 parameters() { # KIND: duration, magnitude and service that suit the 512 MB, one core virtual device
   case "$1" in
-    process_kill) echo '{"service":"nav-core","duration_ms":1000}' ;;
-    process_hang) echo '{"service":"nav-core","duration_ms":10000}' ;;
-    network_loss) echo '{"duration_ms":10000}' ;;
-    network_delay) echo '{"duration_ms":10000,"magnitude":400}' ;;
-    cpu_stress) echo '{"duration_ms":15000,"magnitude":100}' ;;
-    memory_pressure) echo '{"duration_ms":10000,"magnitude":256}' ;;
-    sensor_disconnect) echo '{"duration_ms":6000}' ;;
-    corrupted_artifact | failed_startup) echo '{"duration_ms":60000}' ;;
-    server_interruption) echo '{"duration_ms":10000}' ;;
+    process_kill) echo "--service nav-core --duration 1s" ;;
+    process_hang) echo "--service nav-core --duration 10s" ;;
+    network_loss) echo "--duration 10s" ;;
+    network_delay) echo "--duration 10s --magnitude 400" ;;
+    cpu_stress) echo "--duration 15s --magnitude 100" ;;
+    memory_pressure) echo "--duration 10s --magnitude 256" ;;
+    sensor_disconnect) echo "--duration 6s" ;;
+    corrupted_artifact | failed_startup) echo "--duration 60s" ;;
+    server_interruption) echo "--duration 10s" ;;
     *) die "unknown experiment kind $1" ;;
   esac
 }
-experiment_ended() { [[ "$(api GET "/experiments/$1" | jq -r .state)" != running ]]; }
+experiment_ended() { [[ "$(ctl_json experiment show "$1" | jq -r .state)" != running ]]; }
 device_ready() { [[ "$(device_field "$1" '"\(.status) \(.health)"')" == "online healthy" ]]; }
 
 run_one() { # NUMBER KIND DEVICE
-  local number="$1" kind="$2" device="$3" id error="" file
+  local number="$1" kind="$2" device="$3" id error="" file flags
   file="$work/$(printf '%04d' "$number").json"
+  read -ra flags <<<"$(parameters "$kind")"
   if ! wait_for 90 "$device healthy before $kind" device_ready "$device"; then
     error="$device was not healthy before the experiment"
-  elif ! id="$(api POST /experiments "$(parameters "$kind" | jq -c --arg k "$kind" --arg d "$device" '{kind: $k, device_id: $d} + .')" | jq -er .id)"; then
+  elif ! id="$(ctl_json experiment run "$kind" --device "$device" "${flags[@]}" | jq -er .id)"; then
     error="the server refused the experiment"
   elif ! wait_for 240 "$kind on $device" experiment_ended "$id"; then
     error="no result within 240 s"
@@ -60,7 +61,7 @@ run_one() { # NUMBER KIND DEVICE
   if [[ -n "$error" ]]; then
     jq -n --arg k "$kind" --arg d "$device" --arg e "$error" '{kind: $k, device_id: $d, state: "not_run", outcome: $e}' >"$file"
   else
-    api GET "/experiments/$id" >"$file"
+    ctl_json experiment show "$id" >"$file"
   fi
   say "$(jq -r '"\(.state)  \(.kind) on \(.device_id): detection \(.detection_ms // "-") ms, recovery \(.recovery_ms // "-") ms. \(.outcome)"' "$file")"
 }

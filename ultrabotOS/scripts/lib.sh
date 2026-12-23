@@ -77,7 +77,7 @@ server_ready() { curl -fsS --max-time 3 --cacert "$secrets/dev-ca.crt" "$server_
 device_id() { printf 'ubot-%03d' "$1"; }
 
 # device_field ID JQ_FILTER
-device_field() { api GET "/devices/$1" | jq -r "$2"; }
+device_field() { ctl_json devices "$1" | jq -r "$2"; }
 
 fleet_devices() { # ids of the generated devices, one per line
   [[ -d "$generated/devices" ]] || return 0
@@ -109,25 +109,25 @@ save_result() {
   echo "$file"
 }
 
-deployment_state() { api GET "/deployments/$1" | jq -r .state; }
+deployment_state() { ctl_json deployment show "$1" | jq -r .state; }
 deployment_ended() { [[ "$(deployment_state "$1")" =~ ^(succeeded|failed|cancelled|rolled_back)$ ]]; }
 
-# start_deployment VERSION JSON_OVERRIDES [DEVICE...]: prints the id. Without devices it targets all.
+# start_deployment VERSION "FLAGS" [DEVICE...]: prints the id. Without devices it targets all.
 start_deployment() {
-  local version="$1" overrides="$2" devices
+  local version="$1" flags devices
+  read -ra flags <<<"$2"
   shift 2
-  devices="$(printf '%s\n' "$@" | jq -Rsc 'split("\n") | map(select(. != ""))')"
-  api POST /deployments "$(jq -nc --arg version "$version" --argjson o "$overrides" --argjson d "$devices" \
-    '{version: $version} + (if ($d | length) > 0 then {device_ids: $d} else {all: true} end) + $o')" | jq -er .id
+  if [[ $# -gt 0 ]]; then devices=(--device "$(IFS=,; echo "$*")"); else devices=(--all); fi
+  ctl_json deploy "$version" "${devices[@]}" "${flags[@]}" | jq -er .id
 }
 
 # devices_not_on VERSION COUNT: which of ubot-001..COUNT run something else.
 devices_not_on() {
-  api GET /devices | jq -r --arg v "$1" --argjson n "$2" \
+  ctl_json devices | jq -r --arg v "$1" --argjson n "$2" \
     '.items[] | select(.id | test("^ubot-[0-9]{3}$")) | select((.id[5:] | tonumber) <= $n and .current_version != $v) | .id'
 }
 fleet_healthy_on() { # VERSION COUNT
-  [[ "$(api GET /devices | jq --arg v "$1" --argjson n "$2" '[.items[] | select(.id | test("^ubot-[0-9]{3}$"))
+  [[ "$(ctl_json devices | jq --arg v "$1" --argjson n "$2" '[.items[] | select(.id | test("^ubot-[0-9]{3}$"))
     | select((.id[5:] | tonumber) <= $n and .current_version == $v and .status == "online" and .health == "healthy")] | length')" == "$2" ]]
 }
 
@@ -136,7 +136,7 @@ bring_fleet_to() {
   local version="$1" count="$2" todo id
   mapfile -t todo < <(devices_not_on "$version" "$count")
   if [[ ${#todo[@]} -gt 0 ]]; then
-    id="$(start_deployment "$version" '{"strategy":"rolling","concurrency":5,"soak_ms":0,"health_timeout_ms":30000}' "${todo[@]}")"
+    id="$(start_deployment "$version" "--strategy rolling --concurrency 5 --soak 0s --health-timeout 30s" "${todo[@]}")"
     wait_for 300 "deployment $id of $version" deployment_ended "$id"
     [[ "$(deployment_state "$id")" == succeeded ]] || die "deployment $id of $version ended $(deployment_state "$id")"
   fi
@@ -145,7 +145,7 @@ bring_fleet_to() {
 
 # A failed rollout quarantines its release on purpose; a repeated demonstration has to lift that.
 release_available() {
-  if [[ "$(api GET "/releases/$1" | jq -r .status)" == quarantined ]]; then
-    api POST "/releases/$1/release" >/dev/null
+  if [[ "$(ctl_json release show "$1" | jq -r .status)" == quarantined ]]; then
+    ctl release release "$1" >/dev/null
   fi
 }

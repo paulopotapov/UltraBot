@@ -8,11 +8,11 @@ need jq curl
 [[ $# -ge 1 ]] || die "usage: deploy.sh VERSION [DEVICE_ID...]"
 version="$1"
 shift
-id="$(start_deployment "$version" '{"strategy":"canary","canary_count":1,"concurrency":2}' "$@")"
+id="$(start_deployment "$version" "--strategy canary --canary 1 --concurrency 2" "$@")"
 say "deployment $id of $version started"
 last=""
 while true; do
-  deployment="$(api GET "/deployments/$id")"
+  deployment="$(ctl_json deployment show "$id")"
   line="$(jq -r '"\(.state)  " + ([.targets[].state] | group_by(.) | map("\(.[0])=\(length)") | join(" "))' <<<"$deployment")"
   if [[ "$line" != "$last" ]]; then say "$line"; last="$line"; fi
   case "$(jq -r .state <<<"$deployment")" in
