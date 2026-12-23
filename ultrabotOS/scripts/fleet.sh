@@ -96,6 +96,8 @@ shrink() {
   [[ ${#drop[@]} -gt 0 ]] || { say "nothing to remove"; return; }
   compose --progress quiet rm --stop --force "${drop[@]}" >/dev/null
   for id in "${drop[@]}"; do
+    # Its key is about to be deleted; a later "create" readmits the device with a new token.
+    ctl device revoke "$id" >/dev/null
     docker volume rm "ultrabotos_${id:?}-state" >/dev/null
     rm -f "${generated:?}/devices/${id:?}/agent.json" "${secrets:?}/devices/${id:?}.token"
     rmdir "$generated/devices/$id"

@@ -51,12 +51,13 @@ settle() { # DEVICE VERSION: the known starting point of a case
   wait_for 60 "$1 healthy on $2" healthy_on "$1" "$2"
 }
 upload_status() { # FOLDER: prints the HTTP status and the error code
-  local code
-  code="$(curl -sS --max-time 60 --cacert "$secrets/dev-ca.crt" -o "$logs/upload.$BASHPID" -w '%{http_code}' \
+  local code answer
+  answer="$(mktemp -p "$logs")"
+  code="$(curl -sS --max-time 60 --cacert "$secrets/dev-ca.crt" -o "$answer" -w '%{http_code}' \
     -H @<(printf 'Authorization: Bearer %s\n' "$(<"$secrets/admin.token")") \
     -F "manifest=<$1/manifest.json" -F "signature=<$1/manifest.sig" -F "artifact=@$1/artifact.tar.gz" \
     "$server_url/api/v1/releases")"
-  echo "$code $(jq -r '.error.code // "accepted"' "$logs/upload.$BASHPID")"
+  echo "$code $(jq -r '.error.code // "accepted"' "$answer")"
 }
 
 case_disconnect_during_deployment() {
@@ -120,6 +121,9 @@ case_invalid_signature() {
   expect "target on a device that does not trust the key" "$(target "$id" "$device")" rejected
   echo "message: $(ctl_json deployment show "$id" | jq -r '.targets[0].message')"
   expect "version on that device" "$(device_field "$device" '.current_version // "none" | if . == "" then "none" else . end')" none
+  ctl device revoke "$device" >/dev/null
+  wait_for 15 "the revoked device to be disconnected" status_is "$device" offline
+  echo "ok: revoking the device ended its connection"
   release_available 1.0.0
 }
 

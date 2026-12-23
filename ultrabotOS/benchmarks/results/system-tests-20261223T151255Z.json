@@ -1,0 +1,33 @@
+{
+  "command": "tests/system/run.sh invalid_signature",
+  "started_at": "2026-12-23T15:12:40Z",
+  "commit": "5bbca440d15ae256bcfddb65480550b685277119",
+  "uncommitted_files": 21,
+  "machine": {
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cpus": 4,
+    "mem_total_mb": 15993,
+    "kernel": "6.8.0-1073-azure",
+    "docker": "29.9.2-2"
+  },
+  "images": {
+    "server": "sha256:7624f7f3fda4ed10be5edf39f92101c5b3b93572b9d50a692bfa8c521a448347",
+    "device": "sha256:192f3429844e2f115a46432819be19c233963bc8e177aaa808c4c0ca666e65e9"
+  },
+  "passed": true,
+  "cases": [
+    {
+      "case": "invalid_signature",
+      "state": "passed",
+      "duration_ms": 6088,
+      "log": [
+        "ok: upload signed by a foreign key = 422 signature_invalid",
+        "ok: upload with a changed manifest = 422 signature_invalid",
+        "ok: target on a device that does not trust the key = rejected",
+        "message: signing key a339245b6f841cb6 is not trusted",
+        "ok: version on that device = none",
+        "ok: revoking the device ended its connection"
+      ]
+    }
+  ]
+}

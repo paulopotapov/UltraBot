@@ -1,0 +1,121 @@
+{
+  "command": "tests/system/run.sh ",
+  "started_at": "2026-12-23T15:10:20Z",
+  "commit": "833ce2aa196f4b74c3f4caf977ae5ca3765b022d",
+  "uncommitted_files": 14,
+  "machine": {
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cpus": 4,
+    "mem_total_mb": 15993,
+    "kernel": "6.8.0-1073-azure",
+    "docker": "29.9.2-2"
+  },
+  "images": {
+    "server": "sha256:7624f7f3fda4ed10be5edf39f92101c5b3b93572b9d50a692bfa8c521a448347",
+    "device": "sha256:192f3429844e2f115a46432819be19c233963bc8e177aaa808c4c0ca666e65e9"
+  },
+  "passed": false,
+  "cases": [
+    {
+      "case": "disconnect_during_deployment",
+      "state": "passed",
+      "duration_ms": 24980,
+      "log": [
+        "network cut while the target was: downloading",
+        "ok: deployment after the reconnection = succeeded",
+        "ok: version on the device = 1.0.99"
+      ]
+    },
+    {
+      "case": "restart_during_installation",
+      "state": "passed",
+      "duration_ms": 20869,
+      "log": [
+        "container killed while the target was: downloading",
+        "ok: deployment after the restart = succeeded",
+        "ok: version on the device = 1.0.99",
+        "ok: nothing left in staging = "
+      ]
+    },
+    {
+      "case": "invalid_signature",
+      "state": "failed",
+      "duration_ms": 1207,
+      "log": [
+        "jq: error: Could not open file /tmp/tmp.WaSQ6e3pWP/upload.102668: No such file or directory",
+        "assertion failed: upload signed by a foreign key: expected '422 signature_invalid', got '422 '"
+      ]
+    },
+    {
+      "case": "corrupted_package",
+      "state": "failed",
+      "duration_ms": 166,
+      "log": [
+        "jq: error: Could not open file /tmp/tmp.WaSQ6e3pWP/upload.102342: No such file or directory",
+        "assertion failed: upload of a changed artifact: expected '422 checksum_mismatch', got '422 '"
+      ]
+    },
+    {
+      "case": "failing_health_checks",
+      "state": "passed",
+      "duration_ms": 21745,
+      "log": [
+        "ok: deployment = rolled_back",
+        "ok: target = rolled_back",
+        "ok: version on the device = 1.0.0",
+        "ok: release = quarantined"
+      ]
+    },
+    {
+      "case": "network_interruption",
+      "state": "passed",
+      "duration_ms": 17183,
+      "log": [
+        "ok: service processes, not restarted by the loss = [{\"name\":\"sensor-sim\",\"pid\":288},{\"name\":\"nav-core\",\"pid\":291},{\"name\":\"motion-mock\",\"pid\":293}]",
+        "ok: the agent reported its reconnection"
+      ]
+    },
+    {
+      "case": "repeated_crashes",
+      "state": "passed",
+      "duration_ms": 29911,
+      "log": [
+        "ok: restarts stopped after 6 crashes",
+        "ok: health with a failed service that is not critical = degraded",
+        "ok: operator's restart command = succeeded"
+      ]
+    },
+    {
+      "case": "unregistered_device",
+      "state": "passed",
+      "duration_ms": 4227,
+      "log": [
+        "ok: refused, device.enroll denied",
+        "ok: device record = 0",
+        "ok: identity on the device = 0",
+        "ok: :7444 refuses a client without a certificate"
+      ]
+    },
+    {
+      "case": "server_killed_during_rollout",
+      "state": "passed",
+      "duration_ms": 52452,
+      "log": [
+        "ok: server process 99201 killed, container restarted by Docker",
+        "ok: rollout after the crash = succeeded",
+        "ok: one successful attempt per device = [\"succeeded\"]"
+      ]
+    },
+    {
+      "case": "persistence_after_full_restart",
+      "state": "passed",
+      "duration_ms": 9154,
+      "log": [
+        "ok: containers after down = 0",
+        "15:12:03  10 devices online, 0 newly registered",
+        "ok: releases, device versions, enrollment times and certificates are unchanged",
+        "ok: latest deployment = {\"id\":\"63712505-91fa-41c6-a174-9a0b53b7d83d\",\"version\":\"1.0.0\",\"state\":\"succeeded\",\"finished_at\":\"2026-12-23T15:11:54.5684Z\"}"
+      ]
+    }
+  ]
+}
