@@ -4,7 +4,9 @@
 #include <sys/stat.h>
 
 #include <fstream>
+#include <set>
 
+#include "limits.hpp"
 #include "support.hpp"
 
 namespace ubos {
@@ -75,11 +77,12 @@ TEST_F(StoreTest, SurvivesReopen) {
   EXPECT_EQ(store.unfinished_commands().size(), 1U);
   EXPECT_EQ(store.event_count(), 1U);
   EXPECT_EQ(store.get("k"), "v");
-  const auto op = store.unfinished_operation();
-  ASSERT_TRUE(op.has_value());
-  EXPECT_EQ(op->phase, pb::DEPLOY_SWITCHING);
-  EXPECT_EQ(op->from_version, "1.0.0");
-  EXPECT_EQ(op->prev_version, "0.9.0");
+  const auto unfinished = store.unfinished_operations();
+  ASSERT_EQ(unfinished.size(), 1U);
+  const auto& op = unfinished[0];
+  EXPECT_EQ(op.phase, pb::DEPLOY_SWITCHING);
+  EXPECT_EQ(op.from_version, "1.0.0");
+  EXPECT_EQ(op.prev_version, "0.9.0");
   struct stat info {};
   ::stat(file.c_str(), &info);
   EXPECT_EQ(info.st_mode & 0777U, 0600U);
@@ -144,6 +147,77 @@ TEST_F(StoreTest, DamagedDatabaseIsReplaced) {
     if (entry.path().string().find(".damaged-") != std::string::npos) ++kept;
   }
   EXPECT_EQ(kept, 1);
+}
+
+TEST_F(StoreTest, DamagedDatabaseIsMovedAsideWithItsWal) {
+  std::ofstream(file) << std::string(8192, 'x');
+  std::ofstream(file.string() + "-wal") << "commits";
+  Store store(file);
+  EXPECT_TRUE(store.recreated());
+  bool kept = false;
+  for (const auto& entry : std::filesystem::directory_iterator(dir.path())) {
+    const auto name = entry.path().filename().string();
+    if (name.starts_with("agent.db.damaged-") && name.ends_with("-wal")) {
+      kept = test::file_content(entry.path()) == "commits";
+    }
+  }
+  EXPECT_TRUE(kept);
+}
+
+// Problems that say nothing about the content of the file.
+TEST_F(StoreTest, StorageErrorsDoNotReplaceTheDatabase) {
+  const auto files = [&] {
+    std::set<std::string> names;
+    for (const auto& entry : std::filesystem::directory_iterator(dir.path())) {
+      names.insert(entry.path().filename().string());
+    }
+    return names;
+  };
+  { Store(file).insert_command(command("c1"), update("c1", pb::COMMAND_ACCEPTED)); }
+  {
+    const test::FileSizeLimit full_disk(0);
+    EXPECT_THROW(Store store(file), StoreError);
+  }
+  {
+    const test::DatabaseLock lock(file, true);
+    EXPECT_THROW(Store store(file), StoreError);
+  }
+  for (const auto& name : files()) EXPECT_EQ(name.find("damaged"), std::string::npos) << name;
+  Store store(file);
+  EXPECT_FALSE(store.recreated());
+  EXPECT_TRUE(store.command("c1").has_value());
+}
+
+TEST_F(StoreTest, OpeningAnIntactDatabaseDoesNotWrite) {
+  Store first(file);
+  first.insert_command(command("c1"), update("c1", pb::COMMAND_ACCEPTED));
+  const test::DatabaseLock no_writes(file);
+  Store store(file);
+  EXPECT_FALSE(store.recreated());
+  EXPECT_TRUE(store.command("c1").has_value());
+}
+
+TEST_F(StoreTest, UnreadableEntriesDoNotBlockTheOthers) {
+  Store store(file);
+  for (int i = 0; i < 64; ++i) {
+    auto bad = event("bad" + std::to_string(i));
+    bad.set_message("\xFF");
+    store.add_event(bad);
+    const auto id = "c" + std::to_string(i);
+    store.insert_command(command(id), update(id, pb::COMMAND_ACCEPTED));
+    store.finish_command(update(id, pb::COMMAND_FAILED, "\xFF"));
+  }
+  store.add_event(event("good"));
+  store.insert_command(command("good"), update("good", pb::COMMAND_ACCEPTED));
+  store.finish_command(update("good", pb::COMMAND_SUCCEEDED));
+  const auto events = store.events_after(0, 64);
+  ASSERT_EQ(events.size(), 1U);
+  EXPECT_EQ(events[0].event.event_id(), "good");
+  EXPECT_EQ(store.event_count(), 1U);
+  EXPECT_EQ(store.dropped_events(), 64);
+  const auto results = store.unacknowledged_results(50);
+  ASSERT_EQ(results.size(), 1U);
+  EXPECT_EQ(results[0].command_id(), "good");
 }
 
 TEST_F(StoreTest, FinishedDeploymentsAreOldestFirst) {

@@ -45,6 +45,17 @@ TarEntry special(std::string path, char type, std::string link = "") {
   return {.path = std::move(path), .content = "", .type = type, .link = std::move(link)};
 }
 
+TEST_F(ArchiveTest, KeepsTheReservedSpaceFree) {
+  const auto bytes = test::make_tar_gz({plain("a", std::string(1000, 'x'))});
+  try {
+    extract(bytes, {.max_unpacked_bytes = 1U << 20U, .keep_free_bytes = 1ULL << 60U});
+    FAIL() << "unpacked into the reserve";
+  } catch (const std::system_error& error) {
+    EXPECT_EQ(error.code(), std::errc::no_space_on_device);
+  }
+  EXPECT_TRUE(fs::is_empty(out));
+}
+
 TEST_F(ArchiveTest, ExtractsAndSanitizesModes) {
   extract(test::make_tar_gz({special("./", 'd'), special("bin/", 'd'), plain("./bin/a", "one", 04777),
                              plain("deep/er/b", "two", 0600)}));

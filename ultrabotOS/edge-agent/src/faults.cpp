@@ -17,6 +17,7 @@ namespace ubos {
 namespace {
 
 constexpr const char* kActiveKey = "active_fault";
+constexpr Millis kRetry{500};
 
 bool is_process_fault(pb::InjectFault::Kind kind) {
   return kind == pb::InjectFault::PROCESS_KILL || kind == pb::InjectFault::PROCESS_HANG;
@@ -78,6 +79,7 @@ FaultManager::~FaultManager() {
     const std::lock_guard lock(mutex_);
     quit_ = true;
     try {
+      // A fault that does not end here is taken over by the next agent.
       if (active_) end_locked("agent stopped");
     } catch (const std::exception& error) {
       log::error("fault", "could not end the fault cleanly", {{"error", error.what()}});
@@ -110,7 +112,7 @@ void FaultManager::emit(const pb::InjectFault& request, bool injected, std::int6
   on_event_(std::move(event));
 }
 
-void FaultManager::remove_network_rule() const {
+std::string FaultManager::remove_network_rule() const {
   std::string problem;
   try {
     auto helper = ChildProcess::spawn({.executable = options_.netfault,
@@ -119,7 +121,7 @@ void FaultManager::remove_network_rule() const {
                                        .identity = std::nullopt,
                                        .oom_score_adj = std::nullopt});
     const auto exit = helper.wait(Millis(3000));
-    if (exit && exit->code == 0 && exit->signal == 0) return;
+    if (exit && exit->code == 0 && exit->signal == 0) return "";
     std::array<char, 256> text{};
     const auto size = ::read(helper.err().get(), text.data(), text.size());
     problem.assign(text.data(), size > 0 ? static_cast<std::size_t>(size) : 0);
@@ -127,7 +129,21 @@ void FaultManager::remove_network_rule() const {
   } catch (const std::exception& error) {
     problem = error.what();
   }
-  log::warn("fault", "could not check for leftover network faults", {{"error", problem}});
+  return "network fault not removed: " + (problem.empty() ? "ubos-netfault failed" : problem);
+}
+
+// The fault is over whether or not this works, so it only repeats itself.
+void FaultManager::forget_locked() {
+  try {
+    store_.erase(kActiveKey);
+    forget_ = false;
+  } catch (const StoreError& error) {
+    if (!forget_) {
+      log::error("fault", "cannot erase the fault record, trying again",
+                 {{"error", error.what()}});
+    }
+    forget_ = true;
+  }
 }
 
 void FaultManager::clear_leftovers() {
@@ -135,14 +151,25 @@ void FaultManager::clear_leftovers() {
   const std::lock_guard lock(mutex_);
   // Services and stress processes die with the agent. Only the network fault
   // outlives it, until its own deadline.
-  remove_network_rule();
-  if (const auto stored = store_.get(kActiveKey)) {
-    pb::InjectFault request;
-    if (const auto raw = base64_decode(*stored); raw && request.ParseFromString(*raw)) {
-      emit(request, false, wall_ms(), "cleared at agent start");
+  const auto problem = remove_network_rule();
+  if (!problem.empty()) log::warn("fault", problem);
+  const auto stored = store_.get(kActiveKey);
+  if (!stored) return;
+  constexpr const char* kReason = "cleared at agent start";
+  pb::InjectFault request;
+  if (const auto raw = base64_decode(*stored); raw && request.ParseFromString(*raw)) {
+    if (!problem.empty() && is_network_fault(request.kind())) {
+      Active fault;
+      fault.request = request;
+      fault.ends_at = std::chrono::steady_clock::now();
+      fault.ending = kReason;
+      active_ = std::move(fault);
+      wake_.notify_all();  // run() tries again
+      return;
     }
-    store_.erase(kActiveKey);
+    emit(request, false, wall_ms(), kReason);
   }
+  forget_locked();
 }
 
 std::string FaultManager::start_network_helper(Active& fault) {
@@ -197,6 +224,7 @@ FaultOutcome FaultManager::inject(const pb::InjectFault& request) {
     // Recorded first: a crash right after the injection must not leave a fault
     // that nobody reports as cleared.
     store_.set(kActiveKey, base64_encode(request.SerializeAsString()));
+    forget_ = false;
     try {
       outcome = start_locked(request, wall_ms());
     } catch (const std::exception& error) {
@@ -204,7 +232,7 @@ FaultOutcome FaultManager::inject(const pb::InjectFault& request) {
     }
     if (outcome.state != pb::COMMAND_SUCCEEDED) {
       active_.reset();
-      store_.erase(kActiveKey);
+      forget_locked();
     }
   }
   wake_.notify_all();
@@ -232,7 +260,7 @@ FaultOutcome FaultManager::start_locked(const pb::InjectFault& request, std::int
     if (!pid) return {pb::COMMAND_FAILED, "service " + request.service() + " is not running"};
     if (!hang) {
       emit(request, false, wall_ms(), "a kill has no duration");
-      store_.erase(kActiveKey);
+      forget_locked();
       return {pb::COMMAND_SUCCEEDED, "killed pid " + std::to_string(*pid)};
     }
     fault.pid = *pid;
@@ -278,32 +306,41 @@ FaultOutcome FaultManager::start_locked(const pb::InjectFault& request, std::int
   return {pb::COMMAND_SUCCEEDED, "stress is running"};
 }
 
-void FaultManager::end_locked(const std::string& reason) {
+std::string FaultManager::end_locked(const std::string& reason) {
   auto& fault = *active_;
   const auto kind = fault.request.kind();
-  std::string message = reason;
+  if (fault.ending.empty()) fault.ending = reason;
+  std::string problem;
   if (kind == pb::InjectFault::PROCESS_HANG) {
     if (supervisor_.signal_if(fault.request.service(), fault.pid, SIGCONT)) {
-      message += "; process continued";
+      fault.ending += "; process continued";
     }
     supervisor_.forget_undetected_fault(fault.request.service(), fault.request.experiment_id());
   } else if (kind == pb::InjectFault::SENSOR_DISCONNECT) {
     // Harmless when the time is already over; needed after a cancel.
-    unix_request(supervisor_.socket_path(kSensorService), "DISCONNECT 0", Millis(300));
+    const auto answer =
+        unix_request(supervisor_.socket_path(kSensorService), "DISCONNECT 0", Millis(300));
+    if (std::chrono::steady_clock::now() < fault.ends_at &&
+        !(answer && answer->starts_with("OK"))) {
+      problem = "sensor-sim did not confirm: " + answer.value_or("no answer");
+    }
   } else if (fault.helper) {
     // ubos-netfault removes its rule on SIGTERM.
     if (fault.helper->signal(SIGTERM) && !fault.helper->wait(Millis(2000))) {
-      message += "; helper had to be killed";
+      fault.ending += "; helper had to be killed";
     }
     fault.helper.reset();
-    if (is_network_fault(kind)) {
-      remove_network_rule();
-    }
   }
-  const auto request = fault.request;
+  if (is_network_fault(kind)) problem = remove_network_rule();
+  if (!problem.empty()) {
+    log::warn("fault", "the fault is not over yet, trying again", {{"error", problem}});
+    return problem;
+  }
+  const auto ended = std::move(fault);
   active_.reset();
-  store_.erase(kActiveKey);
-  emit(request, false, wall_ms(), message);
+  emit(ended.request, false, wall_ms(), ended.ending);
+  forget_locked();
+  return "";
 }
 
 FaultOutcome FaultManager::cancel(const std::string& experiment_id) {
@@ -311,19 +348,27 @@ FaultOutcome FaultManager::cancel(const std::string& experiment_id) {
   if (!active_ || active_->request.experiment_id() != experiment_id) {
     return {pb::COMMAND_SUCCEEDED, "no such fault is active"};
   }
-  end_locked("cancelled");
-  return {pb::COMMAND_SUCCEEDED, "fault ended"};
+  const auto problem = end_locked("cancelled");
+  if (problem.empty()) return {pb::COMMAND_SUCCEEDED, "fault ended"};
+  wake_.notify_all();  // run() tries again
+  return {pb::COMMAND_FAILED, "the fault is not over yet, the agent keeps trying: " + problem};
 }
 
 void FaultManager::run() {
   std::unique_lock lock(mutex_);
   while (!quit_) {
     if (!active_) {
-      wake_.wait(lock);
+      if (!forget_) {
+        wake_.wait(lock);
+      } else if (wake_.wait_for(lock, kRetry) == std::cv_status::timeout && forget_) {
+        forget_locked();
+      }
       continue;
     }
-    std::string reason;
-    if (std::chrono::steady_clock::now() >= active_->ends_at) {
+    std::string reason = active_->ending;
+    if (!reason.empty()) {
+      // An earlier attempt to end it failed.
+    } else if (std::chrono::steady_clock::now() >= active_->ends_at) {
       reason = "duration is over";
     } else if (active_->pid != 0) {
       const auto service = supervisor_.service(active_->request.service());
@@ -342,12 +387,12 @@ void FaultManager::run() {
       continue;
     }
     try {
-      end_locked(reason);
+      if (end_locked(reason).empty()) continue;
     } catch (const std::exception& error) {
       log::error("fault", "could not end the fault cleanly, trying again",
                  {{"error", error.what()}});
-      wake_.wait_for(lock, Millis(500));
     }
+    wake_.wait_for(lock, kRetry);
   }
 }
 

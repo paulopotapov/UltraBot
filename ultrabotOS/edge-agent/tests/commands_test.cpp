@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include "device.hpp"
+#include "limits.hpp"
 
 namespace ubos {
 namespace {
@@ -126,6 +127,32 @@ TEST_F(CommandTest, ExpiredUnknownAndMalformedCommands) {
   processor->submit(service("bad id;", pb::ServiceAction::STOP));
   EXPECT_FALSE(device->store->command("bad id;").has_value());
   EXPECT_TRUE(device->healthy());
+}
+
+TEST_F(CommandTest, ExpiryIsJudgedByTheClockOfTheServer) {
+  // This device is five minutes ahead: the command is new, not expired.
+  const auto server_now = wall_ms() - 300000;
+  auto command = service("fresh", pb::ServiceAction::RESTART);
+  command.set_expires_at_ms(server_now + 60000);
+  processor->submit(command, server_now);
+  EXPECT_EQ(result("fresh").state(), pb::COMMAND_SUCCEEDED);
+  // Five minutes behind: it has expired although the own clock says otherwise.
+  processor->submit(service("late", pb::ServiceAction::STOP), wall_ms() + 300000);
+  EXPECT_EQ(result("late").state(), pb::COMMAND_REJECTED);
+  EXPECT_EQ(result("late").message(), "command expired before it arrived");
+  EXPECT_TRUE(device->healthy());
+}
+
+TEST_F(CommandTest, ResultIsStoredAsSoonAsTheStoreWorksAgain) {
+  const auto before = device->supervisor->service("svc")->pid;
+  processor->submit(service("c1", pb::ServiceAction::RESTART));
+  {
+    const test::DatabaseLock lock(dir.path() / "state/agent.db");
+    std::this_thread::sleep_for(Millis(7000));  // several failed attempts
+    EXPECT_FALSE(device->store->command("c1")->finished());
+  }
+  EXPECT_EQ(result("c1").state(), pb::COMMAND_SUCCEEDED);
+  EXPECT_NE(device->supervisor->service("svc")->pid, before);
 }
 
 TEST_F(CommandTest, StopIsRememberedAndStartClearsIt) {

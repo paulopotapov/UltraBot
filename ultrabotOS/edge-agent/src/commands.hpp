@@ -59,7 +59,8 @@ class CommandProcessor {
   // Continues interrupted deployments and settles every other command that was
   // cut off by a crash. Call once, before the first submit().
   void resume();
-  void submit(const pb::Command& command);
+  // `server_now_ms`: the time by the clock that set the expiry of the command.
+  void submit(const pb::Command& command, std::int64_t server_now_ms = wall_ms());
   // Stops accepting work and waits for the workers. The deployment engine must
   // have been told to shut down first.
   void close();

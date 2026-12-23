@@ -3,6 +3,7 @@
 #include <cmath>
 #include <nlohmann/json.hpp>
 
+#include "ubos/text.hpp"
 #include "ubos/unix_socket.hpp"
 
 namespace ubos {
@@ -17,11 +18,11 @@ std::optional<std::vector<pb::SimulatedReading>> parse_readings(const std::strin
       return std::nullopt;
     }
     pb::SimulatedReading reading;
-    reading.set_name(entry["name"].get<std::string>().substr(0, 64));
+    reading.set_name(clean_text(entry["name"].get_ref<const std::string&>(), 64));
     reading.set_value(entry["value"].get<double>());
     if (!std::isfinite(reading.value())) return std::nullopt;
     if (entry.contains("unit") && entry["unit"].is_string()) {
-      reading.set_unit(entry["unit"].get<std::string>().substr(0, 16));
+      reading.set_unit(clean_text(entry["unit"].get_ref<const std::string&>(), 16));
     }
     readings.push_back(std::move(reading));
   }

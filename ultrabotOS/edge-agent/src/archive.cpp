@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <memory>
 #include <string>
 #include <system_error>
@@ -93,6 +94,11 @@ void extract_archive(const fs::path& archive, const fs::path& destination,
       throw ArchiveError("unpacked content is too large");
     }
     make_folders(target.parent_path(), path);
+    // tar states every size, so nothing is written that does not fit.
+    if (free_bytes(destination) <
+        static_cast<std::uint64_t>(archive_entry_size(entry)) + limits.keep_free_bytes) {
+      throw std::system_error(ENOSPC, std::generic_category(), "unpack " + path);
+    }
     // O_EXCL: a second entry with the same path is an error, not a replacement.
     const UniqueFd out(
         ::open(target.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));

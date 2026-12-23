@@ -46,6 +46,10 @@ struct EngineOptions {
   Millis retry_initial{250};
   Millis retry_max{5000};
   Millis download_patience{600000};  // give up after this long without a new byte
+  // Never used up by a release: without space for its own database the agent
+  // could not even accept the command that repairs the device.
+  std::uint64_t disk_reserve = 32ULL << 20U;
+  std::function<std::int64_t()> wall_clock = wall_ms;
   // Tests simulate a crash at a named point by throwing from here.
   std::function<void(std::string_view)> checkpoint;
 };
@@ -61,6 +65,7 @@ class Interrupted : public std::exception {
 // any point is continued by calling the same command again:
 //   before SWITCHING    the interrupted step is repeated; the old release runs on
 //   SWITCHING and later the switch is completed and checked, or rolled back
+// Every other problem ends the operation with a terminal phase.
 class DeploymentEngine {
  public:
   using UpdateSink = std::function<void(const pb::DeploymentUpdate&)>;
@@ -75,7 +80,7 @@ class DeploymentEngine {
   pb::CommandUpdate rollback(const pb::Command& command);
 
   // Starts the services of the current release unless an interrupted operation
-  // will do that itself.
+  // will do that itself. Closes operations that no command will continue.
   void boot();
 
   // Thread-safe.
@@ -89,6 +94,12 @@ class DeploymentEngine {
   enum class Gate { kHealthy, kFailed };
 
   Operation begin(const pb::Command& command, const std::string& deployment_id, bool rollback);
+  void run(Operation& operation, const std::function<void()>& steps);
+  void install_release(Operation& operation, const pb::Deploy& request);
+  void return_to_previous(Operation& operation, const pb::Rollback& request);
+  [[nodiscard]] std::string version_before(const Operation& operation) const;
+  std::int64_t next_stamp();
+  void prune();
   void advance(Operation& operation, pb::DeploymentPhase phase, const std::string& message = "");
   void progress(const Operation& operation, std::uint64_t done, std::uint64_t total);
   pb::CommandUpdate result(const Operation& operation);
@@ -114,6 +125,8 @@ class DeploymentEngine {
   UpdateSink on_update_;
   EventSink on_event_;
   std::string running_version_;  // loaded into the supervisor
+  std::int64_t stamp_ = 0;          // of the latest update
+  std::int64_t stored_stamp_ = 0;  // no update so far was later than this
 
   mutable std::mutex mutex_;
   std::condition_variable wake_;

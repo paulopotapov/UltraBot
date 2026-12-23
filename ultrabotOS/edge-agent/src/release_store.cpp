@@ -98,6 +98,11 @@ void ReleaseStore::install(const fs::path& tree, const std::string& version,
 }
 
 void ReleaseStore::point(const char* name, const std::string& version) {
+  if (!version.empty() && linked(name) == version) {
+    // Nothing to write, so this also works on a disk that refuses writes.
+    fsync_path(root_);
+    return;
+  }
   if (version.empty()) {
     if (::unlink((root_ / name).c_str()) != 0 && errno != ENOENT) {
       throw std::system_error(errno, std::generic_category(), std::string("remove ") + name);

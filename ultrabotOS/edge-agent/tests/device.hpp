@@ -65,7 +65,8 @@ struct SimulatedCrash {
 class Device {
  public:
   Device(const std::filesystem::path& root, FakeSource& source,
-         std::function<void(std::string_view)> checkpoint = nullptr)
+         std::function<void(std::string_view)> checkpoint = nullptr,
+         std::function<std::int64_t()> wall_clock = wall_ms)
       : trust(root / "keys") {
     ensure_directory(root / "state", 0755);
     ensure_directory(root / "run", 0755);
@@ -88,6 +89,7 @@ class Device {
                       .retry_initial = Millis(5),
                       .retry_max = Millis(20),
                       .download_patience = Millis(2000),
+                      .wall_clock = std::move(wall_clock),
                       .checkpoint = std::move(checkpoint)},
         *store, *releases, trust, *supervisor, source,
         [this](const pb::DeploymentUpdate& update) {

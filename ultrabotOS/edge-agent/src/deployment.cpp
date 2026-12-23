@@ -12,6 +12,7 @@
 #include "archive.hpp"
 #include "fsutil.hpp"
 #include "json_log.hpp"
+#include "ubos/text.hpp"
 #include "ubos/unique_fd.hpp"
 
 namespace ubos {
@@ -30,7 +31,18 @@ class Failed : public std::runtime_error {
 };
 class Aborted : public std::exception {};
 
+// Removes a folder at the end of the scope, however that is reached.
+struct RemoveTree {
+  fs::path path;
+  ~RemoveTree() {
+    std::error_code ignored;
+    fs::remove_all(path, ignored);
+  }
+};
+
 constexpr const char* kStoppedKey = "operator_stopped";
+constexpr const char* kStampKey = "last_update_ms";
+constexpr std::int64_t kStampStepMs = 2000;
 
 Millis clamp_health_timeout(std::int64_t requested) {
   if (requested <= 0) return Millis(60000);
@@ -92,7 +104,9 @@ DeploymentEngine::DeploymentEngine(EngineOptions options, Store& store, ReleaseS
       supervisor_(supervisor),
       source_(source),
       on_update_(std::move(on_update)),
-      on_event_(std::move(on_event)) {}
+      on_event_(std::move(on_event)),
+      stamp_(std::strtoll(store_.get(kStampKey).value_or("0").c_str(), nullptr, 10)),
+      stored_stamp_(stamp_) {}
 
 void DeploymentEngine::checkpoint(std::string_view point) const {
   if (options_.checkpoint) options_.checkpoint(point);
@@ -146,6 +160,7 @@ Operation DeploymentEngine::begin(const pb::Command& command, const std::string&
     if (!existing->terminal()) {
       log::info("deploy", "continuing an interrupted operation",
                 {{"deployment_id", deployment_id}, {"phase", phase_name(existing->phase)}});
+      stamp_ = std::max(stamp_, existing->updated_ms);
       const std::lock_guard lock(mutex_);
       active_ = existing->update();
     }
@@ -158,11 +173,39 @@ Operation DeploymentEngine::begin(const pb::Command& command, const std::string&
   return operation;
 }
 
+// The server orders updates by their time. It must therefore grow, also when the
+// clock is set back and after a restart. A mark ahead of the latest time is
+// stored, so that not every progress report needs a write.
+std::int64_t DeploymentEngine::next_stamp() {
+  const auto next = std::max(options_.wall_clock(), stamp_ + 1);
+  if (next > stored_stamp_) {
+    store_.set(kStampKey, std::to_string(next + kStampStepMs));
+    stored_stamp_ = next + kStampStepMs;
+  }
+  stamp_ = next;
+  return next;
+}
+
+// An operation that never ended would block every later start of the services.
+void DeploymentEngine::run(Operation& operation, const std::function<void()>& steps) {
+  try {
+    steps();
+  } catch (const Interrupted&) {
+    throw;
+  } catch (const StoreError&) {
+    // Without durable state no further step is safe; the command is repeated.
+    throw;
+  } catch (const std::exception& error) {
+    advance(operation, pb::DEPLOY_FAILED,
+            (operation.message.empty() ? "" : operation.message + "; ") + error.what());
+  }
+}
+
 void DeploymentEngine::advance(Operation& operation, pb::DeploymentPhase phase,
                                const std::string& message) {
   operation.phase = phase;
-  operation.message = message;
-  operation.updated_ms = wall_ms();
+  operation.message = clean_text(message);
+  operation.updated_ms = next_stamp();
   store_.save_operation(operation);
   const auto update = operation.update();
   {
@@ -175,11 +218,11 @@ void DeploymentEngine::advance(Operation& operation, pb::DeploymentPhase phase,
              {{"deployment_id", operation.deployment_id},
               {"version", operation.version},
               {"from_version", operation.from_version},
-              {"detail", message}});
+              {"detail", operation.message}});
   pb::DeviceEvent event;
   event.set_kind("deploy.phase");
   event.set_severity(phase == pb::DEPLOY_FAILED ? "critical" : bad ? "warning" : "info");
-  event.set_message(message);
+  event.set_message(operation.message);
   (*event.mutable_attrs())["deployment_id"] = operation.deployment_id;
   (*event.mutable_attrs())["phase"] = phase_name(phase);
   (*event.mutable_attrs())["version"] = operation.version;
@@ -191,7 +234,7 @@ void DeploymentEngine::advance(Operation& operation, pb::DeploymentPhase phase,
 void DeploymentEngine::progress(const Operation& operation, std::uint64_t done,
                                 std::uint64_t total) {
   auto update = operation.update();
-  update.set_at_ms(wall_ms());
+  update.set_at_ms(next_stamp());
   update.set_bytes_done(done);
   update.set_bytes_total(total);
   {
@@ -243,7 +286,7 @@ void DeploymentEngine::download(const Operation& operation, const Manifest& mani
   const auto part = releases_.staging() / partial_name(manifest);
   releases_.clean_staging(partial_name(manifest));
   const auto total = manifest.artifact_size;
-  if (free_bytes(releases_.staging()) < total * 2 + (32ULL << 20U)) {
+  if (free_bytes(releases_.staging()) < total * 2 + options_.disk_reserve) {
     throw Failed("not enough free disk space for the artifact");
   }
   bool clean_retry_used = false;
@@ -331,18 +374,20 @@ void DeploymentEngine::install(const Operation& operation, const Manifest& manif
       sha256_file_hex(part) != manifest.artifact_sha256) {
     download(operation, manifest);
   }
+  // A tree that filled the disk would also keep the database from writing.
+  const RemoveTree cleanup{tree};
   ensure_directory(tree, 0755);
   try {
-    extract_archive(part, tree, {.max_unpacked_bytes = kMaxUnpackedBytes});
+    extract_archive(part, tree,
+                    {.max_unpacked_bytes = kMaxUnpackedBytes,
+                     .keep_free_bytes = options_.disk_reserve});
   } catch (const ArchiveError& problem) {
-    fs::remove_all(tree);
     throw Rejected(problem.what());
   }
   for (const auto& service : manifest.services) {
     struct stat info {};
     if (::lstat((tree / service.exec).c_str(), &info) != 0 || !S_ISREG(info.st_mode) ||
         (info.st_mode & S_IXUSR) == 0) {
-      fs::remove_all(tree);
       throw Rejected("executable " + service.exec + " is missing from the artifact");
     }
   }
@@ -440,33 +485,67 @@ void DeploymentEngine::roll_back(Operation& operation, Millis health_timeout) {
             cause + "; the same version was running before, nothing to roll back to");
     return;
   }
-  supervisor_.stop_all(options_.stop_timeout);
-  checkpoint("rollback_stopped");
-  releases_.set_current(target);
-  checkpoint("rollback_switched");
-  releases_.set_previous(operation.prev_version == target ? "" : operation.prev_version);
-  store_.erase(kStoppedKey);
   std::string reason;
   try {
+    supervisor_.stop_all(options_.stop_timeout);
+    checkpoint("rollback_stopped");
+    releases_.set_current(target);
+    checkpoint("rollback_switched");
+    try {
+      releases_.set_previous(operation.prev_version == target ? "" : operation.prev_version);
+    } catch (const std::exception& error) {
+      // Matters for a later rollback only; the services come first.
+      log::warn("deploy", "cannot restore `previous`", {{"error", error.what()}});
+    }
+    store_.erase(kStoppedKey);
     const auto manifest = releases_.load(target, trust_);
     run_release(target, manifest);
     // The abort request that led here must not end this check too.
     if (health_gate(manifest, health_timeout, reason, "") == Gate::kHealthy) {
-      if (!operation.rollback) releases_.prune();
+      if (!operation.rollback) prune();
       advance(operation, pb::DEPLOY_ROLLED_BACK, cause + "; version " + target + " is running");
       return;
     }
   } catch (const Interrupted&) {
     throw;
-  } catch (const std::runtime_error& error) {
+  } catch (const StoreError&) {
+    throw;
+  } catch (const std::exception& error) {
     reason = error.what();
   }
   advance(operation, pb::DEPLOY_FAILED, cause + "; rollback to " + target + " failed: " + reason);
 }
 
+// Old releases only cost space: failing to remove one must not undo an update.
+void DeploymentEngine::prune() {
+  try {
+    releases_.prune();
+  } catch (const std::exception& error) {
+    log::warn("deploy", "cannot remove old releases", {{"error", error.what()}});
+  }
+}
+
+// What a rollback of this deployment returns to: the running version, or, when
+// an earlier attempt already installed this one, what was running before that.
+std::string DeploymentEngine::version_before(const Operation& operation) const {
+  auto current = releases_.current();
+  if (current.empty() || current != operation.version) return current;
+  const auto earlier = store_.latest_deploy(operation.deployment_id);
+  std::error_code ignored;
+  if (earlier && earlier->version == current && !earlier->from_version.empty() &&
+      fs::is_directory(releases_.release_dir(earlier->from_version), ignored)) {
+    return earlier->from_version;
+  }
+  return current;
+}
+
 pb::CommandUpdate DeploymentEngine::deploy(const pb::Command& command) {
-  const auto& request = command.deploy();
-  auto operation = begin(command, request.deployment_id(), false);
+  auto operation = begin(command, command.deploy().deployment_id(), false);
+  run(operation, [&] { install_release(operation, command.deploy()); });
+  return result(operation);
+}
+
+void DeploymentEngine::install_release(Operation& operation, const pb::Deploy& request) {
   const auto health_timeout = clamp_health_timeout(request.health_timeout_ms());
   Manifest manifest;
   try {
@@ -475,9 +554,9 @@ pb::CommandUpdate DeploymentEngine::deploy(const pb::Command& command) {
         // Shown to the server as soon as possible, but not yet trusted.
         const auto hint = nlohmann::json::parse(request.manifest(), nullptr, false);
         if (hint.is_object() && hint.contains("version") && hint["version"].is_string()) {
-          operation.version = hint["version"].get<std::string>().substr(0, 32);
+          operation.version = clean_text(hint["version"].get_ref<const std::string&>(), 32);
         }
-        operation.from_version = releases_.current();
+        operation.from_version = version_before(operation);
         advance(operation, pb::DEPLOY_VERIFYING);
       }
       manifest = verify(request);
@@ -496,7 +575,7 @@ pb::CommandUpdate DeploymentEngine::deploy(const pb::Command& command) {
           break;
         case pb::DEPLOY_INSTALLING:
           install(operation, manifest, request);
-          operation.from_version = releases_.current();
+          operation.from_version = version_before(operation);
           operation.prev_version = releases_.previous();
           advance(operation, pb::DEPLOY_SWITCHING);
           break;
@@ -512,7 +591,7 @@ pb::CommandUpdate DeploymentEngine::deploy(const pb::Command& command) {
           std::string reason;
           if (health_gate(manifest, health_timeout, reason, operation.deployment_id) ==
               Gate::kHealthy) {
-            releases_.prune();
+            prune();
             advance(operation, pb::DEPLOY_SUCCEEDED, "version " + operation.version + " is running");
           } else {
             advance(operation, pb::DEPLOY_ROLLING_BACK, reason);
@@ -538,25 +617,26 @@ pb::CommandUpdate DeploymentEngine::deploy(const pb::Command& command) {
   } catch (const Interrupted&) {
     throw;
   } catch (const StoreError&) {
-    // Without durable state no further step is safe.
     throw;
-  } catch (const std::runtime_error& error) {
-    if (operation.phase >= pb::DEPLOY_SWITCHING && operation.phase != pb::DEPLOY_ROLLING_BACK) {
+  } catch (const std::exception& error) {
+    if (operation.phase == pb::DEPLOY_ROLLING_BACK) throw;
+    if (operation.phase >= pb::DEPLOY_SWITCHING) {
       advance(operation, pb::DEPLOY_ROLLING_BACK, error.what());
       roll_back(operation, health_timeout);
     } else {
       advance(operation, pb::DEPLOY_FAILED,
-              std::string(error.what()) + (operation.phase < pb::DEPLOY_SWITCHING
-                                               ? "; the running version did not change"
-                                               : ""));
+              std::string(error.what()) + "; the running version did not change");
     }
   }
-  return result(operation);
 }
 
 pb::CommandUpdate DeploymentEngine::rollback(const pb::Command& command) {
-  const auto& request = command.rollback();
-  auto operation = begin(command, request.deployment_id(), true);
+  auto operation = begin(command, command.rollback().deployment_id(), true);
+  run(operation, [&] { return_to_previous(operation, command.rollback()); });
+  return result(operation);
+}
+
+void DeploymentEngine::return_to_previous(Operation& operation, const pb::Rollback& request) {
   constexpr Millis kHealthTimeout{60000};
   if (operation.phase == pb::DEPLOY_VERIFYING) {
     const auto current = releases_.current();
@@ -572,33 +652,50 @@ pb::CommandUpdate DeploymentEngine::rollback(const pb::Command& command) {
                 "the running version " + (current.empty() ? "(none)" : current) +
                     " was not installed by this deployment");
       }
-      return result(operation);
+      return;
     }
     if (deployment && !deployment->from_version.empty()) target = deployment->from_version;
     std::error_code ignored;
     if (current.empty() || target.empty() || target == current ||
         !fs::is_directory(releases_.release_dir(target), ignored)) {
       advance(operation, pb::DEPLOY_FAILED, "there is no previous version to return to");
-      return result(operation);
+      return;
     }
     operation.from_version = target;
     operation.prev_version = current;
     advance(operation, pb::DEPLOY_ROLLING_BACK,
-            request.reason().empty() ? "rollback requested" : request.reason().substr(0, 256));
+            request.reason().empty() ? "rollback requested" : clean_text(request.reason(), 256));
   }
-  if (!operation.terminal()) {
-    try {
-      roll_back(operation, kHealthTimeout);
-    } catch (const std::system_error& error) {
-      advance(operation, pb::DEPLOY_FAILED, error.what());
-    }
-  }
-  return result(operation);
+  if (!operation.terminal()) roll_back(operation, kHealthTimeout);
 }
 
 void DeploymentEngine::boot() {
-  const auto pending = store_.unfinished_operation();
-  if (pending && pending->phase >= pb::DEPLOY_SWITCHING) return;
+  // Exactly the commands that will be executed again after this start.
+  std::set<std::string> resumed;
+  for (const auto& record : store_.unfinished_commands()) {
+    resumed.insert(record.command.command_id());
+  }
+  bool pending = false;
+  bool switching = false;
+  for (auto& operation : store_.unfinished_operations()) {
+    if (resumed.contains(operation.op_id)) {
+      pending = true;
+      switching = switching || operation.phase >= pb::DEPLOY_SWITCHING;
+      continue;
+    }
+    log::warn("deploy", "closing an operation that no command will continue",
+              {{"deployment_id", operation.deployment_id}, {"phase", phase_name(operation.phase)}});
+    // The time stays: this is no news about a deployment that may have been
+    // repeated since.
+    operation.phase = pb::DEPLOY_FAILED;
+    operation.message += (operation.message.empty() ? "" : "; ") + std::string("it did not end");
+    try {
+      store_.save_operation(operation);
+    } catch (const StoreError& error) {
+      log::error("deploy", "cannot close the operation", {{"error", error.what()}});
+    }
+  }
+  if (switching) return;
   const auto version = releases_.current();
   // A partial download of an interrupted deployment is worth keeping.
   if (!pending) releases_.clean_staging();

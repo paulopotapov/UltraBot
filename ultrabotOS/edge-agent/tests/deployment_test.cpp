@@ -3,9 +3,11 @@
 #include <gtest/gtest.h>
 
 #include <fstream>
+#include <set>
 #include <thread>
 
 #include "device.hpp"
+#include "limits.hpp"
 
 namespace ubos {
 namespace {
@@ -28,19 +30,33 @@ class DeploymentTest : public ::testing::Test {
     source.add(made);
     return made;
   }
-  void open(std::function<void(std::string_view)> checkpoint = nullptr) {
+  void open(std::function<void(std::string_view)> checkpoint = nullptr,
+            std::function<std::int64_t()> wall_clock = wall_ms) {
     device.reset();
-    device = std::make_unique<Device>(dir.path(), source, std::move(checkpoint));
+    device = std::make_unique<Device>(dir.path(), source, std::move(checkpoint),
+                                      std::move(wall_clock));
   }
-  pb::CommandUpdate deploy(const Release& r, const std::string& id) {
-    return device->engine->deploy(test::deploy_command(r, id, "dep-" + id));
+  // Recorded before and after, as the command processor does it.
+  pb::CommandUpdate execute(const pb::Command& command) {
+    pb::CommandUpdate accepted;
+    accepted.set_command_id(command.command_id());
+    accepted.set_state(pb::COMMAND_ACCEPTED);
+    device->store->insert_command(command, accepted);
+    const auto result = command.has_deploy() ? device->engine->deploy(command)
+                                             : device->engine->rollback(command);
+    device->store->finish_command(result);
+    return result;
+  }
+  pb::CommandUpdate deploy(const Release& r, const std::string& id,
+                           const std::string& deployment_id = "") {
+    return execute(test::deploy_command(r, id, deployment_id.empty() ? "dep-" + id : deployment_id));
   }
   pb::CommandUpdate rollback(const std::string& id, const std::string& deployment_id) {
     pb::Command command;
     command.set_command_id(id);
     command.mutable_rollback()->set_deployment_id(deployment_id);
     command.mutable_rollback()->set_reason("operator");
-    return device->engine->rollback(command);
+    return execute(command);
   }
   void expect_versions(const std::string& current, const std::string& previous) {
     EXPECT_EQ(device->releases->current(), current);
@@ -363,6 +379,178 @@ TEST_F(DeploymentTest, OperatorStopSurvivesBootButNotADeployment) {
   EXPECT_TRUE(device->healthy());
 }
 
+// A storage fault in the middle of the switch, also for the rollback.
+TEST_F(DeploymentTest, StorageFaultDuringTheSwitchEndsTheOperation) {
+  if (::geteuid() == 0) GTEST_SKIP() << "root can write everywhere";
+  open();
+  ASSERT_EQ(deploy(release("1.0.0"), "a").state(), pb::COMMAND_SUCCEEDED);
+  const auto state = dir.path() / "state";
+  open([&](std::string_view point) {
+    if (point == "stopped") fs::permissions(state, static_cast<fs::perms>(0555));
+  });
+  device->engine->boot();
+  const auto result = deploy(release("2.0.0"), "b");
+  EXPECT_EQ(result.state(), pb::COMMAND_FAILED);
+  EXPECT_NE(result.message().find("Permission denied"), std::string::npos) << result.message();
+  // `current` never moved, so the rollback has nothing to write.
+  EXPECT_EQ(device->store->operation("b")->phase, pb::DEPLOY_ROLLED_BACK);
+  EXPECT_FALSE(device->engine->busy());
+  EXPECT_EQ(device->running_version(), "1.0.0");
+  fs::permissions(state, static_cast<fs::perms>(0755));
+  open();
+  device->engine->boot();
+  EXPECT_TRUE(test::eventually([&] { return device->running_version() == "1.0.0"; }));
+}
+
+// For example a process that does not even end after SIGKILL.
+TEST_F(DeploymentTest, ErrorInTheRollbackStillEndsTheOperation) {
+  open();
+  ASSERT_EQ(deploy(release("1.0.0"), "a").state(), pb::COMMAND_SUCCEEDED);
+  const auto two = release("2.0.0");
+  const auto fail_at = [](std::set<std::string> points) {
+    return [points = std::move(points)](std::string_view point) {
+      if (points.contains(std::string(point))) {
+        throw std::logic_error("cannot load while services are running");
+      }
+    };
+  };
+  open(fail_at({"switched", "rollback_stopped"}));
+  auto result = deploy(two, "b");
+  EXPECT_EQ(result.state(), pb::COMMAND_FAILED);
+  EXPECT_NE(result.message().find("cannot load"), std::string::npos) << result.message();
+  EXPECT_EQ(device->store->operation("b")->phase, pb::DEPLOY_FAILED);
+  EXPECT_FALSE(device->engine->busy());
+
+  open(fail_at({"rollback_stopped"}));
+  device->engine->boot();  // the operation has ended, so `current` starts
+  EXPECT_TRUE(test::eventually([&] { return device->running_version() == "2.0.0"; }));
+  result = rollback("r", "dep-b");
+  EXPECT_EQ(result.state(), pb::COMMAND_FAILED);
+  EXPECT_EQ(device->store->operation("r")->phase, pb::DEPLOY_FAILED);
+  EXPECT_TRUE(device->store->unfinished_operations().empty());
+}
+
+TEST_F(DeploymentTest, AbandonedOperationDoesNotKeepServicesDown) {
+  open();
+  ASSERT_EQ(deploy(release("1.0.0"), "a").state(), pb::COMMAND_SUCCEEDED);
+  // Left by an agent that ended the command but not the operation.
+  auto stale = *device->store->operation("a");
+  stale.op_id = "stale";
+  stale.phase = pb::DEPLOY_ROLLING_BACK;
+  device->store->save_operation(stale);
+  ASSERT_EQ(deploy(release("3.0.0"), "c").state(), pb::COMMAND_SUCCEEDED);
+  open();
+  device->engine->boot();
+  EXPECT_TRUE(test::eventually([&] { return device->running_version() == "3.0.0"; }));
+  EXPECT_TRUE(device->store->unfinished_operations().empty());
+  // Old news: it must not look like the latest word on a deployment.
+  EXPECT_EQ(device->store->operation("stale")->updated_ms, stale.updated_ms);
+}
+
+TEST_F(DeploymentTest, RepeatedDeploymentCanStillBeRolledBack) {
+  open();
+  ASSERT_EQ(deploy(release("1.0.0"), "a").state(), pb::COMMAND_SUCCEEDED);
+  const auto two = release("2.0.0");
+  ASSERT_EQ(deploy(two, "b1", "dep-b").state(), pb::COMMAND_SUCCEEDED);
+  ASSERT_EQ(deploy(two, "b2", "dep-b").state(), pb::COMMAND_SUCCEEDED);
+  ASSERT_EQ(deploy(two, "b3", "dep-b").state(), pb::COMMAND_SUCCEEDED);
+  expect_versions("2.0.0", "1.0.0");
+  const auto result = rollback("r", "dep-b");
+  EXPECT_EQ(result.state(), pb::COMMAND_SUCCEEDED) << result.message();
+  expect_versions("1.0.0", "2.0.0");
+  EXPECT_EQ(device->running_version(), "1.0.0");
+}
+
+TEST_F(DeploymentTest, RepeatedDeploymentThatFailsRollsBack) {
+  bool cancel = false;
+  open([&](std::string_view point) {
+    if (cancel && point == "health_check") device->engine->abort("dep-b");
+  });
+  ASSERT_EQ(deploy(release("1.0.0"), "a").state(), pb::COMMAND_SUCCEEDED);
+  const auto two = release("2.0.0");
+  ASSERT_EQ(deploy(two, "b1", "dep-b").state(), pb::COMMAND_SUCCEEDED);
+  cancel = true;
+  EXPECT_EQ(deploy(two, "b2", "dep-b").state(), pb::COMMAND_FAILED);
+  EXPECT_EQ(device->store->operation("b2")->phase, pb::DEPLOY_ROLLED_BACK);
+  expect_versions("1.0.0", "");
+  EXPECT_EQ(device->running_version(), "1.0.0");
+}
+
+// The server may order the rollback long after the success, for example when
+// the rollout failed while this device was offline, and may repeat the order.
+TEST_F(DeploymentTest, LateRollbackAfterARestartHappensOnce) {
+  open();
+  ASSERT_EQ(deploy(release("1.0.0"), "a").state(), pb::COMMAND_SUCCEEDED);
+  ASSERT_EQ(deploy(release("2.0.0"), "b").state(), pb::COMMAND_SUCCEEDED);
+  open();
+  device->engine->boot();
+  EXPECT_EQ(rollback("r1", "dep-b").state(), pb::COMMAND_SUCCEEDED);
+  EXPECT_EQ(device->phases().back(), pb::DEPLOY_ROLLED_BACK);
+  expect_versions("1.0.0", "2.0.0");
+  const auto pid = device->supervisor->service("svc")->pid;
+  EXPECT_EQ(rollback("r1", "dep-b").state(), pb::COMMAND_SUCCEEDED);
+  EXPECT_EQ(rollback("r2", "dep-b").state(), pb::COMMAND_SUCCEEDED);
+  EXPECT_EQ(device->supervisor->service("svc")->pid, pid);
+  open();
+  device->engine->boot();
+  EXPECT_EQ(rollback("r3", "dep-b").state(), pb::COMMAND_SUCCEEDED);
+  expect_versions("1.0.0", "2.0.0");
+}
+
+TEST_F(DeploymentTest, UpdateTimesGrowWhenTheClockIsSetBack) {
+  std::vector<pb::DeploymentUpdate> updates;
+  const auto collect = [&] {
+    updates.insert(updates.end(), device->updates.begin(), device->updates.end());
+  };
+  std::int64_t ahead = 300000;
+  const auto clock = [&] { return wall_ms() + ahead; };
+  source.chunk = 1000;
+  source.break_after = 20000;
+  int fetches = 0;
+  open([&](std::string_view point) {
+    // Restarts after progress was reported that belongs to no stored phase.
+    if (point == "fetch" && ++fetches == 2) throw SimulatedCrash{"fetch"};
+  }, clock);
+  const auto one = release("1.0.0");
+  ASSERT_THROW(deploy(one, "a"), SimulatedCrash);
+  collect();
+  ASSERT_GT(updates.back().bytes_done(), 0U);
+  ahead = 0;
+  open([&](std::string_view point) {
+    if (point == "switching") ahead = -300000;
+  }, clock);
+  device->engine->boot();
+  ASSERT_EQ(deploy(one, "a").state(), pb::COMMAND_SUCCEEDED);
+  collect();
+  open();
+  device->engine->boot();
+  ASSERT_EQ(deploy(release("1.1.0"), "b").state(), pb::COMMAND_SUCCEEDED);
+  collect();
+  for (std::size_t i = 1; i < updates.size(); ++i) {
+    EXPECT_GT(updates[i].at_ms(), updates[i - 1].at_ms()) << updates[i].ShortDebugString();
+  }
+}
+
+TEST_F(DeploymentTest, FailedUnpackingLeavesNothingBehind) {
+  open();
+  auto big = make_release(key, "1.0.0", json::array({test_service_entry("svc")}), [&](json& m) {
+    const auto artifact = test::make_tar_gz(
+        {{.path = "first", .content = std::string(1U << 20U, 'x'), .link = ""},
+         {.path = "zeros", .content = std::string(16U << 20U, '\0'), .link = ""}});
+    m["artifact"] = {{"sha256", sha256_hex(artifact)}, {"size", artifact.size()}};
+    source.artifacts[sha256_hex(artifact)] = artifact;
+  });
+  {
+    const test::FileSizeLimit full_disk(4U << 20U);
+    const auto result = deploy(big, "a");
+    EXPECT_EQ(result.state(), pb::COMMAND_FAILED);
+    EXPECT_NE(result.message().find("did not change"), std::string::npos) << result.message();
+  }
+  EXPECT_FALSE(fs::exists(dir.path() / "state/staging/tree"));
+  EXPECT_TRUE(device->releases->installed().empty());
+  EXPECT_EQ(deploy(release("1.0.0"), "b").state(), pb::COMMAND_SUCCEEDED);
+}
+
 // Every durable point of a deployment: crash there, start again, repeat the
 // command as the command processor does, and end in the same good state.
 class CrashResume : public DeploymentTest, public ::testing::WithParamInterface<const char*> {
@@ -385,6 +573,8 @@ TEST_P(CrashDuringUpdate, EndsWithTheNewVersion) {
   source.chunk = 30000;
   const auto next = release("1.1.0");
   open(crash_once());
+  // What a killed agent leaves when it was unpacking.
+  fs::create_directories(dir.path() / "state/staging/tree/junk");
   device->engine->boot();
   ASSERT_THROW(deploy(next, "b"), SimulatedCrash);
 
@@ -400,7 +590,7 @@ TEST_P(CrashDuringUpdate, EndsWithTheNewVersion) {
   EXPECT_EQ(result.state(), pb::COMMAND_SUCCEEDED) << result.message();
   expect_versions("1.1.0", "1.0.0");
   EXPECT_TRUE(test::eventually([&] { return device->running_version() == "1.1.0"; }));
-  EXPECT_FALSE(device->store->unfinished_operation().has_value());
+  EXPECT_TRUE(device->store->unfinished_operations().empty());
   // A third delivery is answered from the record.
   const int fetches = source.fetches;
   const auto pid = device->supervisor->service("svc")->pid;

@@ -4,9 +4,12 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <csignal>
+#include <fstream>
 #include <map>
 
 #include "device.hpp"
+#include "limits.hpp"
 #include "sensor_monitor.hpp"
 
 namespace ubos {
@@ -28,11 +31,12 @@ class FaultTest : public ::testing::Test {
               pb::COMMAND_SUCCEEDED);
     open(true);
   }
-  void open(bool is_virtual) {
+  void open(bool is_virtual, const std::filesystem::path& netfault = UBOS_TEST_BIN_DIR
+                             "/ubos-netfault") {
     faults.reset();
     faults = std::make_unique<FaultManager>(
         FaultOptions{.is_virtual = is_virtual,
-                     .netfault = std::string(UBOS_TEST_BIN_DIR) + "/ubos-netfault",
+                     .netfault = netfault,
                      .stress = std::string(UBOS_TEST_BIN_DIR) + "/ubos-stress",
                      .interface = "eth0",
                      .identity = std::nullopt},
@@ -57,11 +61,23 @@ class FaultTest : public ::testing::Test {
     }
     return result;
   }
+  // Stands in for ubos-netfault. It cannot remove the rule while `broken` exists.
+  std::filesystem::path fake_netfault() {
+    const auto script = dir.path() / "netfault";
+    std::ofstream(script) << "#!/bin/sh\n"
+                          << "if [ $1 = apply ]; then echo applied; exec /bin/sleep 60; fi\n"
+                          << "[ -e " << broken.string() << " ] || exit 0\n"
+                          << "echo rule is stuck >&2; exit 1\n";
+    std::filesystem::permissions(script, std::filesystem::perms::owner_all);
+    std::ofstream(broken) << "";
+    return script;
+  }
   bool cleared() {
     return test::eventually([&] { return !events("fault.cleared").empty(); });
   }
 
   test::TempDir dir;
+  std::filesystem::path broken = dir.path() / "broken";
   test::SigningKey key;
   test::FakeSource source;
   std::unique_ptr<test::Device> device;
@@ -193,6 +209,68 @@ TEST_F(FaultTest, UnfinishedFaultIsReportedAfterARestart) {
   faults->clear_leftovers();
   EXPECT_EQ(events("fault.cleared").size(), 2U);
   EXPECT_FALSE(device->store->get("active_fault").has_value());
+}
+
+TEST_F(FaultTest, EndIsReportedAlthoughTheRecordCannotBeErased) {
+  ASSERT_EQ(faults->inject(request(pb::InjectFault::CPU_STRESS, 200, 10)).state,
+            pb::COMMAND_SUCCEEDED);
+  device->outbox->flush();
+  {
+    const test::DatabaseLock full_disk(dir.path() / "state/agent.db");
+    ASSERT_TRUE(test::eventually([&] { return !faults->active().has_value(); }));
+    std::this_thread::sleep_for(Millis(2500));
+  }
+  EXPECT_TRUE(cleared());
+  EXPECT_TRUE(test::eventually([&] { return !device->store->get("active_fault").has_value(); }));
+  EXPECT_EQ(events("fault.cleared").size(), 1U);
+}
+
+TEST_F(FaultTest, NetworkFaultIsClearedOnlyWhenTheRuleIsGone) {
+  open(true, fake_netfault());
+  ASSERT_EQ(faults->inject(request(pb::InjectFault::NETWORK_DELAY, 200, 100)).state,
+            pb::COMMAND_SUCCEEDED);
+  std::this_thread::sleep_for(Millis(1000));
+  EXPECT_TRUE(faults->active().has_value());
+  EXPECT_TRUE(events("fault.cleared").empty());
+  const auto refused = faults->cancel("exp");
+  EXPECT_EQ(refused.state, pb::COMMAND_FAILED);
+  EXPECT_NE(refused.message.find("rule is stuck"), std::string::npos) << refused.message;
+  EXPECT_TRUE(events("fault.cleared").empty());
+  std::filesystem::remove(broken);
+  ASSERT_TRUE(cleared());
+  EXPECT_EQ(events("fault.cleared").size(), 1U);
+  EXPECT_NE(events("fault.cleared")[0].message().find("duration is over"), std::string::npos);
+  EXPECT_FALSE(faults->active().has_value());
+}
+
+TEST_F(FaultTest, LeftoverNetworkFaultIsClearedOnlyWhenTheRuleIsGone) {
+  open(true, fake_netfault());
+  device->store->set("active_fault",
+                     base64_encode(request(pb::InjectFault::NETWORK_LOSS, 60000).SerializeAsString()));
+  faults->clear_leftovers();
+  std::this_thread::sleep_for(Millis(700));
+  EXPECT_TRUE(events("fault.cleared").empty());
+  // Nor by an agent that stops while the rule is still there.
+  faults.reset();
+  EXPECT_TRUE(events("fault.cleared").empty());
+  EXPECT_TRUE(device->store->get("active_fault").has_value());
+  open(true, dir.path() / "netfault");
+  faults->clear_leftovers();
+  std::filesystem::remove(broken);
+  EXPECT_TRUE(cleared());
+  EXPECT_TRUE(test::eventually([&] { return !device->store->get("active_fault").has_value(); }));
+}
+
+TEST_F(FaultTest, CancelledSensorFaultNeedsAnAnswer) {
+  ASSERT_EQ(faults->inject(request(pb::InjectFault::SENSOR_DISCONNECT, 60000)).state,
+            pb::COMMAND_SUCCEEDED);
+  const auto pid = device->supervisor->service("sensor-sim")->pid;
+  ASSERT_TRUE(device->supervisor->signal_if("sensor-sim", pid, SIGSTOP));
+  EXPECT_EQ(faults->cancel("exp").state, pb::COMMAND_FAILED);
+  EXPECT_TRUE(events("fault.cleared").empty());
+  // The watchdog replaces the process, and the new one answers.
+  EXPECT_TRUE(cleared());
+  EXPECT_NE(device->supervisor->service("sensor-sim")->pid, pid);
 }
 
 TEST_F(FaultTest, NetworkFaultWithoutPrivilegeFailsCleanly) {

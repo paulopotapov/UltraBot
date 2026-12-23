@@ -2,6 +2,7 @@
 
 #include "crypto.hpp"
 #include "json_log.hpp"
+#include "ubos/text.hpp"
 
 namespace ubos {
 
@@ -20,7 +21,8 @@ EventOutbox::~EventOutbox() {
 void EventOutbox::add(pb::DeviceEvent event) {
   event.set_event_id(random_uuid());
   if (event.at_ms() == 0) event.set_at_ms(wall_ms());
-  if (event.message().size() > 1024) event.mutable_message()->resize(1024);
+  event.set_message(clean_text(event.message(), 1024));
+  for (auto& entry : *event.mutable_attrs()) entry.second = clean_text(entry.second);
   log::write(event.severity() == "info" ? log::Level::kInfo : log::Level::kWarn, "event",
              event.kind(),
              {{"service", event.service()},
@@ -53,7 +55,7 @@ void EventOutbox::add(const SupervisorEvent& source) {
 
 void EventOutbox::flush() {
   std::unique_lock lock(mutex_);
-  idle_.wait(lock, [&] { return queue_.empty() && !writing_; });
+  idle_.wait(lock, [&] { return queue_.empty() || failing_; });
 }
 
 void EventOutbox::run() {
@@ -61,20 +63,31 @@ void EventOutbox::run() {
   while (true) {
     wake_.wait(lock, [&] { return quit_ || !queue_.empty(); });
     if (queue_.empty()) return;
-    const auto event = std::move(queue_.front());
-    queue_.pop_front();
-    writing_ = true;
+    // Stays queued until it is stored.
+    const auto event = queue_.front();
+    const bool failed_before = failing_;
     lock.unlock();
+    std::string problem;
     try {
       store_.add_event(event);
+      on_stored_();
     } catch (const StoreError& error) {
-      log::error("event", "event could not be stored",
-                 {{"kind", event.kind()}, {"error", error.what()}});
+      problem = error.what();
+      if (!failed_before) {
+        log::error("event", "events cannot be stored, trying again",
+                   {{"kind", event.kind()}, {"error", problem}});
+      }
     }
-    on_stored_();
     lock.lock();
-    writing_ = false;
-    if (queue_.empty()) idle_.notify_all();
+    failing_ = !problem.empty();
+    if (!failing_) queue_.pop_front();
+    if (failing_ || queue_.empty()) idle_.notify_all();
+    if (!failing_) continue;
+    if (quit_) {
+      log::error("event", "events lost at shutdown", {{"count", queue_.size()}});
+      return;
+    }
+    wake_.wait_for(lock, kRetry, [&] { return quit_; });
   }
 }
 

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "fleet.pb.h"
+#include "ubos/clock.hpp"
 
 struct sqlite3;
 
@@ -68,12 +69,15 @@ class Store {
   Store(const Store&) = delete;
   Store& operator=(const Store&) = delete;
 
-  // True when a damaged database was moved aside and an empty one created.
+  // True when a damaged database was moved aside and an empty one created. Any
+  // other problem (full disk, lock, I/O error) throws and changes no file.
   [[nodiscard]] bool recreated() const { return recreated_; }
 
   // Records an accepted (or immediately rejected) command. False when the id is
-  // already known; nothing is changed in that case.
-  bool insert_command(const pb::Command& command, const pb::CommandUpdate& state);
+  // already known; nothing is changed in that case. `now_ms` is the time by
+  // which the expiry of commands is judged.
+  bool insert_command(const pb::Command& command, const pb::CommandUpdate& state,
+                      std::int64_t now_ms = wall_ms());
   std::optional<CommandRecord> command(const std::string& id);
   void finish_command(const pb::CommandUpdate& result);
   std::vector<CommandRecord> unfinished_commands();
@@ -91,8 +95,9 @@ class Store {
 
   void save_operation(const Operation& operation);
   std::optional<Operation> operation(const std::string& op_id);
-  std::optional<Operation> unfinished_operation();
-  // The deploy operation that most recently installed something under this id.
+  std::vector<Operation> unfinished_operations();  // oldest first
+  // The latest deploy operation under this id. One that replaced another
+  // version goes before later attempts that found its version already running.
   std::optional<Operation> latest_deploy(const std::string& deployment_id);
   std::vector<pb::DeploymentUpdate> finished_deployments(std::size_t limit);
 
@@ -102,9 +107,11 @@ class Store {
 
  private:
   class Statement;
+  void set_aside(const std::filesystem::path& file, const std::string& reason);
   void open(const std::filesystem::path& file);
   void close();
   void execute(const char* sql);
+  void count_dropped_locked(std::int64_t count);
   void set_locked(const std::string& key, const std::string& value);
   std::optional<std::string> get_locked(const std::string& key);
 

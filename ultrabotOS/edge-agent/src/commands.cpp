@@ -5,6 +5,7 @@
 #include <charconv>
 
 #include "json_log.hpp"
+#include "ubos/text.hpp"
 
 namespace ubos {
 namespace {
@@ -17,7 +18,7 @@ pb::CommandUpdate reply(const pb::Command& command, pb::CommandState state,
   pb::CommandUpdate update;
   update.set_command_id(command.command_id());
   update.set_state(state);
-  update.set_message(message);
+  update.set_message(clean_text(message));
   update.set_at_ms(wall_ms());
   return update;
 }
@@ -128,7 +129,7 @@ void CommandProcessor::resume() {
   hooks_.results_changed();
 }
 
-void CommandProcessor::submit(const pb::Command& command) {
+void CommandProcessor::submit(const pb::Command& command, std::int64_t server_now_ms) {
   const auto& id = command.command_id();
   if (!valid_id(id)) {
     log::warn("command", "ignoring a command without a usable id");
@@ -145,14 +146,14 @@ void CommandProcessor::submit(const pb::Command& command) {
       return;
     }
     std::string refusal;
-    if (command.expires_at_ms() > 0 && wall_ms() > command.expires_at_ms()) {
+    if (command.expires_at_ms() > 0 && server_now_ms > command.expires_at_ms()) {
       refusal = "command expired before it arrived";
     } else if (command.action_case() == pb::Command::ACTION_NOT_SET) {
       refusal = "unknown command";
     }
     if (!refusal.empty()) {
       log::warn("command", refusal, {{"command_id", id}});
-      store_.insert_command(command, reply(command, pb::COMMAND_REJECTED, refusal));
+      store_.insert_command(command, reply(command, pb::COMMAND_REJECTED, refusal), server_now_ms);
       hooks_.results_changed();
       return;
     }
@@ -163,7 +164,7 @@ void CommandProcessor::submit(const pb::Command& command) {
       return;
     }
     const auto accepted = reply(command, pb::COMMAND_ACCEPTED);
-    if (!store_.insert_command(command, accepted)) return;
+    if (!store_.insert_command(command, accepted, server_now_ms)) return;
     log::info("command", "accepted", {{"command_id", id}, {"kind", kind_name(command)}});
     hooks_.send_now(accepted);
     // submit() has one caller, so the room seen above is still there.
@@ -179,9 +180,11 @@ void CommandProcessor::submit(const pb::Command& command) {
 }
 
 void CommandProcessor::execute(const pb::Command& command) {
+  std::optional<pb::CommandUpdate> done;
   while (true) {
     try {
-      const auto result = perform(command);
+      if (!done) done = perform(command);
+      const auto& result = *done;
       store_.finish_command(result);
       log::info("command", "finished",
                 {{"command_id", command.command_id()},
@@ -194,9 +197,9 @@ void CommandProcessor::execute(const pb::Command& command) {
       return;  // continues at the next start
     } catch (const StoreError& error) {
       log::error("command", "storage failed", {{"error", error.what()}});
-      // Only deployments can be repeated safely; everything else is settled at
-      // the next start.
-      if (!is_deployment(command)) return;
+      // Storing a known result again is always safe. Of the unfinished ones
+      // only deployments are; everything else is settled at the next start.
+      if (!done && !is_deployment(command)) return;
       std::unique_lock lock(closing_mutex_);
       if (closing_wake_.wait_for(lock, Millis(5000), [&] { return closing_; })) return;
     }

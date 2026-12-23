@@ -10,6 +10,24 @@
 
 namespace ubos {
 namespace fs = std::filesystem;
+namespace {
+
+constexpr std::int64_t kSchemaVersion = 1;
+
+// The content of the file is bad. A full disk, a lock or an I/O error says
+// nothing about the content and stays a plain StoreError.
+class DamagedStore : public StoreError {
+ public:
+  using StoreError::StoreError;
+};
+
+[[noreturn]] void fail(sqlite3* db) {
+  const int code = sqlite3_errcode(db) & 0xFF;
+  if (code == SQLITE_CORRUPT || code == SQLITE_NOTADB) throw DamagedStore(sqlite3_errmsg(db));
+  throw StoreError(sqlite3_errmsg(db));
+}
+
+}  // namespace
 
 pb::DeploymentUpdate Operation::update() const {
   pb::DeploymentUpdate update;
@@ -24,7 +42,7 @@ pb::DeploymentUpdate Operation::update() const {
 class Store::Statement {
  public:
   Statement(sqlite3* db, const char* sql) : db_(db) {
-    if (sqlite3_prepare_v2(db, sql, -1, &statement_, nullptr) != SQLITE_OK) fail();
+    if (sqlite3_prepare_v2(db, sql, -1, &statement_, nullptr) != SQLITE_OK) fail(db_);
   }
   ~Statement() { sqlite3_finalize(statement_); }
   Statement(const Statement&) = delete;
@@ -46,7 +64,7 @@ class Store::Statement {
   bool step() {
     const int status = sqlite3_step(statement_);
     if (status == SQLITE_ROW) return true;
-    if (status != SQLITE_DONE) fail();
+    if (status != SQLITE_DONE) fail(db_);
     return false;
   }
   [[nodiscard]] std::string bytes(int column) const {
@@ -65,9 +83,8 @@ class Store::Statement {
     return reinterpret_cast<sqlite3_destructor_type>(static_cast<std::intptr_t>(-1));
   }
   void check(int status) const {
-    if (status != SQLITE_OK) fail();
+    if (status != SQLITE_OK) fail(db_);
   }
-  [[noreturn]] void fail() const { throw StoreError(sqlite3_errmsg(db_)); }
 
   sqlite3* db_;
   sqlite3_stmt* statement_ = nullptr;
@@ -90,27 +107,40 @@ CREATE TABLE IF NOT EXISTS operations(
   terminal INTEGER NOT NULL, version TEXT NOT NULL, from_version TEXT NOT NULL,
   prev_version TEXT NOT NULL, message TEXT NOT NULL, updated_ms INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
-PRAGMA user_version=1;
 )sql";
 
 }  // namespace
 
 Store::Store(const fs::path& file, StoreLimits limits) : limits_(limits) {
   try {
-    open(file);
-  } catch (const StoreError& error) {
+    try {
+      open(file);
+    } catch (const DamagedStore& error) {
+      // A device that cannot read its own database must still come back online.
+      set_aside(file, error.what());
+      recreated_ = true;
+      open(file);
+    }
+  } catch (...) {
     close();
-    if (!fs::exists(file)) throw;
-    // A device that cannot read its own database must still come back online.
-    const std::string aside = file.string() + ".damaged-" + std::to_string(wall_ms());
-    log::error("store", "database is damaged, starting with an empty one",
-               {{"error", error.what()}, {"moved_to", aside}});
-    fs::rename(file, aside);
-    std::error_code ignored;
-    fs::remove(file.string() + "-wal", ignored);
-    fs::remove(file.string() + "-shm", ignored);
-    recreated_ = true;
-    open(file);
+    throw;
+  }
+}
+
+void Store::set_aside(const fs::path& file, const std::string& reason) {
+  const std::string aside = file.string() + ".damaged-" + std::to_string(wall_ms());
+  log::error("store", "database is damaged, starting with an empty one",
+             {{"error", reason}, {"moved_to", aside}});
+  // The WAL can hold commits that are nowhere else, so it is kept as it is.
+  sqlite3_db_config(db_, SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, 1, nullptr);
+  close();
+  fs::rename(file, aside);
+  for (const char* suffix : {"-wal", "-shm"}) {
+    std::error_code error;
+    fs::rename(file.string() + suffix, aside + suffix, error);
+    if (error && error != std::errc::no_such_file_or_directory) {
+      throw fs::filesystem_error("move aside", file.string() + suffix, error);
+    }
   }
 }
 
@@ -125,7 +155,8 @@ void Store::open(const fs::path& file) {
   if (sqlite3_open_v2(file.c_str(), &db_,
                       SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOFOLLOW,
                       nullptr) != SQLITE_OK) {
-    throw StoreError(db_ == nullptr ? "out of memory" : sqlite3_errmsg(db_));
+    if (db_ == nullptr) throw StoreError("out of memory");
+    fail(db_);
   }
   ::chmod(file.c_str(), 0600);
   sqlite3_busy_timeout(db_, 2000);
@@ -136,24 +167,29 @@ void Store::open(const fs::path& file) {
   execute("PRAGMA journal_size_limit=4194304");
   {
     Statement check(db_, "PRAGMA quick_check(1)");
-    if (!check.step() || check.bytes(0) != "ok") throw StoreError("integrity check failed");
+    if (!check.step() || check.bytes(0) != "ok") throw DamagedStore("integrity check failed");
   }
+  std::int64_t version = 0;
   {
-    Statement version(db_, "PRAGMA user_version");
-    if (version.step() && version.integer(0) > 1) {
-      throw std::runtime_error("agent.db was written by a newer agent");
-    }
+    Statement query(db_, "PRAGMA user_version");
+    if (query.step()) version = query.integer(0);
   }
-  execute(kSchema);
+  if (version > kSchemaVersion) {
+    throw std::runtime_error("agent.db was written by a newer agent");
+  }
+  // Only when needed: a full disk must not keep an intact database closed.
+  if (version < kSchemaVersion) {
+    execute(kSchema);
+    execute(("PRAGMA user_version=" + std::to_string(kSchemaVersion)).c_str());
+  }
 }
 
 void Store::execute(const char* sql) {
-  if (sqlite3_exec(db_, sql, nullptr, nullptr, nullptr) != SQLITE_OK) {
-    throw StoreError(sqlite3_errmsg(db_));
-  }
+  if (sqlite3_exec(db_, sql, nullptr, nullptr, nullptr) != SQLITE_OK) fail(db_);
 }
 
-bool Store::insert_command(const pb::Command& command, const pb::CommandUpdate& state) {
+bool Store::insert_command(const pb::Command& command, const pb::CommandUpdate& state,
+                           std::int64_t now_ms) {
   const std::lock_guard lock(mutex_);
   Statement insert(db_,
                    "INSERT INTO commands VALUES(?1,?2,?3,?4,0,?5,?6) ON CONFLICT(id) DO NOTHING");
@@ -172,7 +208,7 @@ bool Store::insert_command(const pb::Command& command, const pb::CommandUpdate& 
                     "DELETE FROM commands WHERE finished=1 AND acknowledged=1 AND expires_ms>0 AND "
                     "expires_ms<?1 AND id NOT IN (SELECT id FROM commands ORDER BY received_ms "
                     "DESC LIMIT ?2)");
-    prune.integer(1, wall_ms() - 3600000)
+    prune.integer(1, now_ms - 3600000)
         .integer(2, static_cast<std::int64_t>(limits_.max_commands))
         .step();
   }
@@ -218,10 +254,10 @@ std::vector<pb::CommandUpdate> Store::unacknowledged_results(std::size_t limit) 
   const std::lock_guard lock(mutex_);
   Statement query(db_,
                   "SELECT result FROM commands WHERE finished=1 AND acknowledged=0 "
-                  "ORDER BY rowid LIMIT ?1");
-  query.integer(1, static_cast<std::int64_t>(limit));
+                  "ORDER BY rowid");
   std::vector<pb::CommandUpdate> results;
-  while (query.step()) {
+  // Entries that cannot be read do not count, or they could hide all others.
+  while (results.size() < limit && query.step()) {
     pb::CommandUpdate update;
     if (update.ParseFromString(query.bytes(0))) results.push_back(std::move(update));
   }
@@ -255,21 +291,41 @@ void Store::add_event(const pb::DeviceEvent& event) {
             "(SELECT sequence FROM events ORDER BY info DESC, sequence LIMIT ?1)")
       .integer(1, excess)
       .step();
+  count_dropped_locked(excess);
+}
+
+void Store::count_dropped_locked(std::int64_t count) {
   const auto dropped = get_locked("dropped_events");
-  set_locked("dropped_events",
-             std::to_string((dropped ? std::stoll(*dropped) : 0) + excess));
+  set_locked("dropped_events", std::to_string((dropped ? std::stoll(*dropped) : 0) + count));
 }
 
 std::vector<StoredEvent> Store::events_after(std::int64_t sequence, std::size_t limit) {
   const std::lock_guard lock(mutex_);
-  Statement query(db_,
-                  "SELECT sequence,event FROM events WHERE sequence>?1 ORDER BY sequence LIMIT ?2");
-  query.integer(1, sequence).integer(2, static_cast<std::int64_t>(limit));
   std::vector<StoredEvent> events;
-  while (query.step()) {
-    StoredEvent stored;
-    stored.sequence = query.integer(0);
-    if (stored.event.ParseFromString(query.bytes(1))) events.push_back(std::move(stored));
+  std::vector<std::int64_t> unreadable;
+  {
+    Statement query(db_, "SELECT sequence,event FROM events WHERE sequence>?1 ORDER BY sequence");
+    query.integer(1, sequence);
+    while (events.size() < limit && query.step()) {
+      StoredEvent stored;
+      stored.sequence = query.integer(0);
+      if (stored.event.ParseFromString(query.bytes(1))) {
+        events.push_back(std::move(stored));
+      } else {
+        unreadable.push_back(stored.sequence);
+      }
+    }
+  }
+  if (unreadable.empty()) return events;
+  // Nobody can ever acknowledge them. Skipping works even if this fails.
+  log::error("store", "removing unreadable events", {{"count", unreadable.size()}});
+  try {
+    for (const auto row : unreadable) {
+      Statement(db_, "DELETE FROM events WHERE sequence=?1").integer(1, row).step();
+      count_dropped_locked(1);
+    }
+  } catch (const StoreError& error) {
+    log::error("store", "cannot remove unreadable events", {{"error", error.what()}});
   }
   return events;
 }
@@ -352,18 +408,20 @@ std::optional<Operation> Store::operation(const std::string& op_id) {
   return read_operation(query);
 }
 
-std::optional<Operation> Store::unfinished_operation() {
+std::vector<Operation> Store::unfinished_operations() {
   const std::lock_guard lock(mutex_);
-  Statement query(
-      db_, (std::string(kOperationColumns) + "WHERE terminal=0 ORDER BY sequence LIMIT 1").c_str());
-  if (!query.step()) return std::nullopt;
-  return read_operation(query);
+  Statement query(db_,
+                  (std::string(kOperationColumns) + "WHERE terminal=0 ORDER BY sequence").c_str());
+  std::vector<Operation> operations;
+  while (query.step()) operations.push_back(read_operation(query));
+  return operations;
 }
 
 std::optional<Operation> Store::latest_deploy(const std::string& deployment_id) {
   const std::lock_guard lock(mutex_);
   Statement query(db_, (std::string(kOperationColumns) +
-                        "WHERE deployment_id=?1 AND rollback=0 ORDER BY sequence DESC LIMIT 1")
+                        "WHERE deployment_id=?1 AND rollback=0 "
+                        "ORDER BY from_version<>version DESC, sequence DESC LIMIT 1")
                            .c_str());
   query.text(1, deployment_id);
   if (!query.step()) return std::nullopt;

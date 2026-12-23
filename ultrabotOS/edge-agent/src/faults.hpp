@@ -34,8 +34,9 @@ const char* fault_name(pb::InjectFault::Kind kind);  // "process_kill", ...
 std::string invalid_fault(const pb::InjectFault& request);
 
 // Injects at most one controlled fault at a time and ends it on its own timer,
-// whether or not the server is reachable. Refuses everything on a device that
-// is not virtual.
+// whether or not the server is reachable. A fault counts as active, and is not
+// reported as cleared, until it is known to be over. Refuses everything on a
+// device that is not virtual.
 class FaultManager {
  public:
   using EventSink = std::function<void(pb::DeviceEvent)>;
@@ -57,12 +58,15 @@ class FaultManager {
     TimePoint ends_at;
     pid_t pid = 0;  // PROCESS_HANG: the stopped process
     std::optional<ChildProcess> helper;
+    std::string ending;  // why it ends; set by the first attempt to end it
   };
 
   FaultOutcome start_locked(const pb::InjectFault& request, std::int64_t at_ms);
   std::string start_network_helper(Active& fault);
-  void remove_network_rule() const;
-  void end_locked(const std::string& reason);
+  // Both return why it did not work, or nothing.
+  [[nodiscard]] std::string remove_network_rule() const;
+  std::string end_locked(const std::string& reason);
+  void forget_locked();
   void run();
   void emit(const pb::InjectFault& request, bool injected, std::int64_t at_ms,
             const std::string& message);
@@ -76,6 +80,7 @@ class FaultManager {
   std::condition_variable wake_;
   bool quit_ = false;
   std::optional<Active> active_;
+  bool forget_ = false;  // the stored record of an ended fault must still go
   std::thread thread_;
 };
 
