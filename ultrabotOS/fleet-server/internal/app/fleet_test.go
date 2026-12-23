@@ -3,6 +3,7 @@ package app_test
 import (
 	"bufio"
 	"encoding/csv"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -325,5 +326,41 @@ func TestStreamReportsAndViews(t *testing.T) {
 	must(t, e.app.Prune(e.ctx, time.Now().AddDate(1, 0, 0)))
 	if e.count(`SELECT count(*) FROM telemetry WHERE at < now() - interval '2 seconds'`) != 0 || e.count(`SELECT count(DISTINCT subject) FROM health_log`) != before {
 		t.Error("retention kept or removed the wrong rows")
+	}
+}
+
+func TestAlertRules(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.release("1.0.0", "")
+	a := e.device("ubot-001", "1.0.0")
+	firing := func() map[string]bool {
+		out := map[string]bool{}
+		for _, x := range e.ok("GET", "/alerts", nil)["items"].([]any) {
+			out[x.(M)["rule"].(string)] = true
+		}
+		return out
+	}
+	if f := firing(); len(f) != 0 {
+		t.Fatalf("alerts on a healthy fleet: %v", f)
+	}
+	a.Measure(480<<20, 400)
+	a.FailService("nav-core")
+	for i := 0; i < 3; i++ {
+		a.Event("service.exited", "warning", "motion-mock", "", nil)
+	}
+	e.wait(3*time.Second, "four alerts", func() bool {
+		f := firing()
+		return f["high_memory"] && f["high_rtt"] && f["service_failed"] && f["crash_loop"]
+	})
+	a.Measure(100<<20, 2)
+	e.wait(3*time.Second, "alerts to end", func() bool { f := firing(); return !f["high_memory"] && !f["high_rtt"] && f["service_failed"] })
+	res, err := e.http().Get("https://" + e.cfg.MetricsAddr + "/metrics")
+	must(t, err)
+	defer res.Body.Close()
+	b, err := io.ReadAll(res.Body)
+	must(t, err)
+	if !strings.Contains(string(b), `rule="service_failed"} 1`) || !strings.Contains(string(b), `rule="high_memory"} 0`) {
+		t.Error("the alert metric does not match")
 	}
 }

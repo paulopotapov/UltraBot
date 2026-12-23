@@ -482,7 +482,8 @@ func (a *API) static(w http.ResponseWriter, r *http.Request) {
 	}
 	f, info := open(name)
 	if f == nil {
-		if strings.HasPrefix(name, "/assets/") || path.Ext(name) != "" {
+		// A missing file is an error, but /releases/1.0.0 is a page.
+		if strings.HasPrefix(name, "/assets/") || strings.ContainsAny(path.Ext(name), "abcdefghijklmnopqrstuvwxyz") {
 			http.NotFound(w, r)
 			return
 		}

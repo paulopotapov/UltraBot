@@ -345,8 +345,10 @@ func TestRequestHardening(t *testing.T) {
 			t.Errorf("header %s is missing", h)
 		}
 	}
-	if _, b := get("/deployments/123"); !strings.Contains(b, "<title>") {
-		t.Error("no SPA fallback")
+	for _, page := range []string{"/deployments/123", "/releases/1.0.0"} {
+		if r, b := get(page); r.StatusCode != 200 || !strings.Contains(b, "<title>") {
+			t.Errorf("no SPA fallback for %s", page)
+		}
 	}
 	if r, _ := get("/assets/app-1a2b.js"); r.StatusCode != 200 || !strings.Contains(r.Header.Get("Cache-Control"), "immutable") {
 		t.Error("asset is not cached")

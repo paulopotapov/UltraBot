@@ -328,6 +328,13 @@ func (a *Agent) setService(name string, s pb.ServiceState) {
 	}
 }
 
+// Measure sets what the next heartbeats and samples report.
+func (a *Agent) Measure(memBytes uint64, rttMs float64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.mem, a.rtt = memBytes, rttMs
+}
+
 func (a *Agent) FailService(name string) {
 	a.setService(name, pb.ServiceState_SERVICE_FAILED)
 	a.Event("service.failed", "critical", name, "", nil)

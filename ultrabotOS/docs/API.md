@@ -35,6 +35,9 @@ Command: as in the contract, plus `expires_at, deployment_id, experiment_id`. `k
 `params` for `service` is `{op:"start|stop|restart", service}`, for `get_logs` `{service, max_lines}`. Creating one returns `202 {"command":{...}}`.
 
 Release: as in the contract; `manifest` is the parsed object. `POST /releases` → 201 release. A version that exists gives `409 version_exists`.
+The upload takes an optional fourth part `key_id`. The signature file carries no key id, so only with this part can the answer be `unknown_key`; without it
+a signature by an untrusted key is `signature_invalid`. An archive that matches its checksum but holds links, devices, escaping paths or lacks a declared
+program gives `422 artifact_invalid`.
 `GET /releases/compare?a=&b=` → `{a, b, same_artifact, size_delta, services:{added[], removed[], changed[{name, fields[{field,a,b}]}]}, fields:[{field,a,b}]}`.
 `POST /releases/{version}/verify` → `{version, signature_valid, checksum_valid, manifest_valid, key_id, verified_at, message}`.
 `POST /releases/{version}/quarantine {reason}` and `/release` (no body) → release.
@@ -44,6 +47,11 @@ Deployment: as in the contract, plus `scheduled_at` and `experiment_id` (set for
 Defaults: strategy `canary`, 1, 2, 0, 30000, 5000, 0, 60000, false. `POST` → 201 deployment. Actions → 200 deployment.
 
 Experiment: as in the contract, plus `created_by, deadline_at, deployment_id, finished_at`. `POST` → 201 experiment.
+
+Limits: `duration_ms` 1 to 120000 (default 10000), at least 5000 for `network_loss`, `network_delay`, `cpu_stress` and `memory_pressure`, because a shorter
+one could end between two measurements. `magnitude`: `network_delay` 1 to 5000 ms (default 200), `cpu_stress` 1 to 200 % (80), `memory_pressure` 1 to 256 MiB (128),
+0 for the other kinds. The deadline is the duration plus 75 s, or 120 s for `corrupted_artifact` and `failed_startup`, which ignore the duration.
+Refusals: `403 not_virtual`; `409 device_offline, device_not_healthy, device_revoked, device_busy, experiment_running, no_release`.
 
 Alert: `id, rule, severity, device_id, service, deployment_id, message, since`; on the stream it also has `firing`.
 Rules: `device_offline, service_failed, crash_loop, deployment_paused, high_memory, high_rtt`.
@@ -74,6 +82,9 @@ Audit: `id, at, actor, role, action, target, outcome(success|denied|refused|erro
 
 - **Availability** is the share of time in which the device was connected and every critical service healthy, from recorded transitions.
   Time in which the server itself was down is unknown and left out of fleet figures, but counts as unavailable inside an experiment window.
+  A hung service counts as available until its health checks fail, because nothing measured it as down before.
+- `failed_startup` may use its release even when quarantined. If the server was away and heard only of the end, the kept device events prove the
+  failure, but `detection_ms` stays null.
 - `detection_ms` = `detected_at - injected_at`. `recovery_ms` = `recovered_at - detected_at`, like `down_ms`. For `server_interruption`
   there is no detection, and `recovery_ms` runs from the server's return to the last device's reconnection. `mttr_ms` = mean of `recovered_at - injected_at`.
 - When failures exceed `max_failures` no new target starts, the release is quarantined and the state goes to `rolling_back`. It ends `rolled_back`,
