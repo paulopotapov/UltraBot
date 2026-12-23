@@ -39,7 +39,8 @@ groups:
         annotations:
           summary: "{{ $value | humanizePercentage }} of the fleet is offline"
       - alert: DeviceMemoryHigh
-        expr: ubos_device_memory_used_bytes / (ubos_device_memory_limit_bytes > 0) > 0.9
+        # A device that is offline has no current reading.
+        expr: ubos_device_memory_used_bytes / (ubos_device_memory_limit_bytes > 0) > 0.9 and on (device) ubos_device_online == 1
         for: 30s
         labels: {severity: warning}
         annotations:

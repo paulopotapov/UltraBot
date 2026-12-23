@@ -62,6 +62,8 @@ services:
       UBOS_ADMIN_PASSWORD_FILE: /run/secrets/admin_password
       UBOS_OPERATOR_PASSWORD_FILE: /run/secrets/operator_password
       UBOS_VIEWER_PASSWORD_FILE: /run/secrets/viewer_password
+      # Listens on the backend address only. The metrics name every device and need no sign-in, so devices must not reach them.
+      UBOS_METRICS_ADDR: server-metrics:9464
     secrets:
       - db_url
       - device-ca.crt
@@ -75,7 +77,10 @@ services:
       - server-data:/var/lib/ubos-server
       - ${UBOS_SECRETS_DIR:-../secrets}/trusted-keys:/etc/ubos/trusted-keys:ro
     tmpfs: ["/tmp:size=128m,mode=1777"]
-    networks: [backend, ubos-net, publish]
+    networks:
+      backend: {aliases: [server-metrics]}
+      ubos-net: {}
+      publish: {}
     ports: ["127.0.0.1:${UBOS_HTTPS_PORT:-8443}:8443"]
     mem_limit: 1g
     cpus: 2.0

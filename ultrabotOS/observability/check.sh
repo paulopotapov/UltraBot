@@ -10,5 +10,8 @@ promtool() {
 }
 # The CA file exists only in a running lab, hence the syntax check.
 promtool check config --syntax-only /etc/prometheus/prometheus.yml
+# Prometheus reaches the server by the name in its certificate; the server listens on the backend network only.
+grep -q '^      UBOS_METRICS_ADDR: server-metrics:9464$' "$here/../infrastructure/compose.yaml"
+grep -q '^      backend: {aliases: \[server-metrics\]}$' "$here/../infrastructure/compose.yaml"
 promtool check rules /etc/prometheus/rules/ultrabotos.yml
 promtool test rules /etc/prometheus/tests/ultrabotos_test.yml
