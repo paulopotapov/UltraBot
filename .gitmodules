@@ -1,0 +1,6 @@
+[submodule "agv-platform"]
+	path = agv-platform
+	url = https://github.com/geralmedrobots/ultrabot_coding_robtic
+[submodule "autonomous-navigation"]
+	path = autonomous-navigation
+	url = https://github.com/geralmedrobots/Miguel_Robo
