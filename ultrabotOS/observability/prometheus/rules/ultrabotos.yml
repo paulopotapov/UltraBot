@@ -1,0 +1,77 @@
+groups:
+  - name: fleet-server
+    rules:
+      - alert: FleetServerDown
+        expr: up{job="fleet-server"} == 0
+        for: 15s
+        labels: {severity: critical}
+        annotations:
+          summary: The fleet server does not answer Prometheus
+          description: Devices keep running their current release, but nothing can be deployed or observed.
+      - alert: FleetApiErrors
+        expr: |
+          sum(rate(ubos_http_requests_total{code=~"5.."}[5m]))
+            / sum(rate(ubos_http_requests_total[5m])) > 0.05
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the API requests fail"
+      - alert: LoginFailureBurst
+        expr: increase(ubos_login_failures_total[5m]) > 20
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | humanize }} refused sign-ins in five minutes"
+  - name: devices
+    rules:
+      # A device removed from the fleet stays at 0, so only one that was online within the hour counts.
+      - alert: DeviceOffline
+        expr: ubos_device_online == 0 and max_over_time(ubos_device_online[1h]) == 1
+        for: 15s
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.device }} is offline"
+      - alert: ManyDevicesOffline
+        expr: |
+          count(ubos_device_online == 0 and max_over_time(ubos_device_online[1h]) == 1)
+            / count(max_over_time(ubos_device_online[1h]) == 1) > 0.3
+        for: 15s
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the fleet is offline"
+      - alert: DeviceMemoryHigh
+        expr: ubos_device_memory_used_bytes / (ubos_device_memory_limit_bytes > 0) > 0.9
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.device }} uses {{ $value | humanizePercentage }} of its memory"
+      - alert: HeartbeatSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(ubos_heartbeat_rtt_seconds_bucket[2m]))) > 0.25
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "The 95th percentile of the heartbeat round trip is {{ $value | humanizeDuration }}"
+      # increase() misses the first event ever, because the series then starts at 1. Hence the second half.
+      - alert: ServiceFailed
+        expr: |
+          increase(ubos_events_total{kind="service.failed"}[5m]) > 0
+            or (ubos_events_total{kind="service.failed"} unless ubos_events_total offset 5m) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: A device service used up its restart budget
+  - name: releases
+    rules:
+      - alert: RolloutFailed
+        expr: |
+          sum(increase(ubos_deployments_total{state=~"failed|rolled_back"}[10m])) > 0
+            or sum(ubos_deployments_total{state=~"failed|rolled_back"} unless ubos_deployments_total offset 10m) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: A rollout failed or was rolled back in the last ten minutes
+      - alert: CommandFailures
+        expr: |
+          sum(rate(ubos_commands_total{state=~"failed|expired"}[10m]))
+            / sum(rate(ubos_commands_total[10m])) > 0.2
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the device commands fail or expire"
