@@ -24,6 +24,16 @@ func (a Availability) Percent() *float64 {
 	return &p
 }
 
+// Measured is the share of the time in which the state was known, in percent. It is nil when there was no time.
+func (a Availability) Measured() *float64 {
+	known := a.Up + a.Down
+	if known+a.Unknown <= 0 {
+		return nil
+	}
+	p := 100 * float64(known) / float64(known+a.Unknown)
+	return &p
+}
+
 // Measure replays the transitions of one device over [from, to). The device is up while the connection and every
 // critical service are up, down as soon as one of them is known to be down, and otherwise unknown.
 func Measure(log []HealthEntry, critical []string, from, to time.Time) Availability {

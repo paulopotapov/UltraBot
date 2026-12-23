@@ -65,14 +65,14 @@ func New() *Metrics {
 	lat := []float64{.0005, .001, .0025, .005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5}
 	r := hist("heartbeat_rtt_seconds", "Heartbeat round trips measured by the agents.", lat)
 	m.rtt = r.WithLabelValues().(prometheus.Histogram)
-	m.commands = counters("commands_total", "Finished commands.", "kind", "state")
+	m.commands = counters("commands_total", "Finished commands, without those of experiments.", "kind", "state")
 	m.commandLatency = hist("command_duration_seconds", "Time from creation to result.", []float64{.01, .05, .1, .25, .5, 1, 2.5, 5, 10, 30, 60, 300}, "kind")
 	m.events = counters("events_total", "Stored events.", "kind")
 	m.ignored = counters("messages_ignored_total", "Device messages ignored.", "reason")
 	m.sessions = counter("sessions_total", "Accepted device streams.")
 	m.replaced = counter("sessions_replaced_total", "Device streams replaced by a newer one.")
 	m.artifactBytes = counter("artifact_bytes_total", "Artifact bytes sent to devices.")
-	m.deployments = counters("deployments_total", "Finished deployments.", "state")
+	m.deployments = counters("deployments_total", "Finished deployments, without those of experiments.", "state")
 	d := hist("deployment_duration_seconds", "Duration of finished deployments.", []float64{1, 5, 10, 20, 30, 60, 120, 300, 600, 1800, 3600})
 	m.deployTime = d.WithLabelValues().(prometheus.Histogram)
 	m.experiments = counters("experiments_total", "Finished reliability experiments.", "kind", "state")
@@ -101,8 +101,20 @@ func (m *Metrics) RTT(device string, ms float64) {
 	m.rttNow.WithLabelValues(device).Set(ms)
 }
 
-func (m *Metrics) Telemetry(device string, cpu float64, used, limit int64) {
-	m.cpu.WithLabelValues(device).Set(cpu)
+// Forget drops the measurements of a device that sends none; the last values would otherwise look current for ever.
+func (m *Metrics) Forget(device string) {
+	for _, g := range []*prometheus.GaugeVec{m.cpu, m.mem, m.memL, m.rttNow} {
+		g.DeleteLabelValues(device)
+	}
+}
+
+// Telemetry takes a nil cpu when it was not measured.
+func (m *Metrics) Telemetry(device string, cpu *float64, used, limit int64) {
+	if cpu != nil {
+		m.cpu.WithLabelValues(device).Set(*cpu)
+	} else {
+		m.cpu.DeleteLabelValues(device)
+	}
 	m.mem.WithLabelValues(device).Set(float64(used))
 	m.memL.WithLabelValues(device).Set(float64(limit))
 }

@@ -29,6 +29,9 @@ func build(device, actor, kind string, ttl time.Duration, params any, set func(*
 
 type M = map[string]any
 
+// Expired is how a device refuses a command that came too late. It says something about the delivery, not about the content.
+const Expired = "command expired before it arrived"
+
 func Service(device, actor, op, service string, ttl time.Duration) (*store.Command, error) {
 	ops := map[string]pb.ServiceAction_Op{"start": pb.ServiceAction_START, "stop": pb.ServiceAction_STOP, "restart": pb.ServiceAction_RESTART}
 	o, ok := ops[op]

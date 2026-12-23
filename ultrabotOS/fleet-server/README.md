@@ -20,6 +20,7 @@ Interfaces: `docs/CONTRACTS.md`, `docs/API.md`.
 `./gen.sh` regenerates `gen/` from the protocol file.
 
 Optional environment besides the contract: `UBOS_HTTP_ADDR`, `UBOS_ENROLL_ADDR`, `UBOS_FLEET_ADDR`, `UBOS_METRICS_ADDR`, `UBOS_LOG_LEVEL`,
-`UBOS_TELEMETRY_RETENTION_HOURS` (168), `UBOS_EVENTS_RETENTION_HOURS` (2160).
+`UBOS_TELEMETRY_RETENTION_HOURS` (168), `UBOS_EVENTS_RETENTION_HOURS` (2160, also for finished commands), `UBOS_HISTORY_RETENTION_HOURS` (8760, finished
+deployments and experiments). The metrics need no sign-in, so `UBOS_METRICS_ADDR` must name an address that devices cannot reach, as `compose.yaml` does.
 
 One server process owns the fleet. Two at the same time against one database are not supported.

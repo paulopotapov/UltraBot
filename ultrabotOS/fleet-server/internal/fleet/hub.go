@@ -21,6 +21,8 @@ type Config struct {
 	Telemetry     time.Duration
 	Resend        time.Duration
 	StreamGrace   time.Duration // after the end of a stream
+	Reconnect     time.Duration // longest pause of an agent between two attempts to connect
+	DenialWindow  time.Duration // repeated refusals within it become one audit entry
 	Keepalive     time.Duration
 	ArtifactsDir  string
 	EnrollPerIP   int
@@ -29,12 +31,13 @@ type Config struct {
 
 func DefaultConfig() Config {
 	return Config{Heartbeat: time.Second, Telemetry: 2 * time.Second, Resend: 5 * time.Second, StreamGrace: 3 * time.Second,
-		Keepalive: 2 * time.Second, EnrollPerIP: 60, SweepInterval: 250 * time.Millisecond}
+		Reconnect: 5 * time.Second, DenialWindow: time.Hour, Keepalive: 2 * time.Second, EnrollPerIP: 60, SweepInterval: 250 * time.Millisecond}
 }
 
 type Update struct {
 	DeploymentID, State, Message string
 	AtMs, BytesDone, BytesTotal  int64
+	Replayed                     bool // from the inventory, which also says what the device runs now
 }
 
 // Deployments receives progress reported by devices.
@@ -45,7 +48,7 @@ type Deployments interface {
 }
 
 type Measurement struct {
-	CPUPercent   float64
+	CPUPercent   *float64 // nil when it was not measured
 	MemUsedBytes int64
 	Health       string
 	Version      string
@@ -69,6 +72,9 @@ type Hub struct {
 	mu   sync.Mutex
 	devs map[string]*device
 	crit atomic.Pointer[map[string][]string]
+
+	started time.Time
+	denials denials
 }
 
 type mark struct {
@@ -85,12 +91,12 @@ type device struct {
 
 	mu        sync.Mutex
 	online    bool
-	revoked   bool
 	bootID    string
 	bootStart int64
 	seq       uint64
 	version   string
 	rtt       *float64
+	rttFresh  bool // received since the last telemetry row
 	services  []store.Service
 	health    string
 	sample    *store.Sample
@@ -98,7 +104,7 @@ type device struct {
 }
 
 func NewHub(ctx context.Context, st *store.Store, b *bus.Bus, m *metrics.Metrics, cfg Config) (*Hub, error) {
-	h := &Hub{st: st, bus: b, met: m, cfg: cfg, devs: map[string]*device{}}
+	h := &Hub{st: st, bus: b, met: m, cfg: cfg, devs: map[string]*device{}, started: time.Now()}
 	if err := h.RefreshReleases(ctx); err != nil {
 		return nil, err
 	}
@@ -106,11 +112,11 @@ func NewHub(ctx context.Context, st *store.Store, b *bus.Bus, m *metrics.Metrics
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now()
 	for _, d := range ds {
-		dev := &device{id: d.ID, online: d.Status == "online", revoked: d.RevokedAt != nil, bootID: d.BootID, bootStart: d.BootStartedMs,
+		dev := &device{id: d.ID, online: d.Status == "online", bootID: d.BootID, bootStart: d.BootStartedMs,
 			seq: uint64(d.LastSeq), version: d.CurrentVersion, services: d.Services, health: d.Health, rtt: d.RttMs, marks: map[string]mark{}}
-		dev.endedAt.Store(now.UnixNano())
+		// Every agent has to connect again and may be in its longest pause just now.
+		dev.endedAt.Store(h.started.Add(cfg.Reconnect).UnixNano())
 		if d.LastSeenAt != nil {
 			dev.lastSeen.Store(d.LastSeenAt.UnixNano())
 			if dev.online {
@@ -121,7 +127,7 @@ func NewHub(ctx context.Context, st *store.Store, b *bus.Bus, m *metrics.Metrics
 			}
 		}
 		h.devs[d.ID] = dev
-		if !dev.revoked {
+		if d.RevokedAt == nil {
 			// setPresence reports changes only; a device that stays online across a restart has none.
 			m.SetOnline(d.ID, dev.online)
 		}
@@ -182,22 +188,23 @@ func (h *Hub) Kick(id string) {
 	}
 }
 
-// Disconnect ends the session of a device, for example after its certificate was revoked.
+// Disconnect ends the session of a device whose certificate was revoked or replaced. The change must already be stored:
+// attach reads it under the same lock, so a stream with the old certificate is either refused there or closed here.
 func (h *Hub) Disconnect(id, reason string) {
 	d := h.device(id)
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	if s := d.sess.Load(); s != nil {
 		s.close(reason)
 	}
 }
 
-func (h *Hub) SetRevoked(id string, revoked bool) {
+// SetVersion records a change of version that the deployment engine found out by itself.
+func (h *Hub) SetVersion(id, version string) {
 	d := h.device(id)
 	d.mu.Lock()
-	d.revoked = revoked
-	d.mu.Unlock()
-	if revoked {
-		h.Disconnect(id, "certificate revoked")
-	}
+	defer d.mu.Unlock()
+	d.version = version
 }
 
 func (h *Hub) PublishDevice(ctx context.Context, id string) {
@@ -267,6 +274,9 @@ func (h *Hub) setPresence(ctx context.Context, d *device, online bool, health st
 	d.online, d.health = online, health
 	d.mark("", at, &online)
 	h.met.SetOnline(d.id, online)
+	if !online {
+		h.met.Forget(d.id)
+	}
 	h.recorded(e)
 	h.Dep.Wake()
 	return nil
@@ -296,8 +306,10 @@ func (h *Hub) Run(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
+			h.flushDenials(time.Now().Add(h.cfg.DenialWindow))
 			return
 		case <-t.C:
+			h.flushDenials(time.Now())
 			for _, d := range h.all() {
 				if err := h.checkOffline(ctx, d, time.Now()); err != nil && ctx.Err() == nil {
 					slog.Error("offline check", "device", d.id, "error", err)
@@ -328,7 +340,11 @@ func (h *Hub) checkOffline(ctx context.Context, d *device, now time.Time) error 
 		return nil
 	}
 	seen := time.Unix(0, d.lastSeen.Load()).UTC()
-	err := h.setPresence(ctx, d, false, "unknown", seen, &store.Event{Kind: "device.offline", Severity: "critical", Message: reason,
+	since := seen
+	if since.Before(h.started) {
+		since = h.started // before that the server was away, which says nothing about the device
+	}
+	err := h.setPresence(ctx, d, false, "unknown", since, &store.Event{Kind: "device.offline", Severity: "critical", Message: reason,
 		Attrs: map[string]string{"last_seen_at": seen.Format(time.RFC3339Nano)}})
 	if err == nil {
 		h.PublishDevice(ctx, d.id)
@@ -360,7 +376,9 @@ func (h *Hub) expireCommands(ctx context.Context) error {
 }
 
 func (h *Hub) finished(c *store.Command) {
-	h.met.Command(c)
+	if c.ExperimentID == nil { // the lab makes commands fail on purpose
+		h.met.Command(c)
+	}
 	h.bus.Publish("command", c)
 	h.Dep.Wake()
 }

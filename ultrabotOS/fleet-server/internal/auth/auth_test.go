@@ -40,6 +40,14 @@ func TestLimiter(t *testing.T) {
 	if _, b := l.Blocked("a"); b {
 		t.Error("still blocked after the window")
 	}
+	if !l.Add("c") || !l.Add("c") || l.Add("c") {
+		t.Error("the budget is not two")
+	}
+	l.Refund("c")
+	l.Refund("c")
+	if !l.Add("c") {
+		t.Error("a refunded event still counts")
+	}
 }
 
 func TestRolesAndCSRF(t *testing.T) {

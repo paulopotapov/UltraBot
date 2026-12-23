@@ -164,8 +164,9 @@ func ReleaseBytes(ctx context.Context, q Q, version string) (manifest, sig []byt
 	return
 }
 
+// QuarantineRelease keeps the reason of an earlier quarantine.
 func QuarantineRelease(ctx context.Context, q Q, version, reason string) error {
-	_, err := q.Exec(ctx, `UPDATE releases SET status='quarantined', quarantine_reason=$2 WHERE version=$1`, version, reason)
+	_, err := q.Exec(ctx, `UPDATE releases SET status='quarantined', quarantine_reason=$2 WHERE version=$1 AND status <> 'quarantined'`, version, reason)
 	return err
 }
 
@@ -248,8 +249,8 @@ func ids(ctx context.Context, q Q, sql string, args ...any) ([]string, error) {
 }
 
 func SaveDeployment(ctx context.Context, q Q, d *Deployment) error {
-	_, err := q.Exec(ctx, `UPDATE deployments SET state=$2,state_reason=$3,started_at=$4,finished_at=$5,cancel_requested=$6,auto_rollback=$7 WHERE id=$1`,
-		d.ID, d.State, d.StateReason, d.StartedAt, d.FinishedAt, d.CancelRequested, d.AutoRollback)
+	_, err := q.Exec(ctx, `UPDATE deployments SET state=$2,state_reason=$3,started_at=$4,finished_at=$5,cancel_requested=$6,auto_rollback=$7,withdrawn=$8 WHERE id=$1`,
+		d.ID, d.State, d.StateReason, d.StartedAt, d.FinishedAt, d.CancelRequested, d.AutoRollback, d.Withdrawn)
 	return err
 }
 

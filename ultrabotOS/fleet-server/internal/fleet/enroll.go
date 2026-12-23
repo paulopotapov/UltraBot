@@ -117,7 +117,6 @@ func (e *EnrollService) Enroll(ctx context.Context, req *pb.EnrollRequest) (*pb.
 		slog.Error("enroll", "device", id, "error", err)
 		return nil, status.Error(codes.Unavailable, "temporary server error")
 	}
-	e.SetRevoked(id, false)
 	e.Disconnect(id, "device enrolled again")
 	e.auditDevice(ctx, id, "device.enroll", "success", ip, "certificate "+issued.Serial)
 	e.PublishDevice(ctx, id)
@@ -126,30 +125,50 @@ func (e *EnrollService) Enroll(ctx context.Context, req *pb.EnrollRequest) (*pb.
 
 func ArtifactPath(dir, sha string) string { return filepath.Join(dir, sha+".tar.gz") }
 
-const chunkSize = 64 << 10
+const (
+	chunkSize = 64 << 10
+	recheck   = time.Second // a download ends this soon after the permission for it
+)
 
-// FetchArtifact serves only the artifact of a deployment that is active on the calling device.
+// fetchable finds the artifact of a deployment that is active on the calling device. A withdrawn release is served to
+// the lab only, which uses it to fail on purpose.
+func (h *Hub) fetchable(ctx context.Context, req *pb.FetchArtifactRequest) (d *store.Device, sha string, size int64, err error) {
+	if d, err = h.identify(ctx); err != nil {
+		return
+	}
+	if !store.ValidID(req.GetDeploymentId()) {
+		return nil, "", 0, status.Error(codes.InvalidArgument, "deployment id is invalid")
+	}
+	var withdrawn bool
+	err = h.st.QueryRow(ctx, `SELECT r.sha256, r.size, NOT r.signature_valid OR r.status <> 'available' AND p.experiment_id IS NULL
+		FROM deployment_targets t JOIN deployments p ON p.id=t.deployment_id JOIN releases r ON r.version=p.version
+		WHERE t.deployment_id=$1 AND t.device_id=$2 AND t.active AND r.sha256=$3`, req.GetDeploymentId(), d.ID, req.GetSha256()).Scan(&sha, &size, &withdrawn)
+	why := ""
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		why = "no active deployment of this artifact for this device"
+	case err != nil:
+		slog.Error("fetch artifact", "device", d.ID, "error", err)
+		return nil, "", 0, status.Error(codes.Unavailable, "temporary server error")
+	case withdrawn:
+		why = "the release is quarantined or its signature is not valid"
+	}
+	if why != "" {
+		_, ip, _ := peerCertificate(ctx)
+		h.deny(ctx, d.ID, "artifact.fetch", ip, why)
+		return nil, "", 0, status.Error(codes.PermissionDenied, why)
+	}
+	return d, sha, size, nil
+}
+
+// FetchArtifact streams an artifact and keeps checking that the device may have it.
 func (f *FleetService) FetchArtifact(req *pb.FetchArtifactRequest, stream pb.Fleet_FetchArtifactServer) error {
 	h, ctx := f.Hub, stream.Context()
-	d, err := h.identify(ctx)
+	d, sha, size, err := h.fetchable(ctx, req)
 	if err != nil {
 		return err
 	}
-	if !store.ValidID(req.GetDeploymentId()) {
-		return status.Error(codes.InvalidArgument, "deployment id is invalid")
-	}
-	var sha string
-	var size int64
-	err = h.st.QueryRow(ctx, `SELECT r.sha256, r.size FROM deployment_targets t JOIN deployments p ON p.id=t.deployment_id JOIN releases r ON r.version=p.version
-		WHERE t.deployment_id=$1 AND t.device_id=$2 AND t.active AND r.sha256=$3`, req.GetDeploymentId(), d.ID, req.GetSha256()).Scan(&sha, &size)
-	if errors.Is(err, pgx.ErrNoRows) {
-		h.auditDevice(ctx, d.ID, "artifact.fetch", "denied", "", "no active deployment with this artifact")
-		return status.Error(codes.PermissionDenied, "no active deployment of this artifact for this device")
-	}
-	if err != nil {
-		slog.Error("fetch artifact", "device", d.ID, "error", err)
-		return status.Error(codes.Unavailable, "temporary server error")
-	}
+	checked := time.Now()
 	if req.GetOffset() > uint64(size) {
 		return status.Error(codes.OutOfRange, "offset is past the end")
 	}
@@ -167,6 +186,12 @@ func (f *FleetService) FetchArtifact(req *pb.FetchArtifactRequest, stream pb.Fle
 	for offset := req.GetOffset(); ; {
 		n, err := io.ReadFull(file, buf)
 		if n > 0 {
+			if time.Since(checked) > recheck {
+				if _, _, _, err := h.fetchable(ctx, req); err != nil {
+					return err
+				}
+				checked = time.Now()
+			}
 			if corrupt {
 				// Only this copy in memory changes; the stored artifact stays intact.
 				for i := 0; i < min(n, 16); i++ {

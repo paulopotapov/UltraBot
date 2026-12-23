@@ -31,7 +31,10 @@ func TestMeasure(t *testing.T) {
 			t.Errorf("%s: %+v", name, a)
 		}
 	}
-	if (Availability{}).Percent() != nil {
+	if a := (Availability{Up: time.Hour, Unknown: 3 * time.Hour}); *a.Percent() != 100 || *a.Measured() != 25 {
+		t.Errorf("one hour of four: %v%% of %v%%", *a.Percent(), *a.Measured())
+	}
+	if (Availability{}).Percent() != nil || (Availability{}).Measured() != nil {
 		t.Error("a percentage without a measurement")
 	}
 }

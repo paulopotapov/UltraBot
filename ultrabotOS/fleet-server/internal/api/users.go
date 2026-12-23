@@ -34,11 +34,13 @@ func (a *API) login(w http.ResponseWriter, r *request) error {
 	r.actor, r.target = store.Clean(in.Username, 64), "user/"+store.Clean(in.Username, 64)
 	ip := remoteIP(r.Request)
 	key := ip + "|" + in.Username
+	// Every attempt counts before the slow password check, or parallel attempts would all pass. A correct one is refunded.
 	for _, l := range []struct {
 		*auth.Limiter
 		key string
 	}{{a.loginUser, key}, {a.loginIP, ip}} {
-		if wait, blocked := l.Blocked(l.key); blocked {
+		if !l.Add(l.key) {
+			wait, _ := l.Blocked(l.key)
 			w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
 			return apierr.New(http.StatusTooManyRequests, "rate_limited", "too many failed sign-ins, try again later")
 		}
@@ -54,12 +56,11 @@ func (a *API) login(w http.ResponseWriter, r *request) error {
 		ok = auth.CheckPassword(u.PasswordHash, in.Password) && !u.Disabled
 	}
 	if !ok {
-		a.loginUser.Add(key)
-		a.loginIP.Add(ip)
 		a.Metrics.LoginFailure()
 		return apierr.New(http.StatusUnauthorized, "unauthenticated", "user name or password is wrong")
 	}
 	a.loginUser.Reset(key)
+	a.loginIP.Refund(ip)
 	token, hash := auth.NewToken("ubos_")
 	expires := time.Now().UTC().Add(a.SessionTTL).Truncate(time.Second)
 	if _, err := a.Store.Exec(r.Context(), `INSERT INTO sessions(token_hash,username,kind,expires_at) VALUES ($1,$2,$3,$4)`, hash, u.Username, kind, expires); err != nil {

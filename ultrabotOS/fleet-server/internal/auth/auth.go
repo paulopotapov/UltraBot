@@ -155,6 +155,15 @@ func (l *Limiter) Add(key string) bool {
 	return b.n <= l.max
 }
 
+// Refund takes back one event that turned out not to count.
+func (l *Limiter) Refund(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if b := l.get(key); b.n > 0 {
+		b.n--
+	}
+}
+
 func (l *Limiter) Reset(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

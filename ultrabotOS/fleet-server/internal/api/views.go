@@ -49,12 +49,14 @@ func (a *API) overview(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	return writeJSON(w, http.StatusOK, map[string]any{"devices": counts, "versions": vs, "active_deployments": active, "running_experiments": running,
-		"recent_incidents": incidents, "alerts_firing": len(a.Alerts.Firing()), "availability_24h_pct": series[0].Pct})
+		"recent_incidents": incidents, "alerts_firing": len(a.Alerts.Firing()), "availability_24h_pct": series[0].Pct, "availability_24h_measured_pct": series[0].MeasuredPct})
 }
 
 type availabilityPoint struct {
 	At  time.Time `json:"at"`
 	Pct *float64  `json:"pct"`
+	// The share of the bucket in which the state was known. Pct says nothing about the rest.
+	MeasuredPct *float64 `json:"measured_pct"`
 }
 
 // availability splits the time since from into equal buckets and measures the whole fleet in each.
@@ -88,12 +90,13 @@ func (a *API) availability(ctx context.Context, ds []store.Device, from time.Tim
 				sum.Add(store.Measure(entries, critical[d.CurrentVersion], lo, hi))
 			}
 		}
-		out[i] = availabilityPoint{hi.UTC(), sum.Percent()}
+		out[i] = availabilityPoint{hi.UTC(), sum.Percent(), sum.Measured()}
 	}
 	return out, nil
 }
 
 type quantiles struct {
+	Count int      `json:"count"` // runs behind the figures
 	P50Ms *float64 `json:"p50_ms"`
 	P95Ms *float64 `json:"p95_ms"`
 	MaxMs *float64 `json:"max_ms"`
@@ -172,7 +175,8 @@ func (a *API) fleetMetrics(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	return writeJSON(w, http.StatusOK, map[string]any{"range": label, "availability_pct": whole[0].Pct, "availability": series, "rtt": rtt,
+	return writeJSON(w, http.StatusOK, map[string]any{"range": label, "availability_pct": whole[0].Pct, "availability_measured_pct": whole[0].MeasuredPct,
+		"availability": series, "rtt": rtt,
 		"command_latency":      map[string]any{"count": total.Count, "p50_ms": total.P50Ms, "p95_ms": total.P95Ms, "by_kind": byKind},
 		"deployment_durations": deployments, "recovery_timeline": recoveries})
 }
@@ -198,15 +202,25 @@ func (a *API) experimentSummary(w http.ResponseWriter, r *request) error {
 	type row struct {
 		Kind                           string
 		Runs, Passed, Failed, Aborted  int
+		Detections, Recoveries         int
 		DetectP50, DetectP95, DetectMx *float64
 		RecP50, RecP95, RecMx, Mttr    *float64
+		MttrRuns, Unrecovered          int
 	}
-	rows, err := store.Many[row](ctx, a.Store, `SELECT kind, count(*)::int AS runs, count(*) FILTER (WHERE state='passed')::int AS passed,
+	// An aborted run was ended by a person, so its times say nothing about the platform. The row without a kind is the total.
+	rows, err := store.Many[row](ctx, a.Store, `WITH x AS (SELECT kind, state, NULL::bigint AS detection, NULL::bigint AS recovery, NULL::float8 AS repair, false AS unrecovered
+			FROM experiments WHERE state='aborted'
+		UNION ALL SELECT kind, state, detection_ms, recovery_ms,
+			CASE WHEN kind = ANY($1) THEN recovery_ms ELSE 1000*extract(epoch FROM recovered_at-injected_at) END::float8, injected_at IS NOT NULL AND recovered_at IS NULL
+			FROM experiments WHERE state IN ('passed','failed'))
+		SELECT COALESCE(kind,'') AS kind, count(*)::int AS runs, count(*) FILTER (WHERE state='passed')::int AS passed,
 		count(*) FILTER (WHERE state='failed')::int AS failed, count(*) FILTER (WHERE state='aborted')::int AS aborted,
-		percentile_cont(0.5) WITHIN GROUP (ORDER BY detection_ms) AS detect_p50, percentile_cont(0.95) WITHIN GROUP (ORDER BY detection_ms) AS detect_p95,
-		max(detection_ms)::float8 AS detect_mx, percentile_cont(0.5) WITHIN GROUP (ORDER BY recovery_ms) AS rec_p50,
-		percentile_cont(0.95) WITHIN GROUP (ORDER BY recovery_ms) AS rec_p95, max(recovery_ms)::float8 AS rec_mx,
-		avg(1000*extract(epoch FROM recovered_at-injected_at))::float8 AS mttr FROM experiments WHERE state <> 'running' GROUP BY kind`)
+		count(detection)::int AS detections, count(recovery)::int AS recoveries,
+		percentile_cont(0.5) WITHIN GROUP (ORDER BY detection) AS detect_p50, percentile_cont(0.95) WITHIN GROUP (ORDER BY detection) AS detect_p95,
+		max(detection)::float8 AS detect_mx, percentile_cont(0.5) WITHIN GROUP (ORDER BY recovery) AS rec_p50,
+		percentile_cont(0.95) WITHIN GROUP (ORDER BY recovery) AS rec_p95, max(recovery)::float8 AS rec_mx,
+		avg(repair) AS mttr, count(repair)::int AS mttr_runs, count(*) FILTER (WHERE unrecovered)::int AS unrecovered
+		FROM x GROUP BY GROUPING SETS ((kind), ())`, lab.Lasting)
 	if err != nil {
 		return err
 	}
@@ -219,6 +233,9 @@ func (a *API) experimentSummary(w http.ResponseWriter, r *request) error {
 		Detection quantiles `json:"detection"`
 		Recovery  quantiles `json:"recovery"`
 		MttrMs    *float64  `json:"mttr_ms"`
+		MttrRuns  int       `json:"mttr_runs"`
+		// Injected runs that never recovered. No average can contain them.
+		Unrecovered int `json:"unrecovered"`
 	}
 	found := map[string]row{}
 	for _, x := range rows {
@@ -227,13 +244,11 @@ func (a *API) experimentSummary(w http.ResponseWriter, r *request) error {
 	kinds := []kind{}
 	for _, k := range lab.Kinds() {
 		x := found[k]
-		kinds = append(kinds, kind{k, x.Runs, x.Passed, x.Failed, x.Aborted, quantiles{x.DetectP50, x.DetectP95, x.DetectMx}, quantiles{x.RecP50, x.RecP95, x.RecMx}, x.Mttr})
+		kinds = append(kinds, kind{k, x.Runs, x.Passed, x.Failed, x.Aborted, quantiles{x.Detections, x.DetectP50, x.DetectP95, x.DetectMx},
+			quantiles{x.Recoveries, x.RecP50, x.RecP95, x.RecMx}, x.Mttr, x.MttrRuns, x.Unrecovered})
 	}
-	var mttr *float64
-	if err := a.Store.QueryRow(ctx, `SELECT avg(1000*extract(epoch FROM recovered_at-injected_at))::float8 FROM experiments WHERE state <> 'running'`).Scan(&mttr); err != nil {
-		return err
-	}
-	// Lab deployments fail on purpose and would distort the first rate.
+	total := found[""]
+	// Lab deployments and lab commands fail on purpose and would distort these rates.
 	deployments, err := a.rate(ctx, `SELECT count(*), count(*) FILTER (WHERE state='succeeded') FROM deployments
 		WHERE experiment_id IS NULL AND state IN ('succeeded','failed','rolled_back')`)
 	if err != nil {
@@ -245,11 +260,13 @@ func (a *API) experimentSummary(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	commands, err := a.rate(ctx, `SELECT count(*), count(*) FILTER (WHERE state='succeeded') FROM commands WHERE state IN ('succeeded','failed','rejected','expired')`)
+	commands, err := a.rate(ctx, `SELECT count(*), count(*) FILTER (WHERE state='succeeded') FROM commands
+		WHERE experiment_id IS NULL AND state IN ('succeeded','failed','rejected','expired')`)
 	if err != nil {
 		return err
 	}
-	return writeJSON(w, http.StatusOK, map[string]any{"kinds": kinds, "mttr_ms": mttr, "deployments": deployments, "rollbacks": rollbacks, "commands": commands})
+	return writeJSON(w, http.StatusOK, map[string]any{"kinds": kinds, "mttr_ms": total.Mttr, "mttr_runs": total.MttrRuns, "unrecovered": total.Unrecovered,
+		"deployments": deployments, "rollbacks": rollbacks, "commands": commands})
 }
 
 const reportRows = 50000

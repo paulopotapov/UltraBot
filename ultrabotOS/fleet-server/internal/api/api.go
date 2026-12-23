@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"ultrabotos/fleet-server/internal/alerts"
 	"ultrabotos/fleet-server/internal/apierr"
 	"ultrabotos/fleet-server/internal/auth"
@@ -44,6 +46,8 @@ type API struct {
 	Closing      <-chan struct{} // ends streams at shutdown
 
 	loginUser, loginIP, anonymous *auth.Limiter
+	verifying                     singleflight.Group // by release
+	verifySlots                   chan struct{}
 }
 
 const (
@@ -140,6 +144,7 @@ func (a *API) Routes() []Route {
 
 func (a *API) Handler() http.Handler {
 	a.loginUser, a.loginIP, a.anonymous = auth.NewLimiter(5, time.Minute), auth.NewLimiter(50, time.Minute), auth.NewLimiter(60, time.Minute)
+	a.verifySlots = make(chan struct{}, 2)
 	mux := http.NewServeMux()
 	for _, r := range a.Routes() {
 		mux.Handle(r.Method+" "+base+r.Path, a.wrap(r))

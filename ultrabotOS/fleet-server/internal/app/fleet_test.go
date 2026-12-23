@@ -63,10 +63,22 @@ func (r *rawStream) next(ok func(m *pb.ServerMessage) bool) *pb.ServerMessage {
 }
 
 func (r *rawStream) end() codes.Code {
-	for {
-		if _, err := r.st.Recv(); err != nil {
-			return status.Code(err)
+	r.t.Helper()
+	code := make(chan codes.Code, 1)
+	go func() {
+		for {
+			if _, err := r.st.Recv(); err != nil {
+				code <- status.Code(err)
+				return
+			}
 		}
+	}()
+	select {
+	case c := <-code:
+		return c
+	case <-time.After(5 * time.Second):
+		r.t.Error("the server keeps the stream open")
+		return codes.OK
 	}
 }
 
@@ -272,8 +284,12 @@ func TestStreamReportsAndViews(t *testing.T) {
 			t.Fatalf("not on the stream: %v", want)
 		}
 	}
-	d := e.ok("GET", "/devices/ubot-001", nil)
-	if d["health"] != "failed" || d["simulated"].([]any)[0].(M)["name"] != "battery" {
+	var d M
+	e.wait(3*time.Second, "failed health", func() bool {
+		d = e.ok("GET", "/devices/ubot-001", nil)
+		return d["health"] == "failed"
+	})
+	if d["simulated"].([]any)[0].(M)["name"] != "battery" {
 		t.Errorf("device: %v", d)
 	}
 

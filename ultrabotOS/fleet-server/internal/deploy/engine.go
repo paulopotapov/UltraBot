@@ -5,6 +5,7 @@ package deploy
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strconv"
 	"time"
 
@@ -84,6 +85,7 @@ type change struct {
 	finished bool
 	commands []*store.Command
 	events   []*store.Event
+	versions map[string]string // by device, found out without an update from it
 }
 
 func (e *Engine) change(ctx context.Context, id string, fn func(c *change) error) (*store.Deployment, error) {
@@ -108,6 +110,9 @@ func (e *Engine) change(ctx context.Context, id string, fn func(c *change) error
 	if err != nil {
 		return nil, err
 	}
+	for id, v := range c.versions {
+		e.hub.SetVersion(id, v)
+	}
 	for _, ev := range c.events {
 		if err := e.hub.Record(ctx, ev); err != nil {
 			slog.Error("record deployment event", "error", err)
@@ -119,7 +124,7 @@ func (e *Engine) change(ctx context.Context, id string, fn func(c *change) error
 	if c.dirty {
 		e.bus.Publish("deployment", c.d)
 	}
-	if c.finished {
+	if c.finished && c.d.ExperimentID == nil { // a lab deployment fails on purpose
 		e.met.Deployment(c.d)
 	}
 	return c.d, nil
@@ -243,6 +248,34 @@ func (c *change) load(ctx context.Context) (*environment, error) {
 	return env, err
 }
 
+// runs records the version a device was told to run and reported to have reached.
+func (c *change) runs(ctx context.Context, device, version, previous string) error {
+	_, err := c.tx.Exec(ctx, `UPDATE devices SET current_version=$2, previous_version=COALESCE(NULLIF($3,''), previous_version) WHERE id=$1`, device, version, previous)
+	return err
+}
+
+// confirmed is runs for a device that reported the result of its command, but not the matching deployment update.
+func (c *change) confirmed(ctx context.Context, t *store.Target, state, version, previous string) error {
+	if version != "" {
+		if err := c.runs(ctx, t.DeviceID, version, previous); err != nil {
+			return err
+		}
+		if c.versions == nil {
+			c.versions = map[string]string{}
+		}
+		c.versions[t.DeviceID] = version
+	}
+	return c.save(ctx, t, state, "confirmed by the result of the command")
+}
+
+// undelivered ends an attempt that never began. It says nothing about the release, so it is not a failure.
+func (c *change) undelivered(ctx context.Context, t *store.Target, message string) error {
+	if c.d.State == "running" && !c.d.CancelRequested && t.Attempts-t.AttemptBase <= c.d.Config.MaxRetries {
+		return c.save(ctx, t, "pending", "retrying after: "+message)
+	}
+	return c.save(ctx, t, "skipped", message)
+}
+
 // checkInflight settles a target whose device will not, or did not, report the end by itself.
 func (c *change) checkInflight(ctx context.Context, env *environment, t *store.Target) error {
 	dev := env.devices[t.DeviceID]
@@ -250,7 +283,7 @@ func (c *change) checkInflight(ctx context.Context, env *environment, t *store.T
 	if t.RollbackCommandID != nil && t.State == "rolling_back" {
 		switch cmd := env.commands[*t.RollbackCommandID]; {
 		case cmd != nil && cmd.State == "succeeded":
-			return c.save(ctx, t, "rolled_back", "returned to "+t.FromVersion)
+			return c.confirmed(ctx, t, "rolled_back", t.FromVersion, "")
 		case cmd != nil && cmd.Finished():
 			return c.save(ctx, t, "failed", "rollback "+cmd.State+": "+cmd.Message)
 		case expired:
@@ -269,14 +302,23 @@ func (c *change) checkInflight(ctx context.Context, env *environment, t *store.T
 			switch {
 			case cmd.State == "expired" && cmd.SentAt == nil:
 				return c.save(ctx, t, "skipped", "the device went offline before the deployment reached it")
+			case cmd.State == "rejected" && t.State == "dispatched" && cmd.Message == command.Expired:
+				return c.undelivered(ctx, t, "the device did not get the command in time or its clock is wrong")
 			case cmd.State == "rejected" && t.State == "dispatched":
 				return c.save(ctx, t, "rejected", cmd.Message)
+			case cmd.State == "succeeded" && c.now.Sub(*cmd.FinishedAt) > c.e.cfg.ResultGrace:
+				return c.confirmed(ctx, t, "succeeded", c.d.Version, t.FromVersion)
 			case cmd.State != "expired" && c.now.Sub(*cmd.FinishedAt) > c.e.cfg.ResultGrace:
 				return settle("the command ended as " + cmd.State + " without a deployment result: " + cmd.Message)
 			}
 		}
 	}
 	if expired {
+		if t.State == "dispatched" && t.CommandID != nil && dev.CurrentVersion != c.d.Version {
+			if cmd := env.commands[*t.CommandID]; cmd != nil && cmd.State == "expired" {
+				return c.undelivered(ctx, t, "the device did not answer the command")
+			}
+		}
 		return settle("no result before the deadline")
 	}
 	return nil
@@ -323,6 +365,16 @@ func (c *change) stepRollout(ctx context.Context, env *environment) error {
 	}
 	if d.State == "paused" {
 		return nil
+	}
+	if d.ExperimentID == nil && slices.ContainsFunc(d.Targets, func(t store.Target) bool { return t.State == "pending" }) {
+		// The release may have been withdrawn since the last wave.
+		if _, err := deployable(ctx, c.tx, d.Version, false); err != nil {
+			if _, refused := apierr.As(err); !refused {
+				return err
+			}
+			d.State, d.StateReason, c.dirty = "paused", message(err), true
+			return c.system(ctx, "deployment.pause", d.StateReason)
+		}
 	}
 
 	wave, open := -1, false
@@ -508,7 +560,7 @@ func (c *change) soaked(wave int) bool {
 
 func (c *change) stopRollout(ctx context.Context, reason string) error {
 	c.dirty = true
-	c.d.State, c.d.AutoRollback, c.d.StateReason = "rolling_back", true, "rollout stopped: "+reason
+	c.d.State, c.d.AutoRollback, c.d.Withdrawn, c.d.StateReason = "rolling_back", true, true, "rollout stopped: "+reason
 	for i := range c.d.Targets {
 		if t := &c.d.Targets[i]; t.State == "pending" {
 			if err := c.save(ctx, t, "skipped", "the rollout was stopped"); err != nil {
@@ -589,8 +641,42 @@ func (c *change) stepRollback(ctx context.Context, env *environment) error {
 	return c.finish(ctx, "rolled_back", reason+"; "+strconv.Itoa(restored)+" back on the previous version")
 }
 
-// ApplyUpdate records progress reported by a device. Updates are ordered by the device's own clock, so repeated
-// and delayed ones have no effect.
+// phases orders the steps that lead to a result. A device never goes back within one attempt.
+var phases = map[string]int{"dispatched": 0, "verifying": 1, "downloading": 2, "installing": 3, "switching": 4, "health_check": 5}
+
+// news tells whether an update is newer than what is known. Updates are ordered by the device's own stamp, so repeated
+// and delayed ones have no effect. An older stamp also counts when it can only come from a clock that was set back: with a
+// later step, or with the result of the only attempt there was.
+func news(t *store.Target, u fleet.Update) bool {
+	if u.AtMs != t.LastUpdateMs {
+		from, open := phases[t.State]
+		to, step := phases[u.State]
+		return u.AtMs > t.LastUpdateMs || open && (step && to > from || !step && t.Attempts == 1)
+	}
+	return u.State != t.State && t.State != "dispatched" // else it repeats the end of the attempt before
+}
+
+// cameBack reopens a deployment that was rolled back while a device was away, when that device returns on the withdrawn
+// version. The rollback then sends it the command that the other devices got.
+func (c *change) cameBack(ctx context.Context, t *store.Target, u fleet.Update) error {
+	if !c.d.Withdrawn || u.State != "succeeded" || t.RollbackCommandID != nil || t.CommandID == nil || t.State != "failed" && t.State != "skipped" {
+		return nil
+	}
+	var elsewhere, running bool
+	if err := c.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deployment_targets t JOIN deployments d ON d.id=t.deployment_id
+			WHERE t.device_id=$1 AND d.id <> $2 AND (t.active OR t.started_at > $3)),
+		(SELECT current_version=$4 FROM devices WHERE id=$1)`, t.DeviceID, c.d.ID, c.d.FinishedAt, c.d.Version).Scan(&elsewhere, &running); err != nil {
+		return err
+	}
+	if elsewhere || u.Replayed && !running {
+		return nil
+	}
+	c.d.State, c.d.StateReason, c.d.FinishedAt = "rolling_back", t.DeviceID+" finished the update after the rollout had been stopped", nil
+	t.Active, t.LastUpdateMs = true, u.AtMs
+	return c.save(ctx, t, "succeeded", "finished while the server had given it up")
+}
+
+// ApplyUpdate records progress reported by a device.
 func (e *Engine) ApplyUpdate(ctx context.Context, device string, u fleet.Update) (string, error) {
 	version := ""
 	_, err := e.change(ctx, u.DeploymentID, func(c *change) error {
@@ -600,12 +686,21 @@ func (e *Engine) ApplyUpdate(ctx context.Context, device string, u fleet.Update)
 				t = &c.d.Targets[i]
 			}
 		}
-		if t == nil || !t.Active || c.d.Finished() || t.State == "pending" || t.State == "skipped" ||
-			u.AtMs < t.LastUpdateMs || u.AtMs == t.LastUpdateMs && u.State == t.State {
+		if t == nil || t.State == "pending" || !news(t, u) {
+			return nil
+		}
+		if c.d.Finished() {
+			if err := c.cameBack(ctx, t, u); err != nil || c.d.Finished() {
+				return err
+			}
+			version = c.d.Version
+			return c.runs(ctx, device, version, t.FromVersion)
+		}
+		if !t.Active {
 			return nil
 		}
 		if terminal(t.State) && !(t.State == "succeeded" && (u.State == "rolling_back" || u.State == "rolled_back" || u.State == "failed")) &&
-			!(t.State == "failed" && t.RollbackCommandID == nil && (u.State == "succeeded" || u.State == "rolled_back")) {
+			!((t.State == "failed" || t.State == "skipped" && t.CommandID != nil) && t.RollbackCommandID == nil && (u.State == "succeeded" || u.State == "rolled_back")) {
 			return nil
 		}
 		if t.State == "dispatched" && t.Attempts > 1 {
@@ -628,12 +723,12 @@ func (e *Engine) ApplyUpdate(ctx context.Context, device string, u fleet.Update)
 		switch u.State {
 		case "succeeded":
 			version = c.d.Version
-			if _, err := c.tx.Exec(ctx, `UPDATE devices SET current_version=$2, previous_version=$3 WHERE id=$1`, device, version, t.FromVersion); err != nil {
+			if err := c.runs(ctx, device, version, t.FromVersion); err != nil {
 				return err
 			}
 		case "rolled_back":
 			if version = t.FromVersion; version != "" {
-				if _, err := c.tx.Exec(ctx, `UPDATE devices SET current_version=$2 WHERE id=$1`, device, version); err != nil {
+				if err := c.runs(ctx, device, version, ""); err != nil {
 					return err
 				}
 			}

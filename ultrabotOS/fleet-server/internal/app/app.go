@@ -42,6 +42,7 @@ type Config struct {
 	HTTPAddr, EnrollAddr                string
 	FleetAddr, MetricsAddr              string
 	TelemetryRetention, EventsRetention time.Duration
+	HistoryRetention                    time.Duration // finished deployments and experiments
 	Fleet                               fleet.Config
 	Deploy                              deploy.Config
 	Lab                                 lab.Config
@@ -50,8 +51,9 @@ type Config struct {
 
 func Defaults(dataDir string) Config {
 	return Config{DataDir: dataDir, HTTPAddr: ":8443", EnrollAddr: ":7443", FleetAddr: ":7444", MetricsAddr: ":9464",
-		TelemetryRetention: 7 * 24 * time.Hour, EventsRetention: 90 * 24 * time.Hour, PasswordFiles: map[string]string{},
-		Fleet: fleet.DefaultConfig(), Deploy: deploy.DefaultConfig(), Lab: lab.DefaultConfig(dataDir), Alerts: alerts.DefaultConfig()}
+		TelemetryRetention: 7 * 24 * time.Hour, EventsRetention: 90 * 24 * time.Hour, HistoryRetention: 365 * 24 * time.Hour,
+		PasswordFiles: map[string]string{},
+		Fleet:         fleet.DefaultConfig(), Deploy: deploy.DefaultConfig(), Lab: lab.DefaultConfig(dataDir), Alerts: alerts.DefaultConfig()}
 }
 
 // FromEnv reads the configuration documented in the contract.
@@ -91,7 +93,8 @@ func FromEnv() (Config, error) {
 			*addr = v
 		}
 	}
-	for env, d := range map[string]*time.Duration{"UBOS_TELEMETRY_RETENTION_HOURS": &c.TelemetryRetention, "UBOS_EVENTS_RETENTION_HOURS": &c.EventsRetention} {
+	for env, d := range map[string]*time.Duration{"UBOS_TELEMETRY_RETENTION_HOURS": &c.TelemetryRetention, "UBOS_EVENTS_RETENTION_HOURS": &c.EventsRetention,
+		"UBOS_HISTORY_RETENTION_HOURS": &c.HistoryRetention} {
 		if v := os.Getenv(env); v != "" {
 			n, err := strconv.Atoi(v)
 			if err != nil || n < 1 || n > 24*3650 {
@@ -197,7 +200,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	mutual.ClientAuth, mutual.ClientCAs = tls.RequireAndVerifyClientCert, ca.Pool()
 	options := func(t *tls.Config) []grpc.ServerOption {
 		return []grpc.ServerOption{grpc.Creds(credentials.NewTLS(t)), grpc.MaxRecvMsgSize(1 << 20), grpc.ConnectionTimeout(10 * time.Second),
-			grpc.MaxConcurrentStreams(8), grpc.KeepaliveParams(keepalive.ServerParameters{Time: cfg.Fleet.Keepalive, Timeout: cfg.Fleet.Keepalive}),
+			grpc.MaxConcurrentStreams(8), grpc.ForceServerCodecV2(fleet.Codec{}), grpc.KeepaliveParams(keepalive.ServerParameters{Time: cfg.Fleet.Keepalive, Timeout: cfg.Fleet.Keepalive}),
 			grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 500 * time.Millisecond, PermitWithoutStream: true})}
 	}
 	a.enroll, a.fleetSrv = grpc.NewServer(options(serverTLS)...), grpc.NewServer(options(mutual)...)
@@ -290,7 +293,7 @@ func (a *App) prune(ctx context.Context) {
 }
 
 func (a *App) Prune(ctx context.Context, now time.Time) error {
-	telemetry, events := now.Add(-a.cfg.TelemetryRetention), now.Add(-a.cfg.EventsRetention)
+	telemetry, events, history := now.Add(-a.cfg.TelemetryRetention), now.Add(-a.cfg.EventsRetention), now.Add(-a.cfg.HistoryRetention)
 	for _, q := range []struct {
 		sql string
 		arg time.Time
@@ -299,6 +302,13 @@ func (a *App) Prune(ctx context.Context, now time.Time) error {
 		{`DELETE FROM events WHERE at < $1`, events},
 		// The last entry of each subject still describes the present, however old it is.
 		{`DELETE FROM health_log h WHERE at < $1 AND EXISTS (SELECT 1 FROM health_log n WHERE n.device_id=h.device_id AND n.subject=h.subject AND n.at > h.at AND n.at < $1)`, events},
+		// Each holds a manifest or up to 500 log lines. What is still open may need its commands.
+		{`DELETE FROM commands c WHERE finished_at < $1
+			AND NOT EXISTS (SELECT 1 FROM deployments d WHERE d.id=c.deployment_id AND d.state IN ('scheduled','running','paused','rolling_back'))
+			AND NOT EXISTS (SELECT 1 FROM experiments x WHERE x.id=c.experiment_id AND x.state='running')`, events},
+		// The deployment of an experiment and the remaining commands of both go with them.
+		{`DELETE FROM experiments WHERE state <> 'running' AND finished_at < $1`, history},
+		{`DELETE FROM deployments WHERE state NOT IN ('scheduled','running','paused','rolling_back') AND experiment_id IS NULL AND finished_at < $1`, history},
 		{`DELETE FROM sessions WHERE expires_at < $1`, now},
 		{`DELETE FROM enrollment_tokens WHERE COALESCE(used_at, expires_at) < $1`, now.Add(-30 * 24 * time.Hour)},
 	} {

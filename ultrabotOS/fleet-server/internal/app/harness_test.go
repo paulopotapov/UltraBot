@@ -58,6 +58,7 @@ type env struct {
 	keys   release.TrustedKeys
 	priv   ed25519.PrivateKey
 	tokens map[string]string
+	noise  int // incompressible bytes in each release
 }
 
 const password = "correct horse battery"
@@ -121,7 +122,7 @@ func newEnv(t *testing.T, adjust ...func(*app.Config)) *env {
 	u.Path = "/" + name
 
 	dir := t.TempDir()
-	e := &env{t: t, ctx: ctx, dir: dir, roots: x509.NewCertPool(), tokens: map[string]string{}}
+	e := &env{t: t, ctx: ctx, dir: dir, roots: x509.NewCertPool(), tokens: map[string]string{}, noise: 200 << 10}
 	webCA, webKey := makeCA(t, "web")
 	e.roots.AddCert(webCA)
 	e.caCert, e.caKey = makeCA(t, "devices")
@@ -146,6 +147,7 @@ func newEnv(t *testing.T, adjust ...func(*app.Config)) *env {
 	c.HTTPAddr, c.EnrollAddr, c.FleetAddr, c.MetricsAddr = "127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0"
 	c.Fleet.Heartbeat, c.Fleet.Telemetry, c.Fleet.Resend = 100*time.Millisecond, 100*time.Millisecond, 400*time.Millisecond
 	c.Fleet.StreamGrace, c.Fleet.SweepInterval, c.Fleet.EnrollPerIP = 400*time.Millisecond, 50*time.Millisecond, 1000
+	c.Fleet.Reconnect = 100 * time.Millisecond
 	c.Deploy.Tick, c.Deploy.TransferTime, c.Deploy.ResultGrace = 50*time.Millisecond, 4*time.Second, 500*time.Millisecond
 	c.Lab.Tick, c.Lab.CommandTTL, c.Lab.RecoveryDeadline, c.Lab.DeployDeadline = 50*time.Millisecond, 2*time.Second, 2*time.Second, 6*time.Second
 	c.Lab.HealthTimeout, c.Lab.MinSustained = time.Second, 500*time.Millisecond
@@ -293,7 +295,7 @@ func (e *env) pack(version, notes string) string {
 	for _, s := range []string{"sensor-sim", "nav-core", "motion-mock"} {
 		must(e.t, os.WriteFile(filepath.Join(src, "bin", s), []byte("#!/bin/sh\n# "+version+"\n"), 0o755))
 	}
-	noise := make([]byte, 200<<10)
+	noise := make([]byte, e.noise)
 	rand.Read(noise)
 	must(e.t, os.WriteFile(filepath.Join(src, "data"), noise, 0o644))
 	_, err := release.Pack(src, manifestIn(version, notes), e.priv, out)

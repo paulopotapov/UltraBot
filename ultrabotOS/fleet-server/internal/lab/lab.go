@@ -185,7 +185,9 @@ func (l *Lab) OnRTT(ctx context.Context, device string, ms float64) {
 const mib = 1 << 20
 
 func (l *Lab) OnTelemetry(ctx context.Context, device string, m fleet.Measurement) {
-	l.observe(ctx, device, "cpu_stress", "cpu", "percent", m.CPUPercent)
+	if m.CPUPercent != nil {
+		l.observe(ctx, device, "cpu_stress", "cpu", "percent", *m.CPUPercent)
+	}
 	l.observe(ctx, device, "memory_pressure", "memory", "MiB", float64(m.MemUsedBytes)/mib)
 
 	l.mu.Lock()
@@ -360,11 +362,11 @@ func (l *Lab) admit(ctx context.Context, tx pgx.Tx, x *store.Experiment, dev *st
 			return apierr.Conflict("experiment_running", "server_interruption affects every device, so no other experiment may be running")
 		}
 		var real int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM devices WHERE status='online' AND NOT (virtual AND reported_virtual)`).Scan(&real); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM devices WHERE enrolled_at IS NOT NULL AND revoked_at IS NULL AND NOT (virtual AND reported_virtual)`).Scan(&real); err != nil {
 			return err
 		}
 		if real > 0 {
-			return apierr.New(403, "not_virtual", "a device that is not virtual is online")
+			return apierr.New(403, "not_virtual", "a device that is not virtual is enrolled; it could be running without a connection")
 		}
 		return nil
 	}

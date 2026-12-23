@@ -43,7 +43,7 @@ func DefaultConfig() Config {
 	return Config{Tick: 2 * time.Second, MemoryShare: 0.9, RTTMs: 250, CrashCount: 3, CrashSeconds: 60}
 }
 
-var rules = []string{"device_offline", "service_failed", "crash_loop", "deployment_paused", "high_memory", "high_rtt"}
+var rules = []string{"device_offline", "service_failed", "crash_loop", "deployment_paused", "high_memory", "high_rtt", "quarantined_release"}
 
 type Engine struct {
 	st     *store.Store
@@ -150,6 +150,17 @@ func (e *Engine) Evaluate(ctx context.Context) error {
 	for _, l := range loops {
 		add(Alert{Rule: "crash_loop", Severity: "warning", DeviceID: l.DeviceID, Service: l.Service, Since: l.Since,
 			Message: fmt.Sprintf("%s on %s exited %d times within %d s", l.Service, l.DeviceID, l.Count, e.cfg.CrashSeconds)}, l.DeviceID+":"+l.Service)
+	}
+	type withdrawn struct{ ID, Version, QuarantineReason string }
+	ws, err := store.Many[withdrawn](ctx, e.st, `SELECT d.id, r.version, r.quarantine_reason FROM devices d JOIN releases r ON r.version=d.current_version
+		WHERE r.status='quarantined' AND d.status='online' AND d.revoked_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM experiments x WHERE x.device_id=d.id AND x.state='running')`)
+	if err != nil {
+		return err
+	}
+	for _, w := range ws {
+		add(Alert{Rule: "quarantined_release", Severity: "critical", DeviceID: w.ID,
+			Message: fmt.Sprintf("%s runs the quarantined release %s: %s", w.ID, w.Version, w.QuarantineReason)}, w.ID)
 	}
 	type paused struct{ ID, Version, StateReason string }
 	ps, err := store.Many[paused](ctx, e.st, `SELECT id::text AS id, version, state_reason FROM deployments WHERE state='paused'`)

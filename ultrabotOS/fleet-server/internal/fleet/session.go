@@ -30,10 +30,20 @@ type session struct {
 	done   chan struct{}
 	once   sync.Once
 	reason string
+	acked  bool // a heartbeat of this stream was answered; guarded by device.mu
 }
 
 func (s *session) close(reason string) {
 	s.once.Do(func() { s.reason = reason; close(s.done) })
+}
+
+func (s *session) closed() bool {
+	select {
+	case <-s.done:
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *session) send(m *pb.ServerMessage) {
@@ -59,7 +69,7 @@ func (h *Hub) identify(ctx context.Context) (*store.Device, error) {
 		return nil, status.Error(codes.Unavailable, "try again")
 	}
 	refuse := func(why string) error {
-		h.auditDevice(ctx, id, "device.connect", "denied", ip, why)
+		h.deny(ctx, id, "device.connect", ip, why+" (certificate "+cert.SerialNumber.Text(16)+")")
 		return status.Error(codes.PermissionDenied, why)
 	}
 	switch {
@@ -123,10 +133,10 @@ func (f *FleetService) Connect(stream pb.Fleet_ConnectServer) error {
 		return status.Error(codes.InvalidArgument, "the first message must be hello")
 	}
 	d := h.device(rec.ID)
+	defer h.detach(d, s) // also when attach fails half way
 	if err := h.attach(ctx, d, s, first); err != nil {
 		return err
 	}
-	defer h.detach(d, s)
 
 	sendErr := make(chan error, 1)
 	go func() {
@@ -189,14 +199,17 @@ func (h *Hub) attach(ctx context.Context, d *device, s *session, m *pb.AgentMess
 	if boot == "" || m.GetSeq() == 0 {
 		return status.Error(codes.InvalidArgument, "hello needs a boot id and a sequence number")
 	}
-	if d.revoked {
-		return status.Error(codes.PermissionDenied, "device is revoked")
+	// The certificate may have been revoked or replaced since the stream was opened. See Disconnect.
+	if _, err := h.identify(ctx); err != nil {
+		return err
 	}
+	now := time.Now().UTC()
+	started := min(info.GetStartedAtMs(), now.UnixMilli()) // a start in the future would lock out every later process
 	if boot == d.bootID && m.GetSeq() <= d.seq {
 		h.met.Ignored("stale_hello")
 		return status.Error(codes.FailedPrecondition, "stale hello: its sequence number was already used")
 	}
-	if boot != d.bootID && d.sess.Load() != nil && info.GetStartedAtMs() < d.bootStart {
+	if boot != d.bootID && d.sess.Load() != nil && started < d.bootStart {
 		h.met.Ignored("stale_hello")
 		return status.Error(codes.FailedPrecondition, "stale hello: a newer agent process is connected")
 	}
@@ -204,8 +217,11 @@ func (h *Hub) attach(ctx context.Context, d *device, s *session, m *pb.AgentMess
 		old.close("replaced by a newer stream")
 		h.met.Replaced()
 	}
-	now := time.Now().UTC()
-	d.bootID, d.bootStart, d.seq = boot, info.GetStartedAtMs(), m.GetSeq()
+	if boot != d.bootID {
+		d.sample = nil // its counters may have started again
+	}
+	d.bootID, d.bootStart, d.seq = boot, started, m.GetSeq()
+	d.rtt, d.rttFresh = nil, false
 	d.lastSeen.Store(now.UnixNano())
 	h.met.Session()
 
@@ -244,8 +260,8 @@ func (h *Hub) detach(d *device, s *session) {
 func (h *Hub) receive(ctx context.Context, d *device, s *session, m *pb.AgentMessage) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.sess.Load() != s {
-		return nil // a newer stream took over while this message waited
+	if d.sess.Load() != s || s.closed() {
+		return nil // a newer stream took over while this message waited, or this one was refused
 	}
 	now := time.Now().UTC()
 	d.lastSeen.Store(now.UnixNano())
@@ -275,11 +291,13 @@ func (h *Hub) receive(ctx context.Context, d *device, s *session, m *pb.AgentMes
 	switch b := m.GetBody().(type) {
 	case *pb.AgentMessage_Heartbeat:
 		s.send(&pb.ServerMessage{Body: &pb.ServerMessage_HeartbeatAck{HeartbeatAck: &pb.HeartbeatAck{HeartbeatSeq: m.GetSeq()}}})
-		if us := b.Heartbeat.GetLastRttUs(); us > 0 && us < 600_000_000 {
-			d.rtt = ptr(float64(us) / 1000)
+		// The first heartbeat of a stream follows no answer on it; its value would be from the stream before.
+		if us := b.Heartbeat.GetLastRttUs(); s.acked && us > 0 && us < 600_000_000 {
+			d.rtt, d.rttFresh = ptr(float64(us)/1000), true
 			h.met.RTT(d.id, *d.rtt)
 			h.Lab.OnRTT(ctx, d.id, *d.rtt)
 		}
+		s.acked = true
 		_, err := h.st.Exec(ctx, `UPDATE devices SET last_seen_at=$2,last_seq=$3,rtt_ms=$4 WHERE id=$1`, d.id, now, i64(d.seq), d.rtt)
 		return err
 	case *pb.AgentMessage_Telemetry:
@@ -289,7 +307,7 @@ func (h *Hub) receive(ctx context.Context, d *device, s *session, m *pb.AgentMes
 		h.PublishDevice(ctx, d.id)
 		return err
 	case *pb.AgentMessage_DeploymentUpdate:
-		return h.deploymentUpdate(ctx, d, b.DeploymentUpdate)
+		return h.deploymentUpdate(ctx, d, b.DeploymentUpdate, false)
 	}
 	return nil
 }
@@ -353,7 +371,7 @@ func (h *Hub) deviceEvent(ctx context.Context, d *device, s *session, in *pb.Dev
 	return nil
 }
 
-func (h *Hub) deploymentUpdate(ctx context.Context, d *device, u *pb.DeploymentUpdate) error {
+func (h *Hub) deploymentUpdate(ctx context.Context, d *device, u *pb.DeploymentUpdate, replayed bool) error {
 	states := map[pb.DeploymentPhase]string{pb.DeploymentPhase_DEPLOY_VERIFYING: "verifying", pb.DeploymentPhase_DEPLOY_DOWNLOADING: "downloading",
 		pb.DeploymentPhase_DEPLOY_INSTALLING: "installing", pb.DeploymentPhase_DEPLOY_SWITCHING: "switching",
 		pb.DeploymentPhase_DEPLOY_HEALTH_CHECK: "health_check", pb.DeploymentPhase_DEPLOY_SUCCEEDED: "succeeded",
@@ -364,7 +382,7 @@ func (h *Hub) deploymentUpdate(ctx context.Context, d *device, u *pb.DeploymentU
 		return nil
 	}
 	version, err := h.Dep.ApplyUpdate(ctx, d.id, Update{DeploymentID: u.GetDeploymentId(), State: state, Message: store.Clean(u.GetMessage(), 1024),
-		AtMs: u.GetAtMs(), BytesDone: i64(u.GetBytesDone()), BytesTotal: i64(u.GetBytesTotal())})
+		AtMs: u.GetAtMs(), BytesDone: i64(u.GetBytesDone()), BytesTotal: i64(u.GetBytesTotal()), Replayed: replayed})
 	if err == nil && version != "" {
 		d.version = version
 	}
@@ -390,7 +408,7 @@ func (h *Hub) inventory(ctx context.Context, d *device, inv *pb.Inventory, now t
 		}
 	}
 	for _, u := range inv.GetRecentDeployments() {
-		if err := h.deploymentUpdate(ctx, d, u); err != nil {
+		if err := h.deploymentUpdate(ctx, d, u, true); err != nil {
 			return err
 		}
 	}
@@ -408,12 +426,12 @@ func (h *Hub) setServices(ctx context.Context, d *device, ss []store.Service) er
 }
 
 func (h *Hub) telemetry(ctx context.Context, d *device, t *pb.Telemetry, now time.Time) error {
-	cur := &store.Sample{At: now, CPUPercent: num(t.GetCpuPercent()), MemUsedBytes: i64(t.GetMemUsedBytes()), MemLimitBytes: i64(t.GetMemLimitBytes()),
+	cur := &store.Sample{At: now, CPUPercent: measured(t.GetCpuPercent()), MemUsedBytes: i64(t.GetMemUsedBytes()), MemLimitBytes: i64(t.GetMemLimitBytes()),
 		DiskUsedBytes: i64(t.GetDiskUsedBytes()), DiskTotalBytes: i64(t.GetDiskTotalBytes()), RxBytes: i64(t.GetNetRxBytes()),
 		TxBytes: i64(t.GetNetTxBytes()), Load1: num(t.GetLoad1()), ProcessCount: t.GetProcessCount()}
 	if p := d.sample; p != nil && cur.RxBytes >= p.RxBytes && cur.TxBytes >= p.TxBytes {
 		if sec := now.Sub(p.At).Seconds(); sec > 0.05 {
-			cur.RxBps, cur.TxBps = float64(cur.RxBytes-p.RxBytes)*8/sec, float64(cur.TxBytes-p.TxBytes)*8/sec
+			cur.RxBps, cur.TxBps = ptr(float64(cur.RxBytes-p.RxBytes)*8/sec), ptr(float64(cur.TxBytes-p.TxBytes)*8/sec)
 		}
 	}
 	d.sample = cur
@@ -428,8 +446,13 @@ func (h *Hub) telemetry(ctx context.Context, d *device, t *pb.Telemetry, now tim
 		d.id, json.RawMessage(raw), d.services, readings(t.GetSimulated()), d.health, now, i64(d.seq)); err != nil {
 		return err
 	}
+	rtt := d.rtt
+	if !d.rttFresh {
+		rtt = nil // nothing was measured since the last row
+	}
+	d.rttFresh = false
 	if _, err := h.st.Exec(ctx, `INSERT INTO telemetry VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING`, d.id, now, cur.CPUPercent,
-		cur.MemUsedBytes, cur.MemLimitBytes, cur.DiskUsedBytes, cur.DiskTotalBytes, cur.RxBps, cur.TxBps, d.rtt); err != nil {
+		cur.MemUsedBytes, cur.MemLimitBytes, cur.DiskUsedBytes, cur.DiskTotalBytes, cur.RxBps, cur.TxBps, rtt); err != nil {
 		return err
 	}
 	h.met.Telemetry(d.id, cur.CPUPercent, cur.MemUsedBytes, cur.MemLimitBytes)

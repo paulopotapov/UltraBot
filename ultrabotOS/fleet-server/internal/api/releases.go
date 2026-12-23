@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -168,9 +169,50 @@ func (a *API) verifyRelease(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	manifest, sig, keyID, err := store.ReleaseBytes(r.Context(), a.Store, rel.Version)
+	v, err := a.shared(rel.Version, func() (any, error) {
+		// The others wait for this result even when the first caller has gone away.
+		return a.verify(context.WithoutCancel(r.Context()), rel.Version)
+	})
+	if ae, ok := apierr.As(err); ok && ae.Status == http.StatusTooManyRequests {
+		w.Header().Set("Retry-After", "5")
+	}
 	if err != nil {
 		return err
+	}
+	result := v.(verification)
+	r.detail = result.Message
+	return writeJSON(w, http.StatusOK, result)
+}
+
+// shared bounds the verification, which reads a whole artifact and is open to every viewer: callers share one run per
+// release, and few run at once.
+func (a *API) shared(version string, run func() (any, error)) (any, error) {
+	v, err, _ := a.verifying.Do(version, func() (any, error) {
+		select {
+		case a.verifySlots <- struct{}{}:
+			defer func() { <-a.verifySlots }()
+			return run()
+		default:
+			return nil, apierr.New(http.StatusTooManyRequests, "rate_limited", "other releases are being verified, try again in a moment")
+		}
+	})
+	return v, err
+}
+
+type verification struct {
+	Version        string    `json:"version"`
+	SignatureValid bool      `json:"signature_valid"`
+	ManifestValid  bool      `json:"manifest_valid"`
+	ChecksumValid  bool      `json:"checksum_valid"`
+	KeyID          string    `json:"key_id"`
+	VerifiedAt     time.Time `json:"verified_at"`
+	Message        string    `json:"message"`
+}
+
+func (a *API) verify(ctx context.Context, version string) (any, error) {
+	manifest, sig, keyID, err := store.ReleaseBytes(ctx, a.Store, version)
+	if err != nil {
+		return nil, err
 	}
 	var problems []string
 	_, sigErr := a.Keys.Verify(manifest, sig, keyID)
@@ -189,16 +231,15 @@ func (a *API) verifyRelease(w http.ResponseWriter, r *request) error {
 		problems = append(problems, sumErr.Error())
 	}
 	now := time.Now().UTC()
-	if _, err := a.Store.Exec(r.Context(), `UPDATE releases SET signature_valid=$2, verified_at=$3 WHERE version=$1`, rel.Version, sigErr == nil, now); err != nil {
-		return err
+	if _, err := a.Store.Exec(ctx, `UPDATE releases SET signature_valid=$2, verified_at=$3 WHERE version=$1`, version, sigErr == nil, now); err != nil {
+		return nil, err
 	}
+	a.Deploy.Wake() // a rollout of a release that is no longer valid must pause
 	msg := "signature, manifest and artifact are intact"
 	if len(problems) > 0 {
 		msg = strings.Join(problems, "; ")
 	}
-	r.detail = msg
-	return writeJSON(w, http.StatusOK, map[string]any{"version": rel.Version, "signature_valid": sigErr == nil, "manifest_valid": manErr == nil,
-		"checksum_valid": sumErr == nil, "key_id": keyID, "verified_at": now, "message": msg})
+	return verification{version, sigErr == nil, manErr == nil, sumErr == nil, keyID, now, msg}, nil
 }
 
 func (a *API) quarantine(w http.ResponseWriter, r *request) error {
@@ -223,6 +264,7 @@ func (a *API) quarantine(w http.ResponseWriter, r *request) error {
 	if err := store.QuarantineRelease(r.Context(), a.Store, rel.Version, reason); err != nil {
 		return err
 	}
+	a.Deploy.Wake() // pauses a rollout of it
 	return a.getRelease(w, r)
 }
 

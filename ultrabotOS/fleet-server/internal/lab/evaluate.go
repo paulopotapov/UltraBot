@@ -2,6 +2,7 @@ package lab
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -141,6 +142,14 @@ func (t *trail) fault() Finding {
 		from := *t.f.Detected
 		if untilCleared && t.f.Cleared != nil && t.f.Cleared.After(from) {
 			from = *t.f.Cleared
+		}
+		if !untilCleared && t.f.Cleared != nil && lasting(x.Kind) {
+			// What was back for a moment and lost again while the fault lasted has not recovered yet.
+			for i := range t.evs {
+				if e := &t.evs[i]; e.At.After(from) && !e.At.After(*t.f.Cleared) && detect(e) {
+					from = e.At
+				}
+			}
 		}
 		if !untilCleared || t.f.Cleared != nil {
 			t.note(&t.f.Recovered, t.find(from, recovered))
@@ -290,10 +299,20 @@ func (f Finding) apply(x *store.Experiment) {
 	if f.unseen {
 		x.DetectionMs = nil
 	}
-	if x.Kind == "server_interruption" {
-		x.RecoveryMs = between(f.Cleared, f.Recovered)
+	if lasting(x.Kind) {
+		x.RecoveryMs = nil
+		// Something that came back before the end of the fault did recover, but there is no time to state for it.
+		if f.Cleared != nil && f.Recovered != nil && !f.Recovered.Before(*f.Cleared) {
+			x.RecoveryMs = between(f.Cleared, f.Recovered)
+		}
 	}
 }
+
+// Lasting lists the faults that go on until a timer ends them. Nothing can recover for good before that, so recovery is
+// measured from the end of the fault. Otherwise it would mostly show the duration that was asked for.
+var Lasting = []string{"network_loss", "network_delay", "cpu_stress", "memory_pressure", "sensor_disconnect", "server_interruption"}
+
+func lasting(kind string) bool { return slices.Contains(Lasting, kind) }
 
 func between(a, b *time.Time) *int64 {
 	if a == nil || b == nil {

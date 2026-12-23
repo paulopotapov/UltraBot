@@ -60,7 +60,7 @@ type Service struct {
 	LastExitCode   int32     `json:"last_exit_code"`
 	LastExitSignal int32     `json:"last_exit_signal"`
 	Detail         string    `json:"detail"`
-	CPUPercent     float64   `json:"cpu_percent"`
+	CPUPercent     *float64  `json:"cpu_percent"`
 	RSSBytes       int64     `json:"rss_bytes"`
 }
 
@@ -70,31 +70,31 @@ type Reading struct {
 	Unit  string  `json:"unit"`
 }
 
-// Sample is the latest telemetry kept on the device.
+// Sample is the latest telemetry kept on the device. A pointer is nil when the value was not measured.
 type Sample struct {
 	At             time.Time `json:"at"`
-	CPUPercent     float64   `json:"cpu_percent"`
+	CPUPercent     *float64  `json:"cpu_percent"`
 	MemUsedBytes   int64     `json:"mem_used_bytes"`
 	MemLimitBytes  int64     `json:"mem_limit_bytes"`
 	DiskUsedBytes  int64     `json:"disk_used_bytes"`
 	DiskTotalBytes int64     `json:"disk_total_bytes"`
 	RxBytes        int64     `json:"rx_bytes"`
 	TxBytes        int64     `json:"tx_bytes"`
-	RxBps          float64   `json:"rx_bps"`
-	TxBps          float64   `json:"tx_bps"`
+	RxBps          *float64  `json:"rx_bps"`
+	TxBps          *float64  `json:"tx_bps"`
 	Load1          float64   `json:"load1"`
 	ProcessCount   uint32    `json:"process_count"`
 }
 
 type Point struct {
 	At             time.Time `json:"at"`
-	CPUPercent     float64   `json:"cpu_percent" db:"cpu_percent"`
+	CPUPercent     *float64  `json:"cpu_percent" db:"cpu_percent"`
 	MemUsedBytes   int64     `json:"mem_used_bytes"`
 	MemLimitBytes  int64     `json:"mem_limit_bytes"`
 	DiskUsedBytes  int64     `json:"disk_used_bytes"`
 	DiskTotalBytes int64     `json:"disk_total_bytes"`
-	RxBps          float64   `json:"rx_bps"`
-	TxBps          float64   `json:"tx_bps"`
+	RxBps          *float64  `json:"rx_bps"`
+	TxBps          *float64  `json:"tx_bps"`
 	RttMs          *float64  `json:"rtt_ms"`
 }
 
@@ -180,6 +180,7 @@ type Deployment struct {
 	FinishedAt      *time.Time   `json:"finished_at"`
 	CancelRequested bool         `json:"-"`
 	AutoRollback    bool         `json:"-"`
+	Withdrawn       bool         `json:"-"` // its devices are to return to their previous version
 	ExperimentID    *string      `json:"experiment_id"`
 	Targets         []Target     `json:"targets" db:"-"`
 }

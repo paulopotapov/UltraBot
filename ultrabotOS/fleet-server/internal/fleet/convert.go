@@ -18,6 +18,14 @@ func num(f float64) float64 {
 	return f
 }
 
+// measured is nil for NaN and infinities, with which a device reports that it could not measure a value.
+func measured(f float64) *float64 {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return nil
+	}
+	return &f
+}
+
 func i64(u uint64) int64 { return int64(min(u, math.MaxInt64)) }
 
 func fromMs(ms int64, fallback time.Time) time.Time {
@@ -41,7 +49,7 @@ func services(in []*pb.ServiceStatus, critical map[string]bool, now time.Time) [
 		name := store.Clean(s.GetName(), 64)
 		out = append(out, store.Service{Name: name, State: serviceState(s.GetState()), Critical: critical == nil || critical[name],
 			PID: s.GetPid(), Restarts: s.GetRestarts(), Since: fromMs(s.GetSinceMs(), now), LastExitCode: s.GetLastExitCode(),
-			LastExitSignal: s.GetLastExitSignal(), Detail: store.Clean(s.GetDetail(), 512), CPUPercent: num(s.GetCpuPercent()), RSSBytes: i64(s.GetRssBytes())})
+			LastExitSignal: s.GetLastExitSignal(), Detail: store.Clean(s.GetDetail(), 512), CPUPercent: measured(s.GetCpuPercent()), RSSBytes: i64(s.GetRssBytes())})
 	}
 	return out
 }

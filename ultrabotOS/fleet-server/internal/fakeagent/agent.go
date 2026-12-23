@@ -23,6 +23,7 @@ import (
 	"google.golang.org/grpc/credentials"
 
 	pb "ultrabotos/fleet-server/gen/ultrabotosv1"
+	"ultrabotos/fleet-server/internal/command"
 	"ultrabotos/fleet-server/internal/release"
 	"ultrabotos/fleet-server/internal/store"
 )
@@ -364,7 +365,7 @@ func (a *Agent) command(c *pb.Command) {
 	life, refuse := a.life, a.b.RefuseFaults
 	a.mu.Unlock()
 	if time.Now().UnixMilli() > c.ExpiresAtMs {
-		a.finish(c.CommandId, pb.CommandState_COMMAND_REJECTED, "expired")
+		a.finish(c.CommandId, pb.CommandState_COMMAND_REJECTED, command.Expired)
 		return
 	}
 	a.finish(c.CommandId, pb.CommandState_COMMAND_ACCEPTED, "")
@@ -600,7 +601,11 @@ func (a *Agent) fault(cmd string, f *pb.InjectFault) {
 	case pb.InjectFault_SENSOR_DISCONNECT:
 		a.Event("sensor.disconnected", "warning", "sensor-sim", "", nil)
 		time.Sleep(lasting)
+		report("fault.cleared")
+		time.Sleep(a.o.Step) // the monitor notices it a moment later
 		a.Event("sensor.reconnected", "info", "sensor-sim", "", nil)
+		a.finish(cmd, pb.CommandState_COMMAND_SUCCEEDED, "")
+		return
 	}
 	report("fault.cleared")
 	a.finish(cmd, pb.CommandState_COMMAND_SUCCEEDED, "")
