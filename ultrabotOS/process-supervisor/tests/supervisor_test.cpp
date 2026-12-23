@@ -261,6 +261,14 @@ TEST_F(SupervisorTest, CapturesOutputAndEnvironment) {
   EXPECT_TRUE(fs::exists(root / "log/svc.log"));
 }
 
+TEST_F(SupervisorTest, HealthDetailIsAlwaysValidText) {
+  run({spec("svc", {"--odd-detail"})});
+  ASSERT_TRUE(reaches("svc", ServiceState::kHealthy));
+  const auto expected = "?" + std::string(251, 'a');
+  EXPECT_EQ(supervisor->service("svc")->detail, expected);
+  EXPECT_EQ(event("service.started")->message, expected);
+}
+
 TEST_F(SupervisorTest, FloodingServiceStaysBounded) {
   auto noisy = spec("svc", {"--flood=50000"});
   noisy.policy.start_grace = Millis(20000);

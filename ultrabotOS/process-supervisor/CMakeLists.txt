@@ -14,6 +14,7 @@ add_library(ubos_supervisor STATIC
   src/service_log.cpp
   src/service_spec.cpp
   src/supervisor.cpp
+  src/text.cpp
   src/unix_socket.cpp)
 target_include_directories(ubos_supervisor PUBLIC include)
 target_link_libraries(ubos_supervisor PUBLIC ubos_flags Threads::Threads)
@@ -32,7 +33,8 @@ if(UBOS_BUILD_TESTS)
     tests/proc_stats_test.cpp
     tests/recovery_test.cpp
     tests/service_log_test.cpp
-    tests/supervisor_test.cpp)
+    tests/supervisor_test.cpp
+    tests/text_test.cpp)
   target_link_libraries(supervisor_tests PRIVATE ubos_supervisor GTest::gtest GTest::gtest_main)
   target_compile_definitions(supervisor_tests PRIVATE
     UBOS_TEST_SERVICE="$<TARGET_FILE:ubos-test-service>")

@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "ubos/text.hpp"
 #include "ubos/unix_socket.hpp"
 
 namespace ubos {
@@ -455,7 +456,7 @@ void Supervisor::read_probe(Service& service) {
   }
   const auto end = probe.answer.find('\n');
   if (end != std::string::npos || closed || probe.answer.size() > 1024) {
-    const std::string line = probe.answer.substr(0, std::min<std::size_t>(end, 256));
+    const std::string line = clean_text(std::string_view(probe.answer).substr(0, end), 256);
     const bool ok = line == "OK" || line.starts_with("OK ");
     finish_probe(service, ok,
                  ok ? line.substr(std::min<std::size_t>(3, line.size()))

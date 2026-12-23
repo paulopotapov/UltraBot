@@ -127,6 +127,10 @@ int main(int argc, char** argv) {
       const bool warming = has("--healthy-after") && !passed("--healthy-after");
       const bool bad = has("--fail") || warming || passed("--fail-after");
       answer = bad ? "FAIL not ready\n" : "OK fine\n";
+      if (has("--odd-detail")) {
+        // One byte that is no UTF-8, then a character across the 256th byte.
+        answer = "OK \xFF" + std::string(251, 'a') + "\xE2\x82\xAC\n";
+      }
     } else if (request == "READINGS\n") {
       answer = now_ms() < disconnected_until
                    ? "[]\n"
