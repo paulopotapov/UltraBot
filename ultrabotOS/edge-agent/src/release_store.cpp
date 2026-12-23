@@ -31,7 +31,7 @@ std::string ReleaseStore::linked(const char* name) const {
   std::error_code error;
   const auto target = fs::read_symlink(root_ / name, error);
   if (error) return "";
-  const auto version = target.filename().string();
+  auto version = target.filename().string();
   if (target.parent_path() != "releases" || !parse_version(version) ||
       !fs::is_directory(releases_ / version, error)) {
     return "";

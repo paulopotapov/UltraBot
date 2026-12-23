@@ -18,6 +18,7 @@ struct Config {
   std::filesystem::path state_dir = "/var/lib/ultrabotos";
   std::filesystem::path run_dir = "/run/ultrabotos";
   std::string service_user;
+  std::string network_interface = "eth0";  // target of lab network faults
   std::string log_level = "info";
 };
 

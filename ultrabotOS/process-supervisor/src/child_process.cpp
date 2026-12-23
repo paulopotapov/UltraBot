@@ -135,7 +135,10 @@ ChildProcess ChildProcess::spawn(const SpawnRequest& request) {
   argv.push_back(nullptr);
   std::vector<std::string> env_storage;
   env_storage.reserve(request.env.size());
-  for (const auto& [key, value] : request.env) env_storage.push_back(key + "=" + value);
+  for (const auto& [key, value] : request.env) {
+    env_storage.push_back(key);
+    env_storage.back().append("=").append(value);
+  }
   std::vector<char*> envp;
   envp.reserve(env_storage.size() + 1);
   for (auto& entry : env_storage) envp.push_back(entry.data());
@@ -143,7 +146,7 @@ ChildProcess ChildProcess::spawn(const SpawnRequest& request) {
   const std::string working_dir = request.working_dir.string();
   const std::string oom = request.oom_score_adj ? std::to_string(*request.oom_score_adj) : "";
 
-  UniqueFd null_fd(::open("/dev/null", O_RDONLY | O_CLOEXEC));
+  const UniqueFd null_fd(::open("/dev/null", O_RDONLY | O_CLOEXEC));
   if (!null_fd) throw_errno("open /dev/null");
   auto [error_read, error_write] = make_pipe();
   UniqueFd out_read, out_write, err_read, err_write;

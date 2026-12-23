@@ -116,7 +116,8 @@ void extract_archive(const fs::path& archive, const fs::path& destination,
   if (entries == 0) throw ArchiveError("the archive is empty");
   for (const auto& entry : fs::recursive_directory_iterator(destination)) {
     if (entry.is_directory()) {
-      fs::permissions(entry.path(), static_cast<fs::perms>(0755));
+      fs::permissions(entry.path(), fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec |
+                                        fs::perms::others_read | fs::perms::others_exec);
     }
   }
 }

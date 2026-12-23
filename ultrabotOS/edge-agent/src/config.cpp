@@ -45,6 +45,7 @@ Config parse_config(const std::string& text) {
   read("state_dir", config.state_dir, false);
   read("run_dir", config.run_dir, false);
   read("service_user", config.service_user, false);
+  read("network_interface", config.network_interface, false);
   read("log_level", config.log_level, false);
   for (const auto& path : {config.ca_file, config.trusted_keys_dir, config.state_dir,
                            config.run_dir}) {

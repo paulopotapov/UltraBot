@@ -1,0 +1,12 @@
+# The distribution's gRPC and the libraries it runs on are not built for
+# ThreadSanitizer, so their internal synchronisation is invisible. Stacks inside
+# them are ignored; races between the agent's own threads are still reported.
+race:libgrpc.so
+race:libgrpc++.so
+race:libgpr.so
+race:libupb.so
+race:libabsl_
+race:libssl.so
+race:libcrypto.so
+race:^grpc::
+race:^grpc_core::

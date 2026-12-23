@@ -64,7 +64,7 @@ Agent::Agent(AgentOptions options)
   store_.erase("clean_stop");
   if (const auto level = store_.get("config.log_level")) log::set_level(*level);
   if (const auto interval = store_.get("config.telemetry_interval_ms")) {
-    telemetry_ms_ = std::clamp(std::atol(interval->c_str()), 500L, 60000L);
+    telemetry_ms_ = std::clamp(std::strtol(interval->c_str(), nullptr, 10), 500L, 60000L);
   }
 
   session_ = std::make_unique<Session>(
@@ -118,6 +118,7 @@ Agent::Agent(AgentOptions options)
       FaultOptions{.is_virtual = config_.is_virtual,
                    .netfault = options.helper_dir / "ubos-netfault",
                    .stress = options.helper_dir / "ubos-stress",
+                   .interface = config_.network_interface,
                    .identity = service_identity},
       *supervisor_, store_, add_event);
   commands_ = std::make_unique<CommandProcessor>(

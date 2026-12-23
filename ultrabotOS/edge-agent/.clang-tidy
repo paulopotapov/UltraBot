@@ -1,0 +1,16 @@
+# Switched off after review: widening (small constants only), optional access
+# (does not follow checks made through pointers), err33 (results of printing).
+Checks: >
+  bugprone-*, cert-*, clang-analyzer-*, concurrency-*, performance-*, misc-*,
+  -bugprone-easily-swappable-parameters,
+  -cert-err58-cpp,
+  -misc-include-cleaner,
+  -misc-non-private-member-variables-in-classes,
+  -misc-no-recursion,
+  -concurrency-mt-unsafe,
+  -performance-enum-size,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-unchecked-optional-access,
+  -cert-err33-c
+WarningsAsErrors: '*'
+HeaderFilterRegex: '(edge-agent/src|process-supervisor/include)/.*'

@@ -110,25 +110,32 @@ void FaultManager::emit(const pb::InjectFault& request, bool injected, std::int6
   on_event_(std::move(event));
 }
 
-void FaultManager::clear_leftovers() {
-  if (!options_.is_virtual) return;
-  const std::lock_guard lock(mutex_);
-  // Services and stress processes die with the agent. Only the network fault
-  // outlives it, until its own deadline.
+void FaultManager::remove_network_rule() const {
+  std::string problem;
   try {
     auto helper = ChildProcess::spawn({.executable = options_.netfault,
                                        .args = {"clear", "--interface", options_.interface},
                                        .env = {},
                                        .identity = std::nullopt,
-                                       .capture_output = false,
                                        .oom_score_adj = std::nullopt});
     const auto exit = helper.wait(Millis(3000));
-    if (!exit || exit->code != 0 || exit->signal != 0) {
-      log::warn("fault", "could not check for leftover network faults");
-    }
+    if (exit && exit->code == 0 && exit->signal == 0) return;
+    std::array<char, 256> text{};
+    const auto size = ::read(helper.err().get(), text.data(), text.size());
+    problem.assign(text.data(), size > 0 ? static_cast<std::size_t>(size) : 0);
+    while (problem.ends_with('\n')) problem.pop_back();
   } catch (const std::exception& error) {
-    log::warn("fault", "network fault helper is not usable", {{"error", error.what()}});
+    problem = error.what();
   }
+  log::warn("fault", "could not check for leftover network faults", {{"error", problem}});
+}
+
+void FaultManager::clear_leftovers() {
+  if (!options_.is_virtual) return;
+  const std::lock_guard lock(mutex_);
+  // Services and stress processes die with the agent. Only the network fault
+  // outlives it, until its own deadline.
+  remove_network_rule();
   if (const auto stored = store_.get(kActiveKey)) {
     pb::InjectFault request;
     if (const auto raw = base64_decode(*stored); raw && request.ParseFromString(*raw)) {
@@ -290,13 +297,7 @@ void FaultManager::end_locked(const std::string& reason) {
     }
     fault.helper.reset();
     if (is_network_fault(kind)) {
-      auto clear = ChildProcess::spawn({.executable = options_.netfault,
-                                        .args = {"clear", "--interface", options_.interface},
-                                        .env = {},
-                                        .identity = std::nullopt,
-                                        .capture_output = false,
-                                        .oom_score_adj = std::nullopt});
-      clear.wait(Millis(2000));
+      remove_network_rule();
     }
   }
   const auto request = fault.request;

@@ -238,7 +238,7 @@ pb::CommandUpdate CommandProcessor::service_action(const pb::Command& command) {
   if (engine_.busy()) {
     return reply(command, pb::COMMAND_FAILED, "a deployment is running, try again later");
   }
-  const auto name = action.service();
+  const auto& name = action.service();
   auto wanted = ServiceState::kHealthy;
   switch (action.op()) {
     case pb::ServiceAction::START:

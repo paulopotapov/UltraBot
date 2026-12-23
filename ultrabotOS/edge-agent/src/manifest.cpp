@@ -195,7 +195,8 @@ std::string incompatibility(const Manifest& manifest, std::string_view arch,
     return "release does not support profile " + std::string(profile);
   }
   const auto agent = parse_version(agent_version);
-  if (!agent || *parse_version(manifest.min_agent_version) > *agent) {
+  const auto needed = parse_version(manifest.min_agent_version);
+  if (!agent || !needed || *needed > *agent) {
     return "release needs agent " + manifest.min_agent_version + " or newer";
   }
   return "";

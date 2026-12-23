@@ -61,6 +61,7 @@ class FaultManager {
 
   FaultOutcome start_locked(const pb::InjectFault& request, std::int64_t at_ms);
   std::string start_network_helper(Active& fault);
+  void remove_network_rule() const;
   void end_locked(const std::string& reason);
   void run();
   void emit(const pb::InjectFault& request, bool injected, std::int64_t at_ms,

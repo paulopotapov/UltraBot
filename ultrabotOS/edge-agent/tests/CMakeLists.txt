@@ -22,9 +22,10 @@ ubos_test_program(core_tests)
 gtest_discover_tests(core_tests DISCOVERY_TIMEOUT 30 PROPERTIES TIMEOUT 90)
 
 # Runs the real ubos-agent program against an in-process fleet server.
-add_executable(e2e_tests e2e_test.cpp fake_fleet.cpp)
+add_executable(e2e_tests e2e_test.cpp container_test.cpp fake_fleet.cpp)
 target_link_libraries(e2e_tests PRIVATE agent_test_support fleet_grpc OpenSSL::Crypto
   GTest::gtest_main)
 add_dependencies(e2e_tests ubos-agent)
 ubos_test_program(e2e_tests)
-gtest_discover_tests(e2e_tests DISCOVERY_TIMEOUT 30 PROPERTIES TIMEOUT 120)
+gtest_discover_tests(e2e_tests DISCOVERY_TIMEOUT 30 PROPERTIES TIMEOUT 120
+  ENVIRONMENT "TSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/tsan.supp")

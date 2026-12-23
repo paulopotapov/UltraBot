@@ -25,7 +25,7 @@ class ServiceLog {
   enum Stream { kOut = 0, kErr = 1 };
 
   // An empty path disables the file.
-  ServiceLog(std::filesystem::path file, ServiceLogLimits limits);
+  ServiceLog(std::filesystem::path file, const ServiceLogLimits& limits);
 
   void append(Stream stream, std::string_view data, std::int64_t now_ms);
   // Emits an unterminated last line, called when the process has exited.

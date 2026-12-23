@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
-#include <cstdio>
+#include <charconv>
 #include <stdexcept>
 #include <system_error>
 #include <vector>
@@ -23,11 +23,16 @@ struct Account {
 };
 
 Account find_account(const std::string& user) {
-  unsigned uid = 0;
-  unsigned gid = 0;
-  int used = 0;
-  if (std::sscanf(user.c_str(), "%u:%u%n", &uid, &gid, &used) == 2 &&
-      static_cast<std::size_t>(used) == user.size()) {
+  if (const auto colon = user.find(':'); colon != std::string::npos) {
+    uid_t uid = 0;
+    gid_t gid = 0;
+    const char* end = user.data() + user.size();
+    const auto first = std::from_chars(user.data(), user.data() + colon, uid);
+    const auto second = std::from_chars(user.data() + colon + 1, end, gid);
+    if (first.ec != std::errc{} || first.ptr != user.data() + colon ||
+        second.ec != std::errc{} || second.ptr != end) {
+      throw std::runtime_error("service_user must be a name or uid:gid");
+    }
     return {uid, gid};
   }
   const passwd* entry = ::getpwnam(user.c_str());  // single-threaded here

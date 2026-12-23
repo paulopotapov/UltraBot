@@ -22,7 +22,7 @@ std::string format_utc(std::int64_t unix_ms) {
   return std::string(date, length) + fraction;
 }
 
-ServiceLog::ServiceLog(std::filesystem::path file, ServiceLogLimits limits)
+ServiceLog::ServiceLog(std::filesystem::path file, const ServiceLogLimits& limits)
     : path_(std::move(file)), limits_(limits) {
   if (!path_.empty()) open_file();
 }
