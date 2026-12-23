@@ -88,9 +88,11 @@ class Supervisor {
 
   // Sends `signo` to the main process as a deliberate fault, so that the
   // resulting events carry the experiment id and the detection time. Returns
-  // the pid, or nothing when the service has no process.
+  // the pid, or nothing when the service has no process. `on_sent` runs on the
+  // supervisor thread before any consequence of the signal is handled.
   std::optional<pid_t> inject_signal(const std::string& name, int signo,
-                                     const std::string& experiment_id);
+                                     const std::string& experiment_id,
+                                     const std::function<void(pid_t)>& on_sent = nullptr);
   // Call when a fault ended without breaking the service (a hang shorter than
   // the watchdog limit), so that a later failure is not attributed to it.
   void forget_undetected_fault(const std::string& name, const std::string& experiment_id);

@@ -271,7 +271,7 @@ std::optional<ExitInfo> ChildProcess::try_reap() {
 
 std::optional<ExitInfo> ChildProcess::wait(Millis timeout) {
   const auto deadline = std::chrono::steady_clock::now() + timeout;
-  while (true) {
+  while (pid_ > 0) {
     if (auto info = try_reap()) return info;
     const auto left =
         std::chrono::duration_cast<Millis>(deadline - std::chrono::steady_clock::now());
@@ -279,6 +279,7 @@ std::optional<ExitInfo> ChildProcess::wait(Millis timeout) {
     pollfd waiter{.fd = pidfd_.get(), .events = POLLIN, .revents = 0};
     ::poll(&waiter, 1, static_cast<int>(left.count()) + 1);
   }
+  return std::nullopt;
 }
 
 int reap_orphans() {

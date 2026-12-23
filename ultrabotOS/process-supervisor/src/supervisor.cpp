@@ -231,7 +231,8 @@ bool Supervisor::wait_until(
 }
 
 std::optional<pid_t> Supervisor::inject_signal(const std::string& name, int signo,
-                                               const std::string& experiment_id) {
+                                               const std::string& experiment_id,
+                                               const std::function<void(pid_t)>& on_sent) {
   std::optional<pid_t> pid;
   call([&] {
     auto* service = find(name);
@@ -239,6 +240,7 @@ std::optional<pid_t> Supervisor::inject_signal(const std::string& name, int sign
     service->fault = Service::Fault{experiment_id, clock_.now(), std::nullopt};
     if (service->process->signal(signo)) {
       pid = service->process->pid();
+      if (on_sent) on_sent(*pid);
     } else {
       service->fault.reset();
     }
