@@ -69,7 +69,9 @@ func (c *cli) send(method, path, contentType string, body io.Reader, auth bool) 
 	}
 	if res.StatusCode >= 300 {
 		defer res.Body.Close()
-		var e struct{ Error struct{ Code, Message string } }
+		var e struct {
+			Error struct{ Code, Message string }
+		}
 		raw, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
 		if json.Unmarshal(raw, &e) != nil || e.Error.Code == "" {
 			e.Error.Code, e.Error.Message = "http", res.Status

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
@@ -323,28 +324,30 @@ func (h *Hub) deviceEvent(ctx context.Context, d *device, s *session, in *pb.Dev
 			e.Attrs[store.Clean(k, 64)] = store.Clean(v, 512)
 		}
 	}
-	fresh, err := store.AddEvent(ctx, h.st, e)
+	var up *bool
+	if e.Service != "" {
+		switch e.Kind {
+		case "service.exited", "service.unhealthy", "service.failed", "service.stopped":
+			up = ptr(false)
+		case "service.recovered":
+			up = ptr(true)
+		}
+	}
+	fresh := false
+	err := h.st.Tx(ctx, func(tx pgx.Tx) (err error) {
+		if fresh, err = store.AddEvent(ctx, tx, e); err != nil || !fresh || up == nil {
+			return err
+		}
+		return store.LogHealth(ctx, tx, d.id, e.Service, e.At, up)
+	})
 	if err != nil {
 		return err
 	}
 	if fresh {
-		h.met.Event(e.Kind)
-		h.bus.Publish("event", e)
-		if e.Service != "" {
-			var up *bool
-			switch e.Kind {
-			case "service.exited", "service.unhealthy", "service.failed", "service.stopped":
-				up = ptr(false)
-			case "service.recovered":
-				up = ptr(true)
-			}
-			if up != nil {
-				if err := h.logHealth(ctx, d, e.Service, e.At, up); err != nil {
-					return err
-				}
-			}
+		if up != nil {
+			d.mark(e.Service, e.At, up)
 		}
-		h.Lab.OnEvent(e)
+		h.recorded(e)
 	}
 	ack()
 	return nil

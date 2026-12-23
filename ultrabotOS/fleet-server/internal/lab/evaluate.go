@@ -16,6 +16,7 @@ type Finding struct {
 	Passed, Failed                         bool
 	Outcome                                string
 	Missing                                []string
+	unseen                                 bool // the moment of the fault itself was not observed
 }
 
 type trail struct {
@@ -222,14 +223,20 @@ func (t *trail) failedStartup() Finding {
 		t.f.Evidence = append(t.f.Evidence, e.ID)
 		return t.fail("the deployment ended as %s instead of rolled_back: %s", e.Attrs["state"], e.Message)
 	}
-	if !t.note(&t.f.Injected, t.find(time.Time{}, t.target("switching", "health_check", "rolling_back"))) {
+	active := t.find(time.Time{}, t.target("switching", "health_check", "rolling_back", "rolled_back"))
+	if !t.note(&t.f.Injected, active) {
 		t.f.Missing = []string{"activation of the faulty release"}
 		return t.f
 	}
 	exited := oneOf("service.exited", "service.failed")
 	rolling := t.target("rolling_back")
-	// The server stamps the activation when it hears of it, a moment after the device acted.
-	if t.note(&t.f.Detected, t.find(t.f.Injected.Add(-time.Second), func(e *store.Event) bool { return exited(e) || rolling(e) })) {
+	// The server stamps the activation when it hears of it, a moment after the device acted. If it was away and heard only of
+	// the end, the events kept by the device still prove the failure, but not how fast it was found.
+	from := active.At.Add(-time.Second)
+	if t.f.unseen = active.Attrs["state"] == "rolled_back"; t.f.unseen {
+		from = time.Time{}
+	}
+	if t.note(&t.f.Detected, t.find(from, func(e *store.Event) bool { return exited(e) || rolling(e) })) {
 		if t.f.Detected.Before(*t.f.Injected) {
 			t.f.Injected = t.f.Detected
 		}
@@ -257,7 +264,9 @@ func (t *trail) serverInterruption() Finding {
 	}
 	var last *time.Time
 	for _, id := range t.x.Baseline.OnlineDevices {
-		e := t.find(*t.f.Cleared, func(e *store.Event) bool { return e.Kind == "device.connected" && e.DeviceID != nil && *e.DeviceID == id })
+		e := t.find(*t.f.Cleared, func(e *store.Event) bool {
+			return e.Kind == "device.connected" && e.DeviceID != nil && *e.DeviceID == id
+		})
 		if e == nil {
 			t.f.Missing = append(t.f.Missing, "reconnection of "+id)
 			continue
@@ -278,6 +287,9 @@ func (t *trail) serverInterruption() Finding {
 func (f Finding) apply(x *store.Experiment) {
 	x.InjectedAt, x.DetectedAt, x.ClearedAt, x.RecoveredAt, x.Evidence = f.Injected, f.Detected, f.Cleared, f.Recovered, f.Evidence
 	x.DetectionMs, x.RecoveryMs = between(f.Injected, f.Detected), between(f.Detected, f.Recovered)
+	if f.unseen {
+		x.DetectionMs = nil
+	}
 	if x.Kind == "server_interruption" {
 		x.RecoveryMs = between(f.Cleared, f.Recovered)
 	}

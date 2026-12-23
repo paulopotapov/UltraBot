@@ -111,21 +111,21 @@ func trim(b []byte) []byte {
 }
 
 type App struct {
-	Store                               *store.Store
-	API                                 *api.API
-	Hub                                 *fleet.Hub
-	Deploy                              *deploy.Engine
-	Lab                                 *lab.Lab
-	Alerts                              *alerts.Engine
-	HTTPAddr, EnrollAddr                string
-	FleetAddr, MetricsAddr              string
-	cfg                                 Config
-	http, metrics                       *http.Server
-	enroll, fleetSrv                    *grpc.Server
-	lHTTP, lEnroll, lFleet, lMetrics    net.Listener
-	interrupted                         chan struct{}
-	closing                             chan struct{}
-	resumed                             string
+	Store                            *store.Store
+	API                              *api.API
+	Hub                              *fleet.Hub
+	Deploy                           *deploy.Engine
+	Lab                              *lab.Lab
+	Alerts                           *alerts.Engine
+	HTTPAddr, EnrollAddr             string
+	FleetAddr, MetricsAddr           string
+	cfg                              Config
+	http, metrics                    *http.Server
+	enroll, fleetSrv                 *grpc.Server
+	lHTTP, lEnroll, lFleet, lMetrics net.Listener
+	interrupted                      chan struct{}
+	closing                          chan struct{}
+	resumed                          string
 }
 
 // ErrInterrupted ends Run when an experiment ordered the server to stop.

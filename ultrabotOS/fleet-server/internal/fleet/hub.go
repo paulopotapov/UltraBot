@@ -45,10 +45,10 @@ type Deployments interface {
 }
 
 type Measurement struct {
-	CPUPercent    float64
-	MemUsedBytes  int64
-	Health        string
-	Version       string
+	CPUPercent   float64
+	MemUsedBytes int64
+	Health       string
+	Version      string
 }
 
 // Lab receives measurements while an experiment may be running.
@@ -83,18 +83,18 @@ type device struct {
 	lastSeen atomic.Int64 // unix nanoseconds
 	endedAt  atomic.Int64
 
-	mu         sync.Mutex
-	online     bool
-	revoked    bool
-	bootID     string
-	bootStart  int64
-	seq        uint64
-	version    string
-	rtt        *float64
-	services   []store.Service
-	health     string
-	sample     *store.Sample
-	marks      map[string]mark
+	mu        sync.Mutex
+	online    bool
+	revoked   bool
+	bootID    string
+	bootStart int64
+	seq       uint64
+	version   string
+	rtt       *float64
+	services  []store.Service
+	health    string
+	sample    *store.Sample
+	marks     map[string]mark
 }
 
 func NewHub(ctx context.Context, st *store.Store, b *bus.Bus, m *metrics.Metrics, cfg Config) (*Hub, error) {
@@ -211,25 +211,61 @@ func (h *Hub) PublishDevice(ctx context.Context, id string) {
 func (h *Hub) Record(ctx context.Context, e *store.Event) error {
 	e.Source = "server"
 	fresh, err := store.AddEvent(ctx, h.st, e)
-	if err != nil {
-		return err
+	if err == nil && fresh {
+		h.recorded(e)
 	}
-	if fresh {
-		h.met.Event(e.Kind)
-		h.bus.Publish("event", e)
-		if h.Lab != nil {
-			h.Lab.OnEvent(e)
-		}
+	return err
+}
+
+func (h *Hub) recorded(e *store.Event) {
+	h.met.Event(e.Kind)
+	h.bus.Publish("event", e)
+	if h.Lab != nil {
+		h.Lab.OnEvent(e)
 	}
-	return nil
+}
+
+func (d *device) mark(subject string, at time.Time, up *bool) {
+	if last, ok := d.marks[subject]; !ok || !at.Before(last.at) {
+		d.marks[subject] = mark{at, up}
+	}
 }
 
 func (h *Hub) logHealth(ctx context.Context, d *device, subject string, at time.Time, up *bool) error {
 	at = at.Truncate(time.Microsecond)
-	if last, ok := d.marks[subject]; !ok || !at.Before(last.at) {
-		d.marks[subject] = mark{at, up}
+	if err := store.LogHealth(ctx, h.st, d.id, subject, at, up); err != nil {
+		return err
 	}
-	return store.LogHealth(ctx, h.st, d.id, subject, at, up)
+	d.mark(subject, at, up)
+	return nil
+}
+
+// setPresence changes the state, the health log and the event together: if the server stops in between, all of it happens again later.
+func (h *Hub) setPresence(ctx context.Context, d *device, online bool, health string, at time.Time, e *store.Event) error {
+	at, e.Source, e.DeviceID = at.Truncate(time.Microsecond), "server", &d.id
+	status := "offline"
+	if online {
+		status = "online"
+	}
+	err := h.st.Tx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE devices SET status=$2, health=$3 WHERE id=$1`, d.id, status, health); err != nil {
+			return err
+		}
+		if err := store.LogHealth(ctx, tx, d.id, "", at, &online); err != nil {
+			return err
+		}
+		_, err := store.AddEvent(ctx, tx, e)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	d.online, d.health = online, health
+	d.mark("", at, &online)
+	h.met.SetOnline(d.id, online)
+	h.recorded(e)
+	h.Dep.Wake()
+	return nil
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -288,39 +324,22 @@ func (h *Hub) checkOffline(ctx context.Context, d *device, now time.Time) error 
 		return nil
 	}
 	seen := time.Unix(0, d.lastSeen.Load()).UTC()
-	if _, err := h.st.Exec(ctx, `UPDATE devices SET status='offline', health='unknown' WHERE id=$1`, d.id); err != nil {
-		return err
-	}
-	if err := h.logHealth(ctx, d, "", seen, ptr(false)); err != nil {
-		return err
-	}
-	d.online, d.health = false, "unknown"
-	h.met.SetOnline(d.id, false)
-	err := h.Record(ctx, &store.Event{DeviceID: &d.id, Kind: "device.offline", Severity: "critical", Message: reason,
+	err := h.setPresence(ctx, d, false, "unknown", seen, &store.Event{Kind: "device.offline", Severity: "critical", Message: reason,
 		Attrs: map[string]string{"last_seen_at": seen.Format(time.RFC3339Nano)}})
-	h.PublishDevice(ctx, d.id)
-	h.Dep.Wake()
+	if err == nil {
+		h.PublishDevice(ctx, d.id)
+	}
 	return err
 }
 
 func (h *Hub) markOnline(ctx context.Context, d *device, now time.Time) error {
-	wasOffline := !d.online
-	d.online = true
+	if !d.online {
+		return h.setPresence(ctx, d, true, Health(d.services), now, &store.Event{Kind: "device.online", Message: "device is connected"})
+	}
 	if m, ok := d.marks[""]; !ok || m.up == nil || !*m.up {
-		if err := h.logHealth(ctx, d, "", now, ptr(true)); err != nil {
-			return err
-		}
+		return h.logHealth(ctx, d, "", now, ptr(true)) // first contact after a restart of the server
 	}
-	if !wasOffline {
-		return nil
-	}
-	if _, err := h.st.Exec(ctx, `UPDATE devices SET status='online', health=$2 WHERE id=$1`, d.id, Health(d.services)); err != nil {
-		return err
-	}
-	d.health = Health(d.services)
-	h.met.SetOnline(d.id, true)
-	h.Dep.Wake()
-	return h.Record(ctx, &store.Event{DeviceID: &d.id, Kind: "device.online", Message: "device is connected"})
+	return nil
 }
 
 // expireCommands ends commands nobody took in time, and accepted ones whose result never came.
