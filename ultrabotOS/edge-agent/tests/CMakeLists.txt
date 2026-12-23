@@ -16,14 +16,15 @@ add_executable(core_tests
   deployment_test.cpp
   faults_test.cpp
   metrics_test.cpp
+  outbox_test.cpp
   store_test.cpp)
-target_link_libraries(core_tests PRIVATE agent_test_support GTest::gtest_main)
+target_link_libraries(core_tests PRIVATE agent_test_support SQLite::SQLite3 GTest::gtest_main)
 ubos_test_program(core_tests)
 gtest_discover_tests(core_tests DISCOVERY_TIMEOUT 30 PROPERTIES TIMEOUT 90)
 
-# Runs the real ubos-agent program against an in-process fleet server.
-add_executable(e2e_tests e2e_test.cpp container_test.cpp fake_fleet.cpp)
-target_link_libraries(e2e_tests PRIVATE agent_test_support fleet_grpc OpenSSL::Crypto
+# Runs the session and the real ubos-agent program against an in-process fleet server.
+add_executable(e2e_tests e2e_test.cpp container_test.cpp session_test.cpp fake_fleet.cpp)
+target_link_libraries(e2e_tests PRIVATE agent_test_support ubos_agent_net OpenSSL::Crypto
   GTest::gtest_main)
 add_dependencies(e2e_tests ubos-agent)
 ubos_test_program(e2e_tests)

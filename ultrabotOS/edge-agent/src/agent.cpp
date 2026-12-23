@@ -12,6 +12,7 @@
 
 #include "fsutil.hpp"
 #include "json_log.hpp"
+#include "ubos/text.hpp"
 #include "version.hpp"
 
 namespace ubos {
@@ -33,7 +34,7 @@ std::string os_name() {
     if (!line.starts_with("PRETTY_NAME=")) continue;
     auto name = line.substr(12);
     std::erase(name, '"');
-    return name;
+    return clean_text(name, 128);
   }
   return "Linux";
 }
@@ -74,7 +75,9 @@ Agent::Agent(AgentOptions options)
       store_,
       Session::Callbacks{
           .hello = [this] { return hello(); },
-          .command = [this](const pb::Command& command) { commands_->submit(command); },
+          .command = [this](const pb::Command& command) {
+            commands_->submit(command, session_->server_now_ms());
+          },
           .welcome =
               [this](const pb::Welcome& welcome) {
                 // A value set by an operator on this device wins.

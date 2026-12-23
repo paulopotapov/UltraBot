@@ -95,6 +95,16 @@ TEST_F(CollectorTest, UsesTheCgroupOfAContainer) {
   EXPECT_GT(t.services(0).rss_bytes(), 0U);
 }
 
+TEST_F(CollectorTest, UnreadableCpuCounterIsNotReportedAsIdle) {
+  put("cg/memory.current", "600000\n");  // and no cpu.stat
+  MetricsCollector collector(paths);
+  const TimePoint t0(std::chrono::hours(1));
+  collector.collect({}, t0);
+  put("proc/77/stat",
+      "77 (svc) S 1 77 77 0 -1 0 0 0 0 0 1000 1000 0 0 20 0 1 0 5 0 3 0 0 0 0 0 0 0\n");
+  EXPECT_GT(collector.collect({}, t0 + Millis(1000)).cpu_percent(), 1);
+}
+
 TEST_F(CollectorTest, UnlimitedMemoryReportsTheMachine) {
   put("cg/memory.current", "600000\n");
   put("cg/memory.max", "max\n");
@@ -127,6 +137,10 @@ TEST(Readings, Parsing) {
   EXPECT_DOUBLE_EQ((*readings)[0].value(), 81.5);
   EXPECT_EQ((*readings)[0].unit(), "%");
   EXPECT_TRUE(parse_readings("[]")->empty());
+  // A unit that is cut at 16 bytes stays valid text.
+  const auto cut = parse_readings("[{\"name\":\"x\",\"value\":1,\"unit\":\"123456789012345\xC2\xB0\"}]");
+  ASSERT_TRUE(cut.has_value());
+  EXPECT_EQ((*cut)[0].unit(), "123456789012345");
   for (const auto* bad : {"", "FAIL gone", "{}", "[1]", R"([{"name":1,"value":2}])",
                           R"([{"name":"a","value":"2"}])"}) {
     EXPECT_FALSE(parse_readings(bad).has_value()) << bad;

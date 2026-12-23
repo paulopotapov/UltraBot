@@ -172,7 +172,7 @@ grpc::Status FakeFleet::Enroll(grpc::ServerContext*, const pb::EnrollRequest* re
 
 void FakeFleet::write(Stream* stream, pb::ServerMessage message) {
   const std::lock_guard lock(write_mutex_);
-  message.set_sent_at_ms(wall_ms());
+  message.set_sent_at_ms(wall_ms() + clock_ahead_ms);
   stream->Write(message);
 }
 
@@ -201,6 +201,7 @@ grpc::Status FakeFleet::Connect(grpc::ServerContext* context, Stream* stream) {
     changed_.notify_all();
     pb::ServerMessage answer;
     if (message.has_heartbeat()) {
+      if (!answer_heartbeats) continue;
       answer.mutable_heartbeat_ack()->set_heartbeat_seq(message.seq());
     } else if (message.has_event() && acknowledge) {
       answer.mutable_event_ack()->add_event_ids(message.event().event_id());

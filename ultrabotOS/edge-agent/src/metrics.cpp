@@ -104,7 +104,7 @@ std::optional<CpuTimes> parse_proc_cpu(std::string_view text) {
 
 MetricsCollector::MetricsCollector(MetricsPaths paths) : paths_(std::move(paths)) {}
 
-double MetricsCollector::cpu_percent(TimePoint now) {
+std::optional<double> MetricsCollector::cpu_percent(TimePoint now) {
   const double elapsed_us = std::chrono::duration<double, std::micro>(now - last_at_).count();
   last_at_ = now;
   // The root cgroup of a host has no memory.current; its cpu.stat would count
@@ -112,12 +112,14 @@ double MetricsCollector::cpu_percent(TimePoint now) {
   if (std::filesystem::exists(paths_.cgroup / "memory.current")) {
     const auto usec = parse_keyed_value(load(paths_.cgroup / "cpu.stat"), "usage_usec");
     const auto before = std::exchange(last_cgroup_usec_, usec);
-    if (!usec || !before || *usec < *before || elapsed_us <= 0) return 0;
+    if (!usec || !before || *usec < *before || elapsed_us <= 0) return std::nullopt;
     return 100.0 * static_cast<double>(*usec - *before) / elapsed_us;
   }
   const auto times = parse_proc_cpu(load(paths_.proc / "stat"));
   const auto before = std::exchange(last_cpu_, times);
-  if (!times || !before || times->total <= before->total || times->busy < before->busy) return 0;
+  if (!times || !before || times->total <= before->total || times->busy < before->busy) {
+    return std::nullopt;
+  }
   const auto cores = static_cast<double>(std::max(1L, ::sysconf(_SC_NPROCESSORS_ONLN)));
   return 100.0 * cores * static_cast<double>(times->busy - before->busy) /
          static_cast<double>(times->total - before->total);
@@ -141,8 +143,6 @@ pb::ServiceStatus to_proto(const ServiceSnapshot& service) {
 pb::Telemetry MetricsCollector::collect(const std::vector<ServiceSnapshot>& services,
                                         TimePoint now) {
   pb::Telemetry telemetry;
-  telemetry.set_cpu_percent(cpu_percent(now));
-
   const auto meminfo = load(paths_.proc / "meminfo");
   const auto machine_total = parse_meminfo(meminfo, "MemTotal").value_or(0);
   const auto current = parse_keyed_value("v " + load(paths_.cgroup / "memory.current"), "v");
@@ -174,6 +174,14 @@ pb::Telemetry MetricsCollector::collect(const std::vector<ServiceSnapshot>& serv
   const auto processes = list_processes(paths_.proc);
   telemetry.set_process_count(static_cast<std::uint32_t>(processes.size()));
   const auto usage = usage_.sample(processes, now);
+  auto cpu = cpu_percent(now);
+  if (!cpu) {
+    // The protocol has no "unknown", and 0 would claim an idle device. The sum
+    // over all visible processes only misses those that already ended.
+    cpu = 0;
+    for (const auto& [group, use] : usage) *cpu += use.cpu_percent;
+  }
+  telemetry.set_cpu_percent(*cpu);
   for (const auto& service : services) {
     auto status = to_proto(service);
     // Every service is the leader of its own process group.

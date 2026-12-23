@@ -15,6 +15,13 @@ Millis full_jitter(Millis ceiling) {
   return Millis(std::uniform_int_distribution<Millis::rep>(0, ceiling.count())(engine));
 }
 
+// Time since boot including suspension, unaffected by changes of the clock.
+std::int64_t boot_ms() {
+  timespec now{};
+  ::clock_gettime(CLOCK_BOOTTIME, &now);
+  return std::int64_t{now.tv_sec} * 1000 + now.tv_nsec / 1000000;
+}
+
 bool permanent(grpc::StatusCode code) {
   switch (code) {
     case grpc::StatusCode::NOT_FOUND:
@@ -117,74 +124,88 @@ bool Session::connect_once(const Identity& identity, std::string& problem) {
     transient_.clear();
     telemetry_.reset();
     heartbeats_.clear();
+    rtt_us_ = 0;
+    unreported_rtt_us_ = 0;
+    server_ahead_ms_.reset();
     event_cursor_ = 0;
     events_in_flight_.clear();
     results_in_flight_.clear();
     last_received_ = std::chrono::steady_clock::now();
   }
   const auto stream = stub->Connect(&context);
-  pb::AgentMessage hello;
-  *hello.mutable_hello() = callbacks_.hello();
+  std::thread writer;
   bool established = false;
-  if (write(*stream, hello)) {
-    std::thread writer([&] { write_loop(*stream, context); });
+  try {
+    pb::AgentMessage hello;
+    *hello.mutable_hello() = callbacks_.hello();
     pb::ServerMessage message;
-    while (stream->Read(&message)) {
-      {
-        const std::lock_guard lock(mutex_);
-        last_received_ = std::chrono::steady_clock::now();
-      }
-      if (!established) {
+    if (write(*stream, hello)) {
+      writer = std::thread([&] { write_loop(*stream, context); });
+      while (stream->Read(&message)) {
+        {
+          const std::lock_guard lock(mutex_);
+          last_received_ = std::chrono::steady_clock::now();
+        }
+        if (established) {
+          handle(message);
+          continue;
+        }
         if (!message.has_welcome()) {
           problem = "the server did not start with a welcome";
           break;
         }
+        begin_session(stub, message);
         established = true;
-        {
-          const std::lock_guard lock(mutex_);
-          welcomed_ = true;
-          stub_ = stub;
-          if (message.welcome().heartbeat_interval_ms() > 0) {
-            heartbeat_interval_ = Millis(std::clamp<std::int64_t>(
-                message.welcome().heartbeat_interval_ms(), 100, 60000));
-          }
-        }
-        wake_.notify_all();
-        log::info("session", "connected", {{"attempts", attempts_}});
-        callbacks_.welcome(message.welcome());
-        if (lost_at_) {
-          callbacks_.reconnected(std::chrono::duration_cast<Millis>(
-                                     std::chrono::steady_clock::now() - *lost_at_),
-                                 attempts_);
-          lost_at_.reset();
-        }
-        if (const auto update = callbacks_.active_deployment()) send_deployment_update(*update);
-        continue;
       }
-      handle(message);
     }
-    {
-      const std::lock_guard lock(mutex_);
-      broken_ = true;
-      welcomed_ = false;
-      stub_.reset();
-    }
-    wake_.notify_all();
-    context.TryCancel();
-    writer.join();
-  } else {
-    context.TryCancel();
+  } catch (const std::exception& error) {
+    // From a callback, for example a storage error. It ends this connection,
+    // not the agent.
+    problem = error.what();
   }
-  const auto status = stream->Finish();
   {
     const std::lock_guard lock(mutex_);
     broken_ = true;
+    welcomed_ = false;
+    stub_.reset();
+  }
+  wake_.notify_all();
+  context.TryCancel();
+  if (writer.joinable()) writer.join();
+  const auto status = stream->Finish();
+  {
+    const std::lock_guard lock(mutex_);
     cancellable_.erase(&context);
   }
   if (problem.empty()) {
     problem = status.ok() ? "the server closed the stream" : status.error_message();
   }
   return established;
+}
+
+void Session::begin_session(const std::shared_ptr<pb::Fleet::Stub>& stub,
+                            const pb::ServerMessage& message) {
+  const auto& welcome = message.welcome();
+  {
+    const std::lock_guard lock(mutex_);
+    welcomed_ = true;
+    stub_ = stub;
+    if (message.sent_at_ms() > 0) server_ahead_ms_ = message.sent_at_ms() - boot_ms();
+    if (welcome.heartbeat_interval_ms() > 0) {
+      heartbeat_interval_ =
+          Millis(std::clamp<std::int64_t>(welcome.heartbeat_interval_ms(), 100, 60000));
+    }
+  }
+  wake_.notify_all();
+  log::info("session", "connected", {{"attempts", attempts_}});
+  callbacks_.welcome(welcome);
+  if (lost_at_) {
+    callbacks_.reconnected(
+        std::chrono::duration_cast<Millis>(std::chrono::steady_clock::now() - *lost_at_),
+        attempts_);
+    lost_at_.reset();
+  }
+  if (const auto update = callbacks_.active_deployment()) send_deployment_update(*update);
 }
 
 bool Session::write(Stream& stream, pb::AgentMessage& message) {
@@ -218,7 +239,7 @@ void Session::write_loop(Stream& stream, grpc::ClientContext& context) {
     std::deque<pb::AgentMessage> batch;
     if (now >= next_heartbeat) {
       pb::AgentMessage message;
-      message.mutable_heartbeat()->set_last_rtt_us(rtt_us_);
+      message.mutable_heartbeat()->set_last_rtt_us(std::exchange(unreported_rtt_us_, 0));
       batch.push_back(std::move(message));
       // No catching up after a stall: the next one is due a full interval later.
       next_heartbeat = now + heartbeat_interval_;
@@ -308,6 +329,11 @@ void Session::handle(const pb::ServerMessage& message) {
         rtt_us_ = std::chrono::duration_cast<std::chrono::microseconds>(
                       std::chrono::steady_clock::now() - sent->second)
                       .count();
+        unreported_rtt_us_ = rtt_us_;
+        // A quick answer tells the server's time well; a delayed one does not.
+        if (rtt_us_ < 1000000 && message.sent_at_ms() > 0) {
+          server_ahead_ms_ = message.sent_at_ms() - boot_ms();
+        }
         heartbeats_.erase(heartbeats_.begin(), std::next(sent));
         return;
       }
@@ -388,7 +414,12 @@ bool Session::connected() const {
 
 std::int64_t Session::last_rtt_us() const {
   const std::lock_guard lock(mutex_);
-  return rtt_us_;
+  return welcomed_ ? rtt_us_ : 0;
+}
+
+std::int64_t Session::server_now_ms() const {
+  const std::lock_guard lock(mutex_);
+  return server_ahead_ms_ ? boot_ms() + *server_ahead_ms_ : wall_ms();
 }
 
 bool Session::drain(Millis timeout) {

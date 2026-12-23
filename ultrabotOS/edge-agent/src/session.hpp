@@ -59,7 +59,9 @@ class Session final : public ArtifactSource {
   void offer_telemetry(pb::Telemetry telemetry);  // only the newest one is kept
   void outbox_changed();
   [[nodiscard]] bool connected() const;
-  [[nodiscard]] std::int64_t last_rtt_us() const;
+  [[nodiscard]] std::int64_t last_rtt_us() const;  // 0 when not measured in this session
+  // The server's clock as far as it is known, otherwise this device's clock.
+  [[nodiscard]] std::int64_t server_now_ms() const;
 
   // Waits until the server has acknowledged the outbox, while connected.
   bool drain(Millis timeout);
@@ -73,6 +75,8 @@ class Session final : public ArtifactSource {
   struct Link;
 
   bool connect_once(const Identity& identity, std::string& problem);
+  void begin_session(const std::shared_ptr<pb::Fleet::Stub>& stub,
+                     const pb::ServerMessage& message);
   void write_loop(Stream& stream, grpc::ClientContext& context);
   bool write(Stream& stream, pb::AgentMessage& message);
   bool write_outbox(Stream& stream);
@@ -98,7 +102,9 @@ class Session final : public ArtifactSource {
   std::optional<pb::Telemetry> telemetry_;
   Millis heartbeat_interval_{1000};
   std::map<std::uint64_t, TimePoint> heartbeats_;
-  std::int64_t rtt_us_ = 0;
+  std::int64_t rtt_us_ = 0;             // the latest measurement in this session
+  std::int64_t unreported_rtt_us_ = 0;  // the same until a heartbeat has reported it
+  std::optional<std::int64_t> server_ahead_ms_;  // of boot_ms()
   TimePoint last_received_{};
   std::int64_t event_cursor_ = 0;
   std::map<std::string, TimePoint> events_in_flight_;

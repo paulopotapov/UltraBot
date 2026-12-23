@@ -45,7 +45,7 @@ class MetricsCollector {
   pb::Telemetry collect(const std::vector<ServiceSnapshot>& services, TimePoint now);
 
  private:
-  double cpu_percent(TimePoint now);
+  std::optional<double> cpu_percent(TimePoint now);  // nothing when not measured
 
   MetricsPaths paths_;
   GroupUsageSampler usage_;

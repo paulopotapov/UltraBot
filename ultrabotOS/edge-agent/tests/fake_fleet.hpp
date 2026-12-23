@@ -74,6 +74,8 @@ class FakeFleet final : public pb::Enrollment::Service, public pb::Fleet::Servic
   std::atomic<bool> acknowledge{true};
   std::atomic<bool> corrupt{false};
   std::atomic<int> chunk_delay_ms{0};
+  std::atomic<bool> answer_heartbeats{true};
+  std::atomic<std::int64_t> clock_ahead_ms{0};  // of the device
   std::string last_peer_cn();
 
   grpc::Status Enroll(grpc::ServerContext* context, const pb::EnrollRequest* request,

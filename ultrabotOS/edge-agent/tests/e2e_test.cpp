@@ -117,6 +117,18 @@ TEST_F(EndToEnd, DeploysOnceDespiteDuplicates) {
   EXPECT_GT(telemetry->telemetry().services(0).rss_bytes(), 0U);
 }
 
+TEST_F(EndToEnd, WorksWithAClockThatIsFarFromTheServers) {
+  fleet.clock_ahead_ms = -300000;
+  start_agent();
+  ASSERT_TRUE(fleet.wait_session());
+  auto command = deploy_command(release("1.0.0"), "a", "dep-a");
+  command.set_expires_at_ms(wall_ms() - 300000 + 60000);  // one minute, by the server's clock
+  ASSERT_TRUE(fleet.send(command));
+  const auto result = fleet.wait_result("a");
+  ASSERT_TRUE(result.has_value());
+  EXPECT_EQ(result->state(), pb::COMMAND_SUCCEEDED) << result->message();
+}
+
 TEST_F(EndToEnd, CorruptedStreamIsRejected) {
   start_agent();
   ASSERT_TRUE(fleet.wait_session());
