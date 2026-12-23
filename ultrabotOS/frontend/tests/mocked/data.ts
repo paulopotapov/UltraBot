@@ -203,16 +203,18 @@ export const experiment = (over: Partial<Experiment> = {}): Experiment => ({
 
 export const experiments = (): Experiment[] => [
   experiment(),
-  experiment({ id: "exp-2", kind: "network_loss", device_id: "ubot-001", service: "", duration_ms: 15_000, started_at: ago(900), injected_at: ago(899), detected_at: ago(896), cleared_at: ago(884), recovered_at: ago(882), detection_ms: 3010, recovery_ms: 14_210, availability_pct: 71.2, finished_at: ago(880), evidence: [] }),
+  experiment({ id: "exp-2", kind: "network_loss", device_id: "ubot-001", service: "", duration_ms: 15_000, started_at: ago(900), injected_at: ago(899), detected_at: ago(896), cleared_at: ago(884), recovered_at: ago(881.79), detection_ms: 3010, recovery_ms: 2210, availability_pct: 71.2, finished_at: ago(880), evidence: [] }),
   experiment({ id: "exp-3", kind: "sensor_disconnect", state: "failed", started_at: ago(2000), injected_at: ago(1999), detected_at: null, cleared_at: null, recovered_at: null, detection_ms: null, recovery_ms: null, availability_pct: null, outcome: "No event proved the fault", evidence: [], finished_at: ago(1900) }),
 ];
 
 export const summary = (): LabSummary => ({
   kinds: [
-    { kind: "process_kill", runs: 12, passed: 12, failed: 0, aborted: 0, detection: { p50_ms: 18, p95_ms: 31, max_ms: 44 }, recovery: { p50_ms: 1240, p95_ms: 1610, max_ms: 1702 }, mttr_ms: 1302 },
-    { kind: "sensor_disconnect", runs: 1, passed: 0, failed: 1, aborted: 0, detection: null, recovery: null, mttr_ms: null },
+    { kind: "process_kill", runs: 12, passed: 12, failed: 0, aborted: 0, detection: { count: 12, p50_ms: 18, p95_ms: 31, max_ms: 44 }, recovery: { count: 12, p50_ms: 1240, p95_ms: 1610, max_ms: 1702 }, mttr_ms: 1302, mttr_runs: 12, unrecovered: 0 },
+    { kind: "sensor_disconnect", runs: 1, passed: 0, failed: 1, aborted: 0, detection: null, recovery: null, mttr_ms: null, mttr_runs: 0, unrecovered: 1 },
   ],
   mttr_ms: 1302,
+  mttr_runs: 12,
+  unrecovered: 1,
   deployments: { total: 9, succeeded: 7, success_rate: 7 / 9 },
   rollbacks: { total: 0, succeeded: 0, success_rate: null },
   commands: { total: 210, succeeded: 208, success_rate: 208 / 210 },
@@ -229,6 +231,7 @@ export const overview = (): Overview => ({
   recent_incidents: events().filter((e) => e.severity !== "info"),
   alerts_firing: 2,
   availability_24h_pct: 99.996,
+  availability_24h_measured_pct: 100,
 });
 
 export const alerts = () => [
@@ -262,12 +265,13 @@ export function metrics(): FleetMetrics {
   return {
     range: "1h",
     availability_pct: 99.41,
-    availability: steps.map((s) => ({ at: ago(s), pct: s < 1500 && s > 1100 ? 80 : 100 })),
+    availability_measured_pct: 100,
+    availability: steps.map((s) => ({ at: ago(s), pct: s < 1500 && s > 1100 ? 80 : 100, measured_pct: 100 })),
     rtt: steps.map((s) => ({ at: ago(s), p50_ms: 2.5 + Math.sin(s / 300) * 0.4, p95_ms: 6 + Math.cos(s / 200) * 1.5 })),
     command_latency: { count: 44, p50_ms: 212, p95_ms: 1480, by_kind: [{ kind: "service", count: 30, p50_ms: 190, p95_ms: 1480 }, { kind: "get_logs", count: 14, p50_ms: 38, p95_ms: 61 }] },
     deployment_durations: [{ id: "7a11d0c4-dep-0", version: "1.2.0", state: "rolled_back", duration_ms: 70_000, finished_at: ago(1930) }],
     recovery_timeline: [
-      { experiment_id: "exp-2", kind: "network_loss", device_id: "ubot-001", at: ago(900), detection_ms: 3010, recovery_ms: 14_210, state: "passed" },
+      { experiment_id: "exp-2", kind: "network_loss", device_id: "ubot-001", at: ago(900), detection_ms: 3010, recovery_ms: 2210, state: "passed" },
       { experiment_id: "exp-1", kind: "process_kill", device_id: "ubot-002", at: ago(61), detection_ms: 18, recovery_ms: 1240, state: "passed" },
       { experiment_id: "exp-3", kind: "sensor_disconnect", device_id: "ubot-002", at: ago(2000), detection_ms: null, recovery_ms: null, state: "failed" },
     ],

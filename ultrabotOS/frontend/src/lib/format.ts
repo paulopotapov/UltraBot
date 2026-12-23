@@ -17,6 +17,11 @@ export function availability(v: number | null | undefined): string {
   return `${(Math.floor(v * 100) / 100).toFixed(2)}%`;
 }
 
+/** Says how much of a period a figure rests on, or nothing when that is all of it. */
+export function coverage(measured: number | null | undefined): string {
+  return isNum(measured) && measured > 0 && measured < 100 ? `Measured for ${availability(measured)} of the time` : "";
+}
+
 export function bytes(v: number | null | undefined): string {
   if (!isNum(v)) return UNKNOWN;
   const units = ["B", "KiB", "MiB", "GiB", "TiB"];

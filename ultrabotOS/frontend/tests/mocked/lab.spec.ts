@@ -43,6 +43,7 @@ test("a run shows only the moments that were observed", async ({ page, mock }) =
   await page.goto("/lab/exp-1");
   await expect(page.locator(".moments")).toContainText("18 ms to detect");
   await expect(page.locator(".moments")).toContainText("1.24 s to recover");
+  await expect(page.locator(".facts > div").filter({ hasText: "Availability between fault and recovery" })).toContainText("98.70%");
   await expect(page.getByRole("table", { name: "Evidence events" }).getByRole("rowheader")).toHaveCount(2);
   expect(mock.sent("GET", "/experiments/exp-1").length).toBeGreaterThan(0);
 });
@@ -66,8 +67,19 @@ test("compares runs side by side and points out different faults", async ({ page
   await page.getByRole("checkbox", { name: /exp-1$/ }).check();
   await page.getByRole("checkbox", { name: /exp-2$/ }).check();
   await page.getByRole("link", { name: "Compare 2 runs" }).click();
-  await expect(page.getByRole("row", { name: "Recovered in 1.24 s 14.2 s" })).toBeVisible();
+  await expect(page.getByRole("row", { name: "Recovered in 1.24 s 2.21 s" })).toBeVisible();
   await expect(page.getByText("not like for like")).toBeVisible();
+  await expect(page.getByRole("row", { name: "Availability between fault and recovery 98.70% 71.20%" })).toBeVisible();
+});
+
+test("the summary counts the runs that no mean can contain", async ({ page, mock }) => {
+  expect(mock.signedIn).toBe(true);
+  await page.goto("/lab");
+  const fact = (name: string) => page.locator(".facts > div").filter({ hasText: name });
+  await expect(fact("Runs in that mean")).toContainText("12");
+  await expect(fact("Runs that never recovered")).toContainText("1");
+  const row = page.getByRole("table", { name: "Summary by fault" }).getByRole("row", { name: /Disconnect the simulated sensors/ });
+  await expect(row.getByRole("cell").last()).toHaveText("1");
 });
 
 test("the summary leaves unmeasured figures unknown", async ({ page, mock }) => {

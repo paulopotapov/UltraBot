@@ -2,7 +2,7 @@ import { query, type Items } from "../api/shapes";
 import { useQuery } from "../api/store";
 import type { Device, DeviceEvent, FleetMetrics } from "../api/types";
 import { useNow } from "../lib/clock";
-import { availability, commandKind, ms, num, words } from "../lib/format";
+import { availability, commandKind, coverage, ms, num, words } from "../lib/format";
 import { faultLabel } from "../lib/faults";
 import { Link, useParam } from "../lib/router";
 import { Alerts } from "../ui/Alerts";
@@ -80,6 +80,7 @@ function Fleet({ m, range }: { m: FleetMetrics; range: string }) {
       <div className="charts">
         <LineChart
           title={`Availability, ${availability(m.availability_pct)} over this period`}
+          tags={coverage(m.availability_measured_pct) && <span className="muted">{coverage(m.availability_measured_pct)}</span>}
           times={avail.map((p) => Date.parse(p.at))}
           domain={domain}
           max={100}

@@ -52,7 +52,7 @@ export function Lab() {
           )}
         </Loaded>
       </Section>
-      <Section title="Summary by fault" note="Across every run the server has kept. Detection counts from the fault, recovery from its detection. For a server interruption, recovery counts from the restart.">
+      <Section title="Summary by fault" note="Across every run the server has kept. Detection counts from the fault. Recovery counts from its detection, or from the end of a fault that lasts a set time, such as a lost network or a server interruption. Aborted runs are left out of every time.">
         <Loaded query={summary} what="the summary">
           {(s) => <Summary s={s} />}
         </Loaded>
@@ -240,6 +240,8 @@ function Summary({ s }: { s: LabSummary }) {
       <Facts
         items={[
           ["Mean time to recover", <Val key="m">{ms(s.mttr_ms)}</Val>],
+          ["Runs in that mean", num(s.mttr_runs)],
+          ["Runs that never recovered", num(s.unrecovered)],
           ["Deployments that succeeded", <Val key="d">{rate(s.deployments)}</Val>],
           ["Rollbacks that succeeded", <Val key="r">{rate(s.rollbacks)}</Val>],
           ["Commands that succeeded", <Val key="c">{rate(s.commands)}</Val>],
@@ -263,6 +265,8 @@ function Summary({ s }: { s: LabSummary }) {
           { key: "r95", header: "Recovery p95", numeric: true, cell: (k) => spread(k.recovery, "p95_ms"), sort: (k) => k.recovery?.p95_ms ?? null },
           { key: "rmax", header: "Recovery max", numeric: true, cell: (k) => spread(k.recovery, "max_ms") },
           { key: "mttr", header: "Mean to recover", numeric: true, cell: (k) => <Val>{ms(k.mttr_ms)}</Val>, sort: (k) => k.mttr_ms },
+          { key: "mn", header: "Runs in mean", numeric: true, cell: (k) => num(k.mttr_runs), sort: (k) => k.mttr_runs },
+          { key: "never", header: "Never recovered", numeric: true, cell: (k) => num(k.unrecovered), sort: (k) => k.unrecovered },
         ]}
       />
     </>
@@ -325,7 +329,7 @@ function Run({ x }: { x: Experiment }) {
           ...(FAULTS[x.kind]?.magnitude ? [["Strength", magnitudeText(x.kind, x.magnitude)] as [string, string]] : []),
           ["Expected", x.expected || FAULTS[x.kind]?.expects || <Unknown key="e" />],
           ["Outcome", x.outcome || <Unknown key="o">{x.state === "running" ? "Still running" : "None recorded"}</Unknown>],
-          ["Availability during the run", <Val key="a">{availability(x.availability_pct)}</Val>],
+          ["Availability between fault and recovery", <Val key="a">{availability(x.availability_pct)}</Val>],
           ...(x.created_by ? [["Started by", x.created_by] as [string, string]] : []),
           ...(x.deployment_id ? [["Deployment used", <Link key="d" to={`/deployments/${encodeURIComponent(x.deployment_id)}`}>Open deployment</Link>] as [string, React.ReactNode]] : []),
         ]}
@@ -370,7 +374,7 @@ export function ComparePage() {
             ["Strength", (x) => magnitudeText(x.kind, x.magnitude)],
             ["Detected in", (x) => <Val>{ms(x.detection_ms)}</Val>],
             ["Recovered in", (x) => <Val>{ms(x.recovery_ms)}</Val>],
-            ["Availability", (x) => <Val>{availability(x.availability_pct)}</Val>],
+            ["Availability between fault and recovery", (x) => <Val>{availability(x.availability_pct)}</Val>],
             ["Outcome", (x) => x.outcome || <Unknown>None recorded</Unknown>],
           ];
           return (

@@ -255,12 +255,15 @@ export interface Overview {
   recent_incidents: DeviceEvent[] | null;
   alerts_firing: number;
   availability_24h_pct: number | null;
+  /** Share of the period for which the server knows whether the devices were available. */
+  availability_24h_measured_pct: number | null;
 }
 
 export interface FleetMetrics {
   range: string;
   availability_pct: number | null;
-  availability: { at: string; pct: number | null }[] | null;
+  availability_measured_pct: number | null;
+  availability: { at: string; pct: number | null; measured_pct: number | null }[] | null;
   rtt: { at: string; p50_ms: number | null; p95_ms: number | null }[] | null;
   command_latency: {
     count: number;
@@ -283,6 +286,7 @@ export interface FleetMetrics {
 }
 
 export interface Spread {
+  count: number;
   p50_ms: number | null;
   p95_ms: number | null;
   max_ms: number | null;
@@ -305,9 +309,14 @@ export interface LabSummary {
         detection: Spread | null;
         recovery: Spread | null;
         mttr_ms: number | null;
+        /** Runs in the mean, and runs that never recovered and so cannot be in it. */
+        mttr_runs: number;
+        unrecovered: number;
       }[]
     | null;
   mttr_ms: number | null;
+  mttr_runs: number;
+  unrecovered: number;
   deployments: Rate;
   rollbacks: Rate;
   commands: Rate;

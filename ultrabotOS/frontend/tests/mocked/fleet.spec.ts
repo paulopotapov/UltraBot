@@ -17,6 +17,25 @@ test("availability is never rounded up to 100%", async ({ page, mock }) => {
   await expect(page.locator(".figure")).toHaveText("99.99%");
 });
 
+test("availability says how much of the period was measured", async ({ page, mock }) => {
+  await page.goto("/");
+  await expect(page.locator(".figure")).toHaveText("99.99%");
+  await expect(page.getByText(/Measured for/)).toHaveCount(0);
+  mock.on("GET /overview", { json: { ...data.overview(), availability_24h_measured_pct: 12.5 } });
+  await page.reload();
+  await expect(page.getByText("Measured for 12.50% of the time. The rest was not recorded.")).toBeVisible();
+  mock.on("GET /metrics/fleet", { json: { ...data.metrics(), availability_measured_pct: 40 } });
+  await page.goto("/observability");
+  await expect(page.getByText("Measured for 40.00% of the time")).toBeVisible();
+});
+
+test("a processor load that was not measured is unknown, not zero", async ({ page, mock }) => {
+  const devices = data.devices().map((d) => (d.id === "ubot-001" ? { ...d, telemetry: { ...d.telemetry, cpu_percent: null } } : d));
+  mock.on("GET /devices", { json: { items: devices } });
+  await page.goto("/devices");
+  await expect(page.getByRole("row", { name: /ubot-001/ }).getByRole("cell", { name: "Unknown" })).toHaveCount(1);
+});
+
 test("virtual devices are labelled everywhere, physical ones are not", async ({ page, mock }) => {
   expect(mock.signedIn).toBe(true);
   for (const path of ["/", "/devices", "/services", "/deployments/0f6c2b1e-dep-1", "/lab", "/observability", "/deployments/new"]) {

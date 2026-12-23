@@ -1,7 +1,7 @@
 import type { Items } from "../api/shapes";
 import { useQuery } from "../api/store";
 import type { Device, Overview as OverviewData } from "../api/types";
-import { availability, compareVersions, num, plural } from "../lib/format";
+import { availability, compareVersions, coverage, num, plural } from "../lib/format";
 import { Link } from "../lib/router";
 import { Alerts } from "../ui/Alerts";
 import { DeviceLink } from "../ui/DeviceLink";
@@ -97,6 +97,7 @@ function Census({ d }: { d: OverviewData }) {
           <Val>{availability(d.availability_24h_pct)}</Val>
         </p>
         <p className="muted">Share of time connected with every critical service healthy.</p>
+        {coverage(d.availability_24h_measured_pct) && <p className="muted">{coverage(d.availability_24h_measured_pct)}. The rest was not recorded.</p>}
       </div>
       <div>
         <h2>Versions running</h2>
