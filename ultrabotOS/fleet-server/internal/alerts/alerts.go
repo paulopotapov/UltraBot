@@ -1,0 +1,189 @@
+// Package alerts evaluates the server-side alert rules.
+package alerts
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"sort"
+	"sync"
+	"time"
+
+	"ultrabotos/fleet-server/internal/bus"
+	"ultrabotos/fleet-server/internal/metrics"
+	"ultrabotos/fleet-server/internal/store"
+)
+
+type Alert struct {
+	ID           string    `json:"id"`
+	Rule         string    `json:"rule"`
+	Severity     string    `json:"severity"`
+	DeviceID     string    `json:"device_id"`
+	Service      string    `json:"service"`
+	DeploymentID string    `json:"deployment_id"`
+	Message      string    `json:"message"`
+	Since        time.Time `json:"since"`
+}
+
+type change struct {
+	Alert
+	Firing bool `json:"firing"`
+}
+
+type Config struct {
+	Tick         time.Duration
+	MemoryShare  float64
+	RTTMs        float64
+	CrashCount   int
+	CrashSeconds int
+}
+
+func DefaultConfig() Config {
+	return Config{Tick: 2 * time.Second, MemoryShare: 0.9, RTTMs: 250, CrashCount: 3, CrashSeconds: 60}
+}
+
+var rules = []string{"device_offline", "service_failed", "crash_loop", "deployment_paused", "high_memory", "high_rtt"}
+
+type Engine struct {
+	st     *store.Store
+	bus    *bus.Bus
+	met    *metrics.Metrics
+	cfg    Config
+	mu     sync.Mutex
+	firing map[string]Alert
+}
+
+func New(st *store.Store, b *bus.Bus, m *metrics.Metrics, cfg Config) *Engine {
+	return &Engine{st: st, bus: b, met: m, cfg: cfg, firing: map[string]Alert{}}
+}
+
+func (e *Engine) Firing() []Alert {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := make([]Alert, 0, len(e.firing))
+	for _, a := range e.firing {
+		out = append(out, a)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].Since.Equal(out[j].Since) {
+			return out[i].Since.After(out[j].Since)
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
+func (e *Engine) Run(ctx context.Context) {
+	t := time.NewTicker(e.cfg.Tick)
+	defer t.Stop()
+	for {
+		if err := e.Evaluate(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("evaluate alerts", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (e *Engine) Evaluate(ctx context.Context) error {
+	now := time.Now().UTC()
+	next := map[string]Alert{}
+	add := func(a Alert, subject string) {
+		a.ID = a.Rule + ":" + subject
+		if a.Since.IsZero() {
+			a.Since = now
+		}
+		next[a.ID] = a
+	}
+	devices, err := store.ListDevices(ctx, e.st)
+	if err != nil {
+		return err
+	}
+	for _, d := range devices {
+		if d.RevokedAt != nil {
+			continue
+		}
+		if d.Status == "offline" {
+			a := Alert{Rule: "device_offline", Severity: "critical", DeviceID: d.ID, Message: d.ID + " is offline"}
+			if d.LastSeenAt != nil {
+				a.Since = *d.LastSeenAt
+			}
+			add(a, d.ID)
+		}
+		if d.Status != "online" {
+			continue // the values below are old
+		}
+		for _, s := range d.Services {
+			if s.State == "failed" {
+				severity := "warning"
+				if s.Critical {
+					severity = "critical"
+				}
+				add(Alert{Rule: "service_failed", Severity: severity, DeviceID: d.ID, Service: s.Name, Since: s.Since,
+					Message: fmt.Sprintf("%s on %s used up its restarts", s.Name, d.ID)}, d.ID+":"+s.Name)
+			}
+		}
+		var t store.Sample
+		if err := json.Unmarshal(d.Telemetry, &t); err == nil && t.MemLimitBytes > 0 {
+			if share := float64(t.MemUsedBytes) / float64(t.MemLimitBytes); share > e.cfg.MemoryShare {
+				add(Alert{Rule: "high_memory", Severity: "warning", DeviceID: d.ID, Message: fmt.Sprintf("%s uses %.0f%% of its memory", d.ID, share*100)}, d.ID)
+			}
+		}
+		if d.RttMs != nil && *d.RttMs > e.cfg.RTTMs {
+			add(Alert{Rule: "high_rtt", Severity: "warning", DeviceID: d.ID, Message: fmt.Sprintf("round trip to %s is %.0f ms", d.ID, *d.RttMs)}, d.ID)
+		}
+	}
+	type loop struct {
+		DeviceID, Service string
+		Count             int
+		Since             time.Time
+	}
+	loops, err := store.Many[loop](ctx, e.st, `SELECT device_id, service, count(*)::int AS count, min(at) AS since FROM events
+		WHERE kind='service.exited' AND at > now() - make_interval(secs => $1) GROUP BY 1,2 HAVING count(*) >= $2`, e.cfg.CrashSeconds, e.cfg.CrashCount)
+	if err != nil {
+		return err
+	}
+	for _, l := range loops {
+		add(Alert{Rule: "crash_loop", Severity: "warning", DeviceID: l.DeviceID, Service: l.Service, Since: l.Since,
+			Message: fmt.Sprintf("%s on %s exited %d times within %d s", l.Service, l.DeviceID, l.Count, e.cfg.CrashSeconds)}, l.DeviceID+":"+l.Service)
+	}
+	type paused struct{ ID, Version, StateReason string }
+	ps, err := store.Many[paused](ctx, e.st, `SELECT id::text AS id, version, state_reason FROM deployments WHERE state='paused'`)
+	if err != nil {
+		return err
+	}
+	for _, p := range ps {
+		add(Alert{Rule: "deployment_paused", Severity: "warning", DeploymentID: p.ID, Message: "deployment of " + p.Version + " is paused: " + p.StateReason}, p.ID)
+	}
+	e.swap(next)
+	return nil
+}
+
+func (e *Engine) swap(next map[string]Alert) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	count := map[string]int{}
+	for _, r := range rules {
+		count[r] = 0
+	}
+	for id, a := range next {
+		count[a.Rule]++
+		if old, ok := e.firing[id]; ok {
+			a.Since = old.Since
+			next[id] = a
+		} else {
+			e.bus.Publish("alert", change{a, true})
+		}
+	}
+	for id, a := range e.firing {
+		if _, ok := next[id]; !ok {
+			e.bus.Publish("alert", change{a, false})
+		}
+	}
+	e.firing = next
+	e.met.Alerts(count)
+}

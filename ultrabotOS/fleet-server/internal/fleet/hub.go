@@ -1,0 +1,398 @@
+// Package fleet speaks the device protocol: enrollment, sessions, commands, events and telemetry.
+package fleet
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	pb "ultrabotos/fleet-server/gen/ultrabotosv1"
+	"ultrabotos/fleet-server/internal/bus"
+	"ultrabotos/fleet-server/internal/metrics"
+	"ultrabotos/fleet-server/internal/store"
+)
+
+type Config struct {
+	Heartbeat     time.Duration
+	Telemetry     time.Duration
+	Resend        time.Duration
+	StreamGrace   time.Duration // after the end of a stream
+	Keepalive     time.Duration
+	ArtifactsDir  string
+	EnrollPerIP   int
+	SweepInterval time.Duration
+}
+
+func DefaultConfig() Config {
+	return Config{Heartbeat: time.Second, Telemetry: 2 * time.Second, Resend: 5 * time.Second, StreamGrace: 3 * time.Second,
+		Keepalive: 2 * time.Second, EnrollPerIP: 60, SweepInterval: 250 * time.Millisecond}
+}
+
+type Update struct {
+	DeploymentID, State, Message string
+	AtMs, BytesDone, BytesTotal  int64
+}
+
+// Deployments receives progress reported by devices.
+type Deployments interface {
+	// ApplyUpdate returns the version the device now runs when the update settles it, else "".
+	ApplyUpdate(ctx context.Context, device string, u Update) (string, error)
+	Wake()
+}
+
+type Measurement struct {
+	CPUPercent    float64
+	MemUsedBytes  int64
+	Health        string
+	Version       string
+}
+
+// Lab receives measurements while an experiment may be running.
+type Lab interface {
+	OnEvent(e *store.Event)
+	OnTelemetry(ctx context.Context, device string, m Measurement)
+	OnRTT(ctx context.Context, device string, rttMs float64)
+	CorruptStream(ctx context.Context, device, deploymentID string) (experimentID string, corrupt bool)
+}
+
+type Hub struct {
+	st   *store.Store
+	bus  *bus.Bus
+	met  *metrics.Metrics
+	cfg  Config
+	Dep  Deployments
+	Lab  Lab
+	mu   sync.Mutex
+	devs map[string]*device
+	crit atomic.Pointer[map[string][]string]
+}
+
+type mark struct {
+	at time.Time
+	up *bool
+}
+
+// device is the live state of one device. mu serializes everything received from it.
+type device struct {
+	id       string
+	sess     atomic.Pointer[session]
+	lastSeen atomic.Int64 // unix nanoseconds
+	endedAt  atomic.Int64
+
+	mu         sync.Mutex
+	online     bool
+	revoked    bool
+	bootID     string
+	bootStart  int64
+	seq        uint64
+	version    string
+	rtt        *float64
+	services   []store.Service
+	health     string
+	sample     *store.Sample
+	marks      map[string]mark
+}
+
+func NewHub(ctx context.Context, st *store.Store, b *bus.Bus, m *metrics.Metrics, cfg Config) (*Hub, error) {
+	h := &Hub{st: st, bus: b, met: m, cfg: cfg, devs: map[string]*device{}}
+	if err := h.RefreshReleases(ctx); err != nil {
+		return nil, err
+	}
+	ds, err := store.ListDevices(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	for _, d := range ds {
+		dev := &device{id: d.ID, online: d.Status == "online", revoked: d.RevokedAt != nil, bootID: d.BootID, bootStart: d.BootStartedMs,
+			seq: uint64(d.LastSeq), version: d.CurrentVersion, services: d.Services, health: d.Health, rtt: d.RttMs, marks: map[string]mark{}}
+		dev.endedAt.Store(now.UnixNano())
+		if d.LastSeenAt != nil {
+			dev.lastSeen.Store(d.LastSeenAt.UnixNano())
+			if dev.online {
+				// What happened while the server was away was not measured.
+				if err := h.logHealth(ctx, dev, "", *d.LastSeenAt, nil); err != nil {
+					return nil, err
+				}
+			}
+		}
+		h.devs[d.ID] = dev
+	}
+	return h, nil
+}
+
+// RefreshReleases reloads which services each release declares critical.
+func (h *Hub) RefreshReleases(ctx context.Context) error {
+	c, err := store.CriticalServices(ctx, h.st)
+	if err == nil {
+		h.crit.Store(&c)
+	}
+	return err
+}
+
+// critical is nil for a release the server does not know; every service then counts as critical.
+func (h *Hub) critical(version string) map[string]bool {
+	list, ok := (*h.crit.Load())[version]
+	if !ok {
+		return nil
+	}
+	m := make(map[string]bool, len(list))
+	for _, s := range list {
+		m[s] = true
+	}
+	return m
+}
+
+func (h *Hub) device(id string) *device {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	d := h.devs[id]
+	if d == nil {
+		d = &device{id: id, marks: map[string]mark{}, health: "unknown"}
+		h.devs[id] = d
+	}
+	return d
+}
+
+func (h *Hub) all() []*device {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := make([]*device, 0, len(h.devs))
+	for _, d := range h.devs {
+		out = append(out, d)
+	}
+	return out
+}
+
+// Kick asks the session of a device, if any, to send new commands now.
+func (h *Hub) Kick(id string) {
+	if s := h.device(id).sess.Load(); s != nil {
+		select {
+		case s.kick <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// Disconnect ends the session of a device, for example after its certificate was revoked.
+func (h *Hub) Disconnect(id, reason string) {
+	d := h.device(id)
+	if s := d.sess.Load(); s != nil {
+		s.close(reason)
+	}
+}
+
+func (h *Hub) SetRevoked(id string, revoked bool) {
+	d := h.device(id)
+	d.mu.Lock()
+	d.revoked = revoked
+	d.mu.Unlock()
+	if revoked {
+		h.Disconnect(id, "certificate revoked")
+	}
+}
+
+func (h *Hub) PublishDevice(ctx context.Context, id string) {
+	d, err := store.GetDevice(ctx, h.st, id)
+	if err != nil {
+		slog.Error("load device", "device", id, "error", err)
+		return
+	}
+	if d != nil {
+		h.bus.Publish("device", d)
+	}
+}
+
+// Record stores an event made by the server and publishes it.
+func (h *Hub) Record(ctx context.Context, e *store.Event) error {
+	e.Source = "server"
+	fresh, err := store.AddEvent(ctx, h.st, e)
+	if err != nil {
+		return err
+	}
+	if fresh {
+		h.met.Event(e.Kind)
+		h.bus.Publish("event", e)
+		if h.Lab != nil {
+			h.Lab.OnEvent(e)
+		}
+	}
+	return nil
+}
+
+func (h *Hub) logHealth(ctx context.Context, d *device, subject string, at time.Time, up *bool) error {
+	at = at.Truncate(time.Microsecond)
+	if last, ok := d.marks[subject]; !ok || !at.Before(last.at) {
+		d.marks[subject] = mark{at, up}
+	}
+	return store.LogHealth(ctx, h.st, d.id, subject, at, up)
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// observeServices turns reported service states into transitions, using the time at which each state was entered.
+func (h *Hub) observeServices(ctx context.Context, d *device, ss []store.Service) error {
+	for _, s := range ss {
+		up := s.State == "healthy"
+		last, ok := d.marks[s.Name]
+		if ok && last.up != nil && *last.up == up || ok && s.Since.Before(last.at) {
+			continue
+		}
+		if err := h.logHealth(ctx, d, s.Name, s.Since, &up); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Run watches for silent devices and expires commands until ctx ends.
+func (h *Hub) Run(ctx context.Context) {
+	t := time.NewTicker(h.cfg.SweepInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			for _, d := range h.all() {
+				if err := h.checkOffline(ctx, d, time.Now()); err != nil && ctx.Err() == nil {
+					slog.Error("offline check", "device", d.id, "error", err)
+				}
+			}
+			if err := h.expireCommands(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("expire commands", "error", err)
+			}
+		}
+	}
+}
+
+func (h *Hub) checkOffline(ctx context.Context, d *device, now time.Time) error {
+	silent := func() (bool, string) {
+		if d.sess.Load() != nil {
+			// A quarter interval absorbs scheduling noise around the third heartbeat.
+			return now.Sub(time.Unix(0, d.lastSeen.Load())) > 3*h.cfg.Heartbeat+h.cfg.Heartbeat/4, "three heartbeats missed"
+		}
+		return now.Sub(time.Unix(0, d.endedAt.Load())) > h.cfg.StreamGrace, "connection ended"
+	}
+	if quiet, _ := silent(); !quiet {
+		return nil
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	quiet, reason := silent()
+	if !quiet || !d.online {
+		return nil
+	}
+	seen := time.Unix(0, d.lastSeen.Load()).UTC()
+	if _, err := h.st.Exec(ctx, `UPDATE devices SET status='offline', health='unknown' WHERE id=$1`, d.id); err != nil {
+		return err
+	}
+	if err := h.logHealth(ctx, d, "", seen, ptr(false)); err != nil {
+		return err
+	}
+	d.online, d.health = false, "unknown"
+	h.met.SetOnline(d.id, false)
+	err := h.Record(ctx, &store.Event{DeviceID: &d.id, Kind: "device.offline", Severity: "critical", Message: reason,
+		Attrs: map[string]string{"last_seen_at": seen.Format(time.RFC3339Nano)}})
+	h.PublishDevice(ctx, d.id)
+	h.Dep.Wake()
+	return err
+}
+
+func (h *Hub) markOnline(ctx context.Context, d *device, now time.Time) error {
+	wasOffline := !d.online
+	d.online = true
+	if m, ok := d.marks[""]; !ok || m.up == nil || !*m.up {
+		if err := h.logHealth(ctx, d, "", now, ptr(true)); err != nil {
+			return err
+		}
+	}
+	if !wasOffline {
+		return nil
+	}
+	if _, err := h.st.Exec(ctx, `UPDATE devices SET status='online', health=$2 WHERE id=$1`, d.id, Health(d.services)); err != nil {
+		return err
+	}
+	d.health = Health(d.services)
+	h.met.SetOnline(d.id, true)
+	h.Dep.Wake()
+	return h.Record(ctx, &store.Event{DeviceID: &d.id, Kind: "device.online", Message: "device is connected"})
+}
+
+// expireCommands ends commands nobody took in time, and accepted ones whose result never came.
+func (h *Hub) expireCommands(ctx context.Context) error {
+	done, err := store.Many[store.Command](ctx, h.st, `UPDATE commands SET finished_at=now(),
+		state = CASE WHEN state='accepted' THEN 'failed' ELSE 'expired' END,
+		message = CASE WHEN state='accepted' THEN 'the device never reported a result' WHEN state='sent' THEN 'the device did not answer in time'
+			ELSE 'the device was not connected in time' END
+		WHERE state IN ('pending','sent') AND expires_at < now() OR state='accepted' AND expires_at < now() - interval '15 minutes' RETURNING *`)
+	for i := range done {
+		h.finished(&done[i])
+	}
+	return err
+}
+
+func (h *Hub) finished(c *store.Command) {
+	h.met.Command(c)
+	h.bus.Publish("command", c)
+	h.Dep.Wake()
+}
+
+// Announce delivers a command whose transaction has committed.
+func (h *Hub) Announce(c *store.Command) {
+	h.bus.Publish("command", c)
+	h.Kick(c.DeviceID)
+}
+
+func (h *Hub) Submit(ctx context.Context, c *store.Command) error {
+	if err := store.AddCommand(ctx, h.st, c); err != nil {
+		return err
+	}
+	h.Announce(c)
+	return nil
+}
+
+func (h *Hub) commandUpdate(ctx context.Context, d *device, u *pb.CommandUpdate) error {
+	states := map[pb.CommandState]string{pb.CommandState_COMMAND_ACCEPTED: "accepted", pb.CommandState_COMMAND_SUCCEEDED: "succeeded",
+		pb.CommandState_COMMAND_FAILED: "failed", pb.CommandState_COMMAND_REJECTED: "rejected"}
+	state := states[u.GetState()]
+	if state == "" || !store.ValidID(u.GetCommandId()) {
+		return nil
+	}
+	var changed *store.Command
+	err := h.st.Tx(ctx, func(tx pgx.Tx) error {
+		// The device id in the condition keeps one device from answering for another.
+		c, err := store.One[store.Command](ctx, tx, `SELECT * FROM commands WHERE id=$1 AND device_id=$2 FOR UPDATE`, u.GetCommandId(), d.id)
+		if err != nil || c == nil {
+			return err
+		}
+		// A result that arrives after expiry is still what really happened.
+		if c.Finished() && (c.State != "expired" || state == "accepted") || c.State == "accepted" && state == "accepted" {
+			return nil
+		}
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		c.State, c.Message = state, store.Clean(u.GetMessage(), 2048)
+		if c.AcceptedAt == nil && state != "rejected" {
+			c.AcceptedAt = &now
+		}
+		if state != "accepted" {
+			c.FinishedAt, c.LogLines = &now, lines(u.GetLogLines())
+		}
+		changed = c
+		_, err = tx.Exec(ctx, `UPDATE commands SET state=$2,message=$3,accepted_at=$4,finished_at=$5,log_lines=$6 WHERE id=$1`,
+			c.ID, c.State, c.Message, c.AcceptedAt, c.FinishedAt, c.LogLines)
+		return err
+	})
+	if err == nil && changed != nil {
+		if changed.Finished() {
+			h.finished(changed)
+		} else {
+			h.bus.Publish("command", changed)
+		}
+	}
+	return err
+}

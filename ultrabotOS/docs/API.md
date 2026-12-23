@@ -83,4 +83,3 @@ Audit: `id, at, actor, role, action, target, outcome(success|denied|refused|erro
 - `cancel` lets devices that already started finish, skips the others, then ends `cancelled`. `retry` runs the failed, rejected, rolled back and skipped targets again.
 - A scheduled deployment reserves its devices when it starts, not when it is created.
 - An enrollment token is consumed even if the reply is lost; create another one then. Enrolling again invalidates the earlier certificate.
-- `:9464` answers HTTPS and, for a scraper on the internal network, plain HTTP on the same port.
