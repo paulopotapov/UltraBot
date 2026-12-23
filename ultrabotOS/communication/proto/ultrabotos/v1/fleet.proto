@@ -1,0 +1,227 @@
+syntax = "proto3";
+package ultrabotos.v1;
+option go_package = "ultrabotos/fleet-server/gen/ultrabotosv1;ultrabotosv1";
+
+// Served on :7443 with server-authenticated TLS only. The device proves itself
+// with a one-time enrollment token and receives a certificate for its own key.
+service Enrollment {
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+}
+
+// Served on :7444, mutual TLS required. The device id is ALWAYS taken from the
+// verified client certificate CN, never from a message body.
+service Fleet {
+  rpc Connect(stream AgentMessage) returns (stream ServerMessage);
+  rpc FetchArtifact(FetchArtifactRequest) returns (stream ArtifactChunk);
+}
+
+message EnrollRequest {
+  string device_id = 1;      // ^[a-z0-9][a-z0-9-]{2,62}$
+  string enrollment_token = 2;
+  bytes csr_der = 3;         // PKCS#10, ECDSA P-256, CN = device_id
+  DeviceInfo info = 4;
+}
+message EnrollResponse {
+  bytes certificate_pem = 1; // client certificate
+  bytes ca_pem = 2;
+}
+
+message DeviceInfo {
+  string agent_version = 1;
+  string os = 2;
+  string kernel = 3;
+  string arch = 4;           // uname -m, e.g. x86_64
+  string profile = 5;        // hardware/software profile, e.g. ultrabot-virtual
+  bool virtual = 6;
+  string boot_id = 7;        // new random id for each agent process start
+  int64 started_at_ms = 8;
+}
+
+message AgentMessage {
+  uint64 seq = 1;            // increases within a boot_id
+  int64 sent_at_ms = 2;
+  oneof body {
+    Hello hello = 10;        // must be first on every stream
+    Heartbeat heartbeat = 11;
+    Telemetry telemetry = 12;
+    Inventory inventory = 13;
+    CommandUpdate command_update = 14;
+    DeviceEvent event = 15;
+    DeploymentUpdate deployment_update = 16;
+  }
+}
+message ServerMessage {
+  uint64 seq = 1;
+  int64 sent_at_ms = 2;
+  oneof body {
+    Welcome welcome = 10;
+    HeartbeatAck heartbeat_ack = 11;
+    Command command = 12;
+    CommandUpdateAck command_update_ack = 13;
+    EventAck event_ack = 14;
+  }
+}
+
+message Hello {
+  DeviceInfo info = 1;
+  Inventory inventory = 2;   // full state for reconciliation
+}
+message Welcome {
+  int64 heartbeat_interval_ms = 1;
+  int64 telemetry_interval_ms = 2;
+}
+message Heartbeat {
+  int64 last_rtt_us = 1;     // measured from the previous HeartbeatAck, 0 if none
+}
+message HeartbeatAck { uint64 heartbeat_seq = 1; }
+
+message Telemetry {
+  double cpu_percent = 1;            // of the device cgroup, 100 = one core
+  uint64 mem_used_bytes = 2;
+  uint64 mem_limit_bytes = 3;
+  uint64 disk_used_bytes = 4;
+  uint64 disk_total_bytes = 5;
+  uint64 net_rx_bytes = 6;           // counters
+  uint64 net_tx_bytes = 7;
+  double load1 = 8;
+  uint32 process_count = 9;
+  repeated ServiceStatus services = 10;
+  repeated SimulatedReading simulated = 11; // never real hardware
+}
+message SimulatedReading { string name = 1; double value = 2; string unit = 3; }
+
+enum ServiceState {
+  SERVICE_STATE_UNSPECIFIED = 0;
+  SERVICE_STOPPED = 1;
+  SERVICE_WAITING = 2;     // dependency not healthy yet
+  SERVICE_STARTING = 3;
+  SERVICE_HEALTHY = 4;
+  SERVICE_UNHEALTHY = 5;   // process alive, health checks failing
+  SERVICE_BACKOFF = 6;     // exited, restart scheduled
+  SERVICE_STOPPING = 7;
+  SERVICE_FAILED = 8;      // restart budget exhausted; needs operator or rollback
+}
+message ServiceStatus {
+  string name = 1;
+  ServiceState state = 2;
+  int32 pid = 3;
+  uint32 restarts = 4;       // since agent start
+  int64 since_ms = 5;        // entered the state at
+  int32 last_exit_code = 6;  // valid if last_exit_signal == 0
+  int32 last_exit_signal = 7;
+  string detail = 8;
+  double cpu_percent = 9;
+  uint64 rss_bytes = 10;
+}
+message Inventory {
+  string current_version = 1;
+  string previous_version = 2;
+  repeated string installed_versions = 3;
+  repeated ServiceStatus services = 4;
+  // Terminal results the server may have missed.
+  repeated CommandUpdate recent_commands = 5;
+  repeated DeploymentUpdate recent_deployments = 6;
+}
+
+// The complete allowlist. There is no shell, no arbitrary path and no motion.
+message Command {
+  string command_id = 1;     // UUID, idempotency key
+  int64 expires_at_ms = 2;   // the agent refuses a command it receives later
+  oneof action {
+    ServiceAction service = 10;
+    GetLogs get_logs = 11;
+    Deploy deploy = 12;
+    Rollback rollback = 13;
+    InjectFault inject_fault = 14;
+    CancelFault cancel_fault = 15;
+    SetConfig set_config = 16;
+  }
+}
+message ServiceAction {
+  enum Op { OP_UNSPECIFIED = 0; START = 1; STOP = 2; RESTART = 3; }
+  Op op = 1;
+  string service = 2;
+}
+message GetLogs { string service = 1; uint32 max_lines = 2; } // capped at 500
+message Deploy {
+  string deployment_id = 1;
+  bytes manifest = 2;        // exact signed bytes
+  bytes signature = 3;       // Ed25519 over manifest
+  string key_id = 4;
+  int64 health_timeout_ms = 5;
+}
+message Rollback { string deployment_id = 1; string reason = 2; }
+message SetConfig { map<string, string> values = 1; } // allowlisted keys
+message InjectFault {
+  string experiment_id = 1;
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    PROCESS_KILL = 1;
+    PROCESS_HANG = 2;
+    NETWORK_LOSS = 3;
+    NETWORK_DELAY = 4;
+    CPU_STRESS = 5;
+    MEMORY_PRESSURE = 6;
+    SENSOR_DISCONNECT = 7;
+  }
+  Kind kind = 2;
+  string service = 3;        // PROCESS_*
+  int64 duration_ms = 4;     // 1..120000, enforced again by the agent
+  uint32 magnitude = 5;      // delay ms (<=5000), cpu percent (<=200), memory MiB (<=256)
+}
+message CancelFault { string experiment_id = 1; }
+
+enum CommandState {
+  COMMAND_STATE_UNSPECIFIED = 0;
+  COMMAND_ACCEPTED = 1;
+  COMMAND_SUCCEEDED = 2;
+  COMMAND_FAILED = 3;
+  COMMAND_REJECTED = 4;      // invalid, expired, unauthorized or not allowed
+}
+message CommandUpdate {
+  string command_id = 1;
+  CommandState state = 2;
+  string message = 3;
+  int64 at_ms = 4;
+  repeated string log_lines = 5;
+}
+// The agent resends terminal updates and events until acknowledged.
+message CommandUpdateAck { string command_id = 1; CommandState state = 2; }
+
+message DeviceEvent {
+  string event_id = 1;       // UUID, deduplication key
+  int64 at_ms = 2;           // device clock
+  string kind = 3;           // see docs/CONTRACTS.md
+  string severity = 4;       // info | warning | critical
+  string service = 5;
+  string experiment_id = 6;
+  string message = 7;
+  map<string, string> attrs = 8;
+}
+message EventAck { repeated string event_ids = 1; }
+
+enum DeploymentPhase {
+  DEPLOYMENT_PHASE_UNSPECIFIED = 0;
+  DEPLOY_VERIFYING = 1;
+  DEPLOY_DOWNLOADING = 2;
+  DEPLOY_INSTALLING = 3;
+  DEPLOY_SWITCHING = 4;
+  DEPLOY_HEALTH_CHECK = 5;
+  DEPLOY_SUCCEEDED = 6;      // terminal
+  DEPLOY_REJECTED = 7;       // terminal: signature, checksum, compatibility
+  DEPLOY_ROLLING_BACK = 8;
+  DEPLOY_ROLLED_BACK = 9;    // terminal: previous version is healthy again
+  DEPLOY_FAILED = 10;        // terminal: no healthy version could be restored
+}
+message DeploymentUpdate {
+  string deployment_id = 1;
+  DeploymentPhase phase = 2;
+  string version = 3;
+  string message = 4;
+  int64 at_ms = 5;
+  uint64 bytes_done = 6;
+  uint64 bytes_total = 7;
+}
+
+message FetchArtifactRequest { string sha256 = 1; uint64 offset = 2; string deployment_id = 3; }
+message ArtifactChunk { uint64 offset = 1; bytes data = 2; } // <= 64 KiB

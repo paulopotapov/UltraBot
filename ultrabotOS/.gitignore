@@ -1,0 +1,12 @@
+build/
+build-*/
+node_modules/
+dist/
+.env
+secrets/
+*.key
+*.pem
+*.db
+__pycache__/
+test-results/
+playwright-report/
