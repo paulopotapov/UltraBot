@@ -24,9 +24,9 @@ x-device: &device
   networks: [ubos-net]
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
-  # SETUID/SETGID: start services as an unprivileged user. KILL: stop them again. CHOWN: give them
-  # their folders. NET_ADMIN: network faults inside this container's own network namespace.
-  cap_add: [CHOWN, KILL, NET_ADMIN, SETGID, SETUID]
+  # SETUID/SETGID: start services as an unprivileged user. KILL: stop them again. NET_ADMIN: network
+  # faults inside this container's own network namespace; only the fault helper uses it.
+  cap_add: [KILL, NET_ADMIN, SETGID, SETUID]
 YAML
     printf '  group_add: ["%s"]\n' "$(id -g)"
     cat <<'YAML'

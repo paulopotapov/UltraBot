@@ -24,5 +24,9 @@ COPY --from=build /out/ /usr/local/bin/
 VOLUME /var/lib/ultrabotos
 # The agent starts as root only to run the services as ubos-svc. scripts/fleet.sh drops every
 # capability except the few that this and the lab's own network faults need.
+# gRPC's own resolver gives up when Docker's DNS answers the IPv6 question for an IPv4-only name with
+# SERVFAIL, which it does on an internal network. The C library's resolver copes.
+ENV GRPC_DNS_RESOLVER=native
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD ["/usr/local/bin/ubos-agent", "status"]
 ENTRYPOINT ["/usr/local/bin/ubos-agent"]
-CMD ["--config", "/etc/ultrabotos/agent.json"]

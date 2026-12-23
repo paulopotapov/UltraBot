@@ -137,7 +137,7 @@ start_test_device() { # ID TRUSTED_KEYS_DIR valid|invalid
   chmod 0644 "$logs/$id/agent.json"
   chmod 0640 "$logs/$id/token"
   docker run -d --name "$id" --hostname "$id" --network ubos-net --read-only --cap-drop ALL \
-    --cap-add CHOWN --cap-add KILL --cap-add NET_ADMIN --cap-add SETGID --cap-add SETUID \
+    --cap-add KILL --cap-add NET_ADMIN --cap-add SETGID --cap-add SETUID \
     --security-opt no-new-privileges --group-add "$(id -g)" --memory 512m --cpus 1 --pids-limit 128 \
     --tmpfs /run/ultrabotos:size=16m,mode=0755 --tmpfs /tmp:size=16m,mode=1777 -v "$id-state:/var/lib/ultrabotos" \
     -v "$logs/$id/agent.json:/etc/ultrabotos/agent.json:ro" -v "$logs/$id/token:/etc/ultrabotos/enrollment-token:ro" \
