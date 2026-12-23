@@ -44,7 +44,8 @@ parameters() { # KIND: duration, magnitude and service that suit the 512 MB, one
     *) die "unknown experiment kind $1" ;;
   esac
 }
-experiment_ended() { [[ "$(ctl_json experiment show "$1" | jq -r .state)" != running ]]; }
+# An unreachable server gives an empty state, which must not count as the end.
+experiment_ended() { [[ "$(ctl_json experiment show "$1" | jq -r .state)" =~ ^(passed|failed|aborted)$ ]]; }
 device_ready() { [[ "$(device_field "$1" '"\(.status) \(.health)"')" == "online healthy" ]]; }
 
 run_one() { # NUMBER KIND DEVICE

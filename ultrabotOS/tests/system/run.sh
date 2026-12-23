@@ -159,7 +159,8 @@ case_corrupted_package() {
   expect "bytes changed during the download" "$(ctl_json experiment show "$id" | jq -r .state)" passed
   expect "version on the device" "$(link_version "$device")" "$before"
 }
-experiment_ended() { [[ "$(ctl_json experiment show "$1" | jq -r .state)" != running ]]; }
+# An unreachable server gives an empty state, which must not count as the end.
+experiment_ended() { [[ "$(ctl_json experiment show "$1" | jq -r .state)" =~ ^(passed|failed|aborted)$ ]]; }
 
 case_failing_health_checks() {
   local device=ubot-004 id
