@@ -1,0 +1,2013 @@
+{
+  "command": "scripts/collect-results.sh",
+  "started_at": "2026-12-23T15:24:55Z",
+  "commit": "be27fea6bfd54850428098b903c0a1e615b75749",
+  "uncommitted_files": 12,
+  "machine": {
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cpus": 4,
+    "mem_total_mb": 15993,
+    "kernel": "6.8.0-1073-azure",
+    "docker": "29.9.2-2"
+  },
+  "images": {
+    "server": "sha256:25aedef22a412e7fbc0fedc2ce2eb929c6c804c3f97544e4cc129e5f02cfb62e",
+    "device": "sha256:1698f3e9f97d1cfebc9c877dc1af4e8a1a09d2cf46ef01928c7f993eac427a3f"
+  },
+  "image_sizes": [
+    {
+      "image": "ultrabotos-server:local",
+      "bytes": 51849171
+    },
+    {
+      "image": "ultrabotos-device:local",
+      "bytes": 207557092
+    }
+  ],
+  "overview": {
+    "active_deployments": [],
+    "alerts_firing": 0,
+    "availability_24h_pct": 89.25797603255657,
+    "devices": {
+      "degraded": 0,
+      "failed": 0,
+      "healthy": 10,
+      "never": 0,
+      "offline": 1,
+      "online": 10,
+      "total": 11,
+      "unknown": 1
+    },
+    "recent_incidents": [
+      {
+        "id": "159c2b48-0a82-4c1c-be09-52935e2533d1",
+        "device_id": "ubot-001",
+        "at": "2026-12-23T15:24:32.2213Z",
+        "received_at": "2026-12-23T15:24:32.2213Z",
+        "kind": "device.offline",
+        "severity": "critical",
+        "service": "",
+        "experiment_id": "",
+        "message": "connection ended",
+        "attrs": {
+          "last_seen_at": "2026-12-23T15:24:21.951998Z"
+        },
+        "source": "server"
+      },
+      {
+        "id": "3d785332-123f-47aa-be0d-681b8b0a3318",
+        "device_id": "ubot-005",
+        "at": "2026-12-23T15:24:32.218496Z",
+        "received_at": "2026-12-23T15:24:32.218496Z",
+        "kind": "device.offline",
+        "severity": "critical",
+        "service": "",
+        "experiment_id": "",
+        "message": "connection ended",
+        "attrs": {
+          "last_seen_at": "2026-12-23T15:24:22.300557Z"
+        },
+        "source": "server"
+      },
+      {
+        "id": "6d401965-6633-47a9-afc1-7dc235b17749",
+        "device_id": "ubot-003",
+        "at": "2026-12-23T15:24:32.215944Z",
+        "received_at": "2026-12-23T15:24:32.215944Z",
+        "kind": "device.offline",
+        "severity": "critical",
+        "service": "",
+        "experiment_id": "",
+        "message": "connection ended",
+        "attrs": {
+          "last_seen_at": "2026-12-23T15:24:22.751859Z"
+        },
+        "source": "server"
+      },
+      {
+        "id": "386dcd66-65b5-475d-9c76-1816b51973fd",
+        "device_id": "ubot-008",
+        "at": "2026-12-23T15:24:32.213417Z",
+        "received_at": "2026-12-23T15:24:32.213417Z",
+        "kind": "device.offline",
+        "severity": "critical",
+        "service": "",
+        "experiment_id": "",
+        "message": "connection ended",
+        "attrs": {
+          "last_seen_at": "2026-12-23T15:24:22.062886Z"
+        },
+        "source": "server"
+      },
+      {
+        "id": "7b94d5a5-e983-4dd4-a548-811bbbc700f1",
+        "device_id": "ubot-007",
+        "at": "2026-12-23T15:24:32.210783Z",
+        "received_at": "2026-12-23T15:24:32.210783Z",
+        "kind": "device.offline",
+        "severity": "critical",
+        "service": "",
+        "experiment_id": "",
+        "message": "connection ended",
+        "attrs": {
+          "last_seen_at": "2026-12-23T15:24:22.853071Z"
+        },
+        "source": "server"
+      },
+      {
+        "id": "5bf13605-673e-42a2-b67a-ecfe6a780f45",
+        "device_id": "ubot-004",
+        "at": "2026-12-23T15:24:32.196507Z",
+        "received_at": "2026-12-23T15:24:32.196507Z",
+        "kind": "device.offline",
+        "severity": "critical",
+        "service": "",
+        "experiment_id": "",
+        "message": "connection ended",
+        "attrs": {
+          "last_seen_at": "2026-12-23T15:24:22.626823Z"
+        },
+        "source": "server"
+      },
+      {
+        "id": "915a3569-3096-4084-887f-df7f7cdd4386",
+        "device_id": "ubot-006",
+        "at": "2026-12-23T15:23:28.239Z",
+        "received_at": "2026-12-23T15:23:28.244086Z",
+        "kind": "service.exited",
+        "severity": "warning",
+        "service": "motion-mock",
+        "experiment_id": "",
+        "message": "killed by signal 9",
+        "attrs": {
+          "exit_code": "0",
+          "exit_signal": "9",
+          "pid": "160"
+        },
+        "source": "device"
+      },
+      {
+        "id": "db7089f9-a642-4615-b3e1-b953feb28ede",
+        "device_id": "ubot-006",
+        "at": "2026-12-23T15:23:28.239Z",
+        "received_at": "2026-12-23T15:23:28.246417Z",
+        "kind": "service.failed",
+        "severity": "critical",
+        "service": "motion-mock",
+        "experiment_id": "",
+        "message": "restart budget exhausted: 5 restarts in 60000 ms",
+        "attrs": {
+          "restarts": "5"
+        },
+        "source": "device"
+      },
+      {
+        "id": "d57a3529-be05-4e67-998f-02f830c56f82",
+        "device_id": "ubot-006",
+        "at": "2026-12-23T15:23:21.839Z",
+        "received_at": "2026-12-23T15:23:21.844204Z",
+        "kind": "service.exited",
+        "severity": "warning",
+        "service": "motion-mock",
+        "experiment_id": "",
+        "message": "killed by signal 9",
+        "attrs": {
+          "exit_code": "0",
+          "exit_signal": "9",
+          "pid": "134"
+        },
+        "source": "device"
+      },
+      {
+        "id": "9e7b02d8-373d-4bcb-be0a-367277ee065b",
+        "device_id": "ubot-006",
+        "at": "2026-12-23T15:23:21.839Z",
+        "received_at": "2026-12-23T15:23:21.849668Z",
+        "kind": "service.restarting",
+        "severity": "warning",
+        "service": "motion-mock",
+        "experiment_id": "",
+        "message": "killed by signal 9",
+        "attrs": {
+          "attempt": "5",
+          "delay_ms": "3472"
+        },
+        "source": "device"
+      }
+    ],
+    "running_experiments": [],
+    "versions": [
+      {
+        "version": "1.0.0",
+        "count": 6
+      },
+      {
+        "version": "1.1.0",
+        "count": 4
+      }
+    ]
+  },
+  "experiment_summary": {
+    "commands": {
+      "total": 44,
+      "succeeded": 40,
+      "success_rate": 0.9090909090909091
+    },
+    "deployments": {
+      "total": 20,
+      "succeeded": 17,
+      "success_rate": 0.85
+    },
+    "kinds": [
+      {
+        "kind": "corrupted_artifact",
+        "runs": 1,
+        "passed": 1,
+        "failed": 0,
+        "aborted": 0,
+        "detection": {
+          "p50_ms": 92,
+          "p95_ms": 92,
+          "max_ms": 92
+        },
+        "recovery": {
+          "p50_ms": 1493,
+          "p95_ms": 1493,
+          "max_ms": 1493
+        },
+        "mttr_ms": 1585.973
+      },
+      {
+        "kind": "cpu_stress",
+        "runs": 0,
+        "passed": 0,
+        "failed": 0,
+        "aborted": 0,
+        "detection": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "recovery": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "mttr_ms": null
+      },
+      {
+        "kind": "failed_startup",
+        "runs": 0,
+        "passed": 0,
+        "failed": 0,
+        "aborted": 0,
+        "detection": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "recovery": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "mttr_ms": null
+      },
+      {
+        "kind": "memory_pressure",
+        "runs": 0,
+        "passed": 0,
+        "failed": 0,
+        "aborted": 0,
+        "detection": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "recovery": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "mttr_ms": null
+      },
+      {
+        "kind": "network_delay",
+        "runs": 0,
+        "passed": 0,
+        "failed": 0,
+        "aborted": 0,
+        "detection": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "recovery": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "mttr_ms": null
+      },
+      {
+        "kind": "network_loss",
+        "runs": 0,
+        "passed": 0,
+        "failed": 0,
+        "aborted": 0,
+        "detection": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "recovery": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "mttr_ms": null
+      },
+      {
+        "kind": "process_hang",
+        "runs": 0,
+        "passed": 0,
+        "failed": 0,
+        "aborted": 0,
+        "detection": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "recovery": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "mttr_ms": null
+      },
+      {
+        "kind": "process_kill",
+        "runs": 0,
+        "passed": 0,
+        "failed": 0,
+        "aborted": 0,
+        "detection": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "recovery": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "mttr_ms": null
+      },
+      {
+        "kind": "sensor_disconnect",
+        "runs": 0,
+        "passed": 0,
+        "failed": 0,
+        "aborted": 0,
+        "detection": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "recovery": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "mttr_ms": null
+      },
+      {
+        "kind": "server_interruption",
+        "runs": 0,
+        "passed": 0,
+        "failed": 0,
+        "aborted": 0,
+        "detection": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "recovery": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "max_ms": null
+        },
+        "mttr_ms": null
+      }
+    ],
+    "mttr_ms": 1585.973,
+    "rollbacks": {
+      "total": 2,
+      "succeeded": 2,
+      "success_rate": 1
+    }
+  },
+  "fleet_metrics": {
+    "availability": [
+      {
+        "at": "2026-12-22T15:48:55.593605547Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T16:12:55.593677103Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T16:36:55.593748659Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T17:00:55.593820215Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T17:24:55.593891771Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T17:48:55.593963327Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T18:12:55.594034883Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T18:36:55.594106439Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T19:00:55.594177995Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T19:24:55.594249551Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T19:48:55.594321107Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T20:12:55.594392663Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T20:36:55.594464219Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T21:00:55.594535775Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T21:24:55.594607331Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T21:48:55.594678887Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T22:12:55.594750443Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T22:36:55.594821999Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T23:00:55.594893555Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T23:24:55.594965111Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-22T23:48:55.595036667Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T00:12:55.595108223Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T00:36:55.595179779Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T01:00:55.595251335Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T01:24:55.595322891Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T01:48:55.595394447Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T02:12:55.595466003Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T02:36:55.595537559Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T03:00:55.595609115Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T03:24:55.595680671Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T03:48:55.595752227Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T04:12:55.595823783Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T04:36:55.595895339Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T05:00:55.595966895Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T05:24:55.596038451Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T05:48:55.596110007Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T06:12:55.596181563Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T06:36:55.596253119Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T07:00:55.596324675Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T07:24:55.596396231Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T07:48:55.596467787Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T08:12:55.596539343Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T08:36:55.596610899Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T09:00:55.596682455Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T09:24:55.596754011Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T09:48:55.596825567Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T10:12:55.596897123Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T10:36:55.596968679Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T11:00:55.597040235Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T11:24:55.597111791Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T11:48:55.597183347Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T12:12:55.597254903Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T12:36:55.597326459Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T13:00:55.597398015Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T13:24:55.597469571Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T13:48:55.597541127Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T14:12:55.597612683Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T14:36:55.597684239Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T15:00:55.597755795Z",
+        "pct": null
+      },
+      {
+        "at": "2026-12-23T15:24:55.597827351Z",
+        "pct": 89.26142720514753
+      }
+    ],
+    "availability_pct": 89.26175996062484,
+    "command_latency": {
+      "by_kind": [
+        {
+          "kind": "deploy",
+          "count": 38,
+          "p50_ms": 4876.9615,
+          "p95_ms": 6295.376699999995
+        },
+        {
+          "kind": "service",
+          "count": 2,
+          "p50_ms": 283.5635,
+          "p95_ms": 303.36664999999994
+        }
+      ],
+      "count": 40,
+      "p50_ms": 4858.4,
+      "p95_ms": 5909.350899999989
+    },
+    "deployment_durations": [
+      {
+        "id": "46960d00-a4e5-4039-9b51-8f720b6dd825",
+        "version": "1.0.0",
+        "state": "succeeded",
+        "duration_ms": 4577,
+        "finished_at": "2026-12-23T15:24:22.048674Z"
+      },
+      {
+        "id": "e338e5a9-ac84-45b2-bac8-77d7e3a5b037",
+        "version": "1.0.0",
+        "state": "succeeded",
+        "duration_ms": 4804,
+        "finished_at": "2026-12-23T15:24:17.061924Z"
+      },
+      {
+        "id": "98e86b17-a061-4e53-8501-bff2f517dcbc",
+        "version": "1.0.0",
+        "state": "succeeded",
+        "duration_ms": 4565,
+        "finished_at": "2026-12-23T15:24:11.749846Z"
+      },
+      {
+        "id": "923f70b0-3c9b-47b5-bbd0-530dc83decd8",
+        "version": "1.0.0",
+        "state": "succeeded",
+        "duration_ms": 4580,
+        "finished_at": "2026-12-23T15:24:06.749673Z"
+      },
+      {
+        "id": "b9fbb1f7-4bc1-4e81-b1b6-c42d68afd8e4",
+        "version": "1.1.0",
+        "state": "succeeded",
+        "duration_ms": 27796,
+        "finished_at": "2026-12-23T15:24:01.364228Z"
+      },
+      {
+        "id": "af4ae128-d862-4533-8bd5-433e1dc02c05",
+        "version": "1.0.0",
+        "state": "succeeded",
+        "duration_ms": 4627,
+        "finished_at": "2026-12-23T15:23:31.472028Z"
+      },
+      {
+        "id": "11a6759f-b492-447d-8c0b-5a77a977555e",
+        "version": "1.0.99",
+        "state": "succeeded",
+        "duration_ms": 19914,
+        "finished_at": "2026-12-23T15:23:26.190106Z"
+      },
+      {
+        "id": "6cee8f0f-f79d-4462-8ed5-ceb9d32cebf5",
+        "version": "1.2.0",
+        "state": "rolled_back",
+        "duration_ms": 15568,
+        "finished_at": "2026-12-23T15:23:21.861121Z"
+      },
+      {
+        "id": "727a686f-2dd5-4054-9e4a-e921086aea2f",
+        "version": "1.0.0",
+        "state": "succeeded",
+        "duration_ms": 4822,
+        "finished_at": "2026-12-23T15:23:20.713262Z"
+      },
+      {
+        "id": "635bb4ca-a94c-49cd-b3ad-647ab2d7be0d",
+        "version": "1.0.99",
+        "state": "succeeded",
+        "duration_ms": 9592,
+        "finished_at": "2026-12-23T15:23:15.304637Z"
+      },
+      {
+        "id": "c5310c81-ed16-409f-a7fe-bdeeae302005",
+        "version": "1.0.0",
+        "state": "succeeded",
+        "duration_ms": 6087,
+        "finished_at": "2026-12-23T15:23:06.403796Z"
+      },
+      {
+        "id": "eafbd1bc-f4eb-46a6-8f12-aed4f9e9e70b",
+        "version": "1.0.0",
+        "state": "succeeded",
+        "duration_ms": 7317,
+        "finished_at": "2026-12-23T15:23:05.76204Z"
+      },
+      {
+        "id": "9e498200-7e05-48c0-96b0-10c6fbdfa6c4",
+        "version": "1.0.0",
+        "state": "succeeded",
+        "duration_ms": 7412,
+        "finished_at": "2026-12-23T15:23:05.677046Z"
+      },
+      {
+        "id": "f0a97948-9a12-43f7-8e03-d0eedf946837",
+        "version": "1.0.0",
+        "state": "succeeded",
+        "duration_ms": 7301,
+        "finished_at": "2026-12-23T15:23:05.624812Z"
+      },
+      {
+        "id": "f23786b3-3147-49da-8a81-49d9c2b4cd55",
+        "version": "1.0.0",
+        "state": "succeeded",
+        "duration_ms": 6725,
+        "finished_at": "2026-12-23T15:23:05.054236Z"
+      },
+      {
+        "id": "60207ead-90f1-4a00-8686-aac94b0ee021",
+        "version": "1.0.0",
+        "state": "succeeded",
+        "duration_ms": 6728,
+        "finished_at": "2026-12-23T15:23:05.044758Z"
+      },
+      {
+        "id": "16aeb29a-430b-4ba5-93f8-ce626e40e440",
+        "version": "1.0.0",
+        "state": "failed",
+        "duration_ms": 115,
+        "finished_at": "2026-12-23T15:23:03.035644Z"
+      },
+      {
+        "id": "c864b7e2-33fa-4694-88fe-3a36c3c76d69",
+        "version": "1.2.0",
+        "state": "rolled_back",
+        "duration_ms": 16685,
+        "finished_at": "2026-12-23T15:22:43.158765Z"
+      },
+      {
+        "id": "9e9d660f-876a-4727-9e29-0adbfcade014",
+        "version": "1.1.0",
+        "state": "succeeded",
+        "duration_ms": 34517,
+        "finished_at": "2026-12-23T15:22:26.095372Z"
+      },
+      {
+        "id": "1e639460-251f-4689-bd50-e97495b13c22",
+        "version": "1.0.0",
+        "state": "succeeded",
+        "duration_ms": 10451,
+        "finished_at": "2026-12-23T15:21:51.276573Z"
+      }
+    ],
+    "range": "24h",
+    "recovery_timeline": [
+      {
+        "experiment_id": "17fd213f-c3a0-41fa-86c9-a3992a969817",
+        "kind": "corrupted_artifact",
+        "device_id": "ubot-003",
+        "at": "2026-12-23T15:23:08.656363Z",
+        "detection_ms": 92,
+        "recovery_ms": 1493,
+        "state": "passed"
+      }
+    ],
+    "rtt": [
+      {
+        "at": "2026-12-23T15:24:55.596516Z",
+        "p50_ms": 0.517,
+        "p95_ms": 2.96225
+      }
+    ]
+  },
+  "experiments": [
+    {
+      "id": "17fd213f-c3a0-41fa-86c9-a3992a969817",
+      "kind": "corrupted_artifact",
+      "device_id": "ubot-003",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rejects the artifact and its version does not change",
+      "baseline": {
+        "version": "1.0.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.1.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-23T15:23:07.01625Z",
+      "deadline_at": "2026-12-23T15:25:07.01625Z",
+      "injected_at": "2026-12-23T15:23:07.066079Z",
+      "detected_at": "2026-12-23T15:23:07.158649Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-23T15:23:08.652052Z",
+      "finished_at": "2026-12-23T15:23:08.656363Z",
+      "detection_ms": 92,
+      "recovery_ms": 1493,
+      "availability_pct": 100,
+      "outcome": "the device rejected the corrupted artifact and still runs 1.0.0",
+      "evidence": [
+        "b8b74872-f783-4a71-98ea-4d32f7b232d7",
+        "12096bd4-d0cf-42b3-9e52-c8b0890b01b7",
+        "0eb81129-bfcb-4e05-b2ef-9edcee126a96"
+      ],
+      "command_id": null,
+      "deployment_id": "fe5220be-7cc8-486f-9536-a022de0051ba"
+    }
+  ],
+  "deployments": [
+    {
+      "id": "46960d00-a4e5-4039-9b51-8f720b6dd825",
+      "version": "1.0.0",
+      "strategy": "rolling",
+      "state": "succeeded",
+      "state_reason": "1 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:24:17.47208Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:24:17.47208Z",
+      "finished_at": "2026-12-23T15:24:22.048674Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-004",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.1.0",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:24:17.477107Z",
+          "finished_at": "2026-12-23T15:24:22.04346Z"
+        }
+      ]
+    },
+    {
+      "id": "e338e5a9-ac84-45b2-bac8-77d7e3a5b037",
+      "version": "1.0.0",
+      "strategy": "rolling",
+      "state": "succeeded",
+      "state_reason": "1 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:24:12.258369Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:24:12.258369Z",
+      "finished_at": "2026-12-23T15:24:17.061924Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-003",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.1.0",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:24:12.452266Z",
+          "finished_at": "2026-12-23T15:24:17.053407Z"
+        }
+      ]
+    },
+    {
+      "id": "98e86b17-a061-4e53-8501-bff2f517dcbc",
+      "version": "1.0.0",
+      "strategy": "rolling",
+      "state": "succeeded",
+      "state_reason": "1 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:24:07.184786Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:24:07.184786Z",
+      "finished_at": "2026-12-23T15:24:11.749846Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-002",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.1.0",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:24:07.194677Z",
+          "finished_at": "2026-12-23T15:24:11.743032Z"
+        }
+      ]
+    },
+    {
+      "id": "923f70b0-3c9b-47b5-bbd0-530dc83decd8",
+      "version": "1.0.0",
+      "strategy": "rolling",
+      "state": "succeeded",
+      "state_reason": "1 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:24:02.169463Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:24:02.169463Z",
+      "finished_at": "2026-12-23T15:24:06.749673Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-001",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.1.0",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:24:02.175315Z",
+          "finished_at": "2026-12-23T15:24:06.743352Z"
+        }
+      ]
+    },
+    {
+      "id": "b9fbb1f7-4bc1-4e81-b1b6-c42d68afd8e4",
+      "version": "1.1.0",
+      "strategy": "canary",
+      "state": "succeeded",
+      "state_reason": "4 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 3000,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:23:33.568155Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:23:33.568155Z",
+      "finished_at": "2026-12-23T15:24:01.364228Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-001",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2598244,
+          "bytes_total": 2598244,
+          "started_at": "2026-12-23T15:23:33.580403Z",
+          "finished_at": "2026-12-23T15:23:38.118936Z"
+        },
+        {
+          "device_id": "ubot-002",
+          "state": "succeeded",
+          "wave": 1,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2598244,
+          "bytes_total": 2598244,
+          "started_at": "2026-12-23T15:23:41.322981Z",
+          "finished_at": "2026-12-23T15:23:45.835353Z"
+        },
+        {
+          "device_id": "ubot-003",
+          "state": "succeeded",
+          "wave": 2,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2598244,
+          "bytes_total": 2598244,
+          "started_at": "2026-12-23T15:23:49.072813Z",
+          "finished_at": "2026-12-23T15:23:53.689123Z"
+        },
+        {
+          "device_id": "ubot-004",
+          "state": "succeeded",
+          "wave": 3,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2598244,
+          "bytes_total": 2598244,
+          "started_at": "2026-12-23T15:23:56.823725Z",
+          "finished_at": "2026-12-23T15:24:01.357062Z"
+        }
+      ]
+    },
+    {
+      "id": "af4ae128-d862-4533-8bd5-433e1dc02c05",
+      "version": "1.0.0",
+      "strategy": "rolling",
+      "state": "succeeded",
+      "state_reason": "1 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:23:26.844757Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:23:26.844757Z",
+      "finished_at": "2026-12-23T15:23:31.472028Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-001",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.0.99",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:23:26.852289Z",
+          "finished_at": "2026-12-23T15:23:31.459245Z"
+        }
+      ]
+    },
+    {
+      "id": "727a686f-2dd5-4054-9e4a-e921086aea2f",
+      "version": "1.0.0",
+      "strategy": "rolling",
+      "state": "succeeded",
+      "state_reason": "1 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:23:15.891432Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:23:15.891432Z",
+      "finished_at": "2026-12-23T15:23:20.713262Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-002",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.0.99",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:23:15.899136Z",
+          "finished_at": "2026-12-23T15:23:20.695369Z"
+        }
+      ]
+    },
+    {
+      "id": "fe5220be-7cc8-486f-9536-a022de0051ba",
+      "version": "1.1.0",
+      "strategy": "rolling",
+      "state": "failed",
+      "state_reason": "rollout stopped: 1 failed, more than max_failures 0; no device had been changed",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 5000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:23:07.028886Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:23:07.028886Z",
+      "finished_at": "2026-12-23T15:23:07.187822Z",
+      "experiment_id": "17fd213f-c3a0-41fa-86c9-a3992a969817",
+      "targets": [
+        {
+          "device_id": "ubot-003",
+          "state": "rejected",
+          "wave": 0,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "artifact checksum does not match the signed manifest",
+          "bytes_done": 2598244,
+          "bytes_total": 2598244,
+          "started_at": "2026-12-23T15:23:07.041323Z",
+          "finished_at": "2026-12-23T15:23:07.158649Z"
+        }
+      ]
+    },
+    {
+      "id": "6cee8f0f-f79d-4462-8ed5-ceb9d32cebf5",
+      "version": "1.2.0",
+      "strategy": "rolling",
+      "state": "rolled_back",
+      "state_reason": "rollout stopped: 1 failed, more than max_failures 0; release quarantined; 1 back on the previous version",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 10000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:23:06.293257Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:23:06.293257Z",
+      "finished_at": "2026-12-23T15:23:21.861121Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-004",
+          "state": "rolled_back",
+          "wave": 0,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "critical service nav-core is STARTING (FAIL route planner self-check failed (defect built into lab release 1.2.0)) after 10000 ms; version 1.0.0 is running",
+          "bytes_done": 2598372,
+          "bytes_total": 2598372,
+          "started_at": "2026-12-23T15:23:06.436186Z",
+          "finished_at": "2026-12-23T15:23:21.823556Z"
+        }
+      ]
+    },
+    {
+      "id": "11a6759f-b492-447d-8c0b-5a77a977555e",
+      "version": "1.0.99",
+      "strategy": "rolling",
+      "state": "succeeded",
+      "state_reason": "1 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:23:06.275633Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:23:06.275633Z",
+      "finished_at": "2026-12-23T15:23:26.190106Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-001",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.0.99 is running",
+          "bytes_done": 44549176,
+          "bytes_total": 44549176,
+          "started_at": "2026-12-23T15:23:06.451908Z",
+          "finished_at": "2026-12-23T15:23:26.182261Z"
+        }
+      ]
+    },
+    {
+      "id": "635bb4ca-a94c-49cd-b3ad-647ab2d7be0d",
+      "version": "1.0.99",
+      "strategy": "rolling",
+      "state": "succeeded",
+      "state_reason": "1 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:23:05.712849Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:23:05.712849Z",
+      "finished_at": "2026-12-23T15:23:15.304637Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-002",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.0.99 is running",
+          "bytes_done": 44549176,
+          "bytes_total": 44549176,
+          "started_at": "2026-12-23T15:23:05.727021Z",
+          "finished_at": "2026-12-23T15:23:15.299015Z"
+        }
+      ]
+    },
+    {
+      "id": "16aeb29a-430b-4ba5-93f8-ce626e40e440",
+      "version": "1.0.0",
+      "strategy": "rolling",
+      "state": "failed",
+      "state_reason": "rollout stopped: 1 failed, more than max_failures 0; release quarantined; no device had been changed",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:23:02.920411Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:23:02.920411Z",
+      "finished_at": "2026-12-23T15:23:03.035644Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubt-infra-device-foreign-key",
+          "state": "rejected",
+          "wave": 0,
+          "from_version": "",
+          "attempts": 1,
+          "message": "signing key 811f6025e6200847 is not trusted",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": "2026-12-23T15:23:02.954848Z",
+          "finished_at": "2026-12-23T15:23:02.981854Z"
+        }
+      ]
+    },
+    {
+      "id": "c5310c81-ed16-409f-a7fe-bdeeae302005",
+      "version": "1.0.0",
+      "strategy": "rolling",
+      "state": "succeeded",
+      "state_reason": "1 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:23:00.317183Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:23:00.317183Z",
+      "finished_at": "2026-12-23T15:23:06.403796Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-003",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.1.0",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:23:01.168985Z",
+          "finished_at": "2026-12-23T15:23:06.392173Z"
+        }
+      ]
+    },
+    {
+      "id": "eafbd1bc-f4eb-46a6-8f12-aed4f9e9e70b",
+      "version": "1.0.0",
+      "strategy": "rolling",
+      "state": "succeeded",
+      "state_reason": "1 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:22:58.445076Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:22:58.445076Z",
+      "finished_at": "2026-12-23T15:23:05.76204Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-004",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.1.0",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:23:00.29003Z",
+          "finished_at": "2026-12-23T15:23:05.751777Z"
+        }
+      ]
+    },
+    {
+      "id": "f23786b3-3147-49da-8a81-49d9c2b4cd55",
+      "version": "1.0.0",
+      "strategy": "rolling",
+      "state": "succeeded",
+      "state_reason": "1 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:22:58.329156Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:22:58.329156Z",
+      "finished_at": "2026-12-23T15:23:05.054236Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-005",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.1.0",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:23:00.018991Z",
+          "finished_at": "2026-12-23T15:23:05.041071Z"
+        }
+      ]
+    },
+    {
+      "id": "f0a97948-9a12-43f7-8e03-d0eedf946837",
+      "version": "1.0.0",
+      "strategy": "rolling",
+      "state": "succeeded",
+      "state_reason": "1 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:22:58.32426Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:22:58.32426Z",
+      "finished_at": "2026-12-23T15:23:05.624812Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-006",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.1.0",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:23:00.19329Z",
+          "finished_at": "2026-12-23T15:23:05.618186Z"
+        }
+      ]
+    },
+    {
+      "id": "60207ead-90f1-4a00-8686-aac94b0ee021",
+      "version": "1.0.0",
+      "strategy": "rolling",
+      "state": "succeeded",
+      "state_reason": "1 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:22:58.316634Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:22:58.316634Z",
+      "finished_at": "2026-12-23T15:23:05.044758Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-002",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.1.0",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:22:59.310233Z",
+          "finished_at": "2026-12-23T15:23:05.031749Z"
+        }
+      ]
+    },
+    {
+      "id": "9e498200-7e05-48c0-96b0-10c6fbdfa6c4",
+      "version": "1.0.0",
+      "strategy": "rolling",
+      "state": "succeeded",
+      "state_reason": "1 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 1,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:22:58.264775Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:22:58.264775Z",
+      "finished_at": "2026-12-23T15:23:05.677046Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-001",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.1.0",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:23:00.058067Z",
+          "finished_at": "2026-12-23T15:23:05.670604Z"
+        }
+      ]
+    },
+    {
+      "id": "c864b7e2-33fa-4694-88fe-3a36c3c76d69",
+      "version": "1.2.0",
+      "strategy": "canary",
+      "state": "rolled_back",
+      "state_reason": "rollout stopped: 1 failed, more than max_failures 0; release quarantined; 1 back on the previous version",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 3,
+        "max_failures": 0,
+        "health_timeout_ms": 12000,
+        "soak_ms": 5000,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:22:26.473689Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:22:26.473689Z",
+      "finished_at": "2026-12-23T15:22:43.158765Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-001",
+          "state": "rolled_back",
+          "wave": 0,
+          "from_version": "1.1.0",
+          "attempts": 1,
+          "message": "critical service nav-core is STARTING (FAIL route planner self-check failed (defect built into lab release 1.2.0)) after 12000 ms; version 1.1.0 is running",
+          "bytes_done": 2598372,
+          "bytes_total": 2598372,
+          "started_at": "2026-12-23T15:22:26.485506Z",
+          "finished_at": "2026-12-23T15:22:43.134037Z"
+        },
+        {
+          "device_id": "ubot-002",
+          "state": "skipped",
+          "wave": 1,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-23T15:22:43.139099Z"
+        },
+        {
+          "device_id": "ubot-003",
+          "state": "skipped",
+          "wave": 1,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-23T15:22:43.139099Z"
+        },
+        {
+          "device_id": "ubot-004",
+          "state": "skipped",
+          "wave": 1,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-23T15:22:43.139099Z"
+        },
+        {
+          "device_id": "ubot-005",
+          "state": "skipped",
+          "wave": 2,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-23T15:22:43.139099Z"
+        },
+        {
+          "device_id": "ubot-006",
+          "state": "skipped",
+          "wave": 2,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-23T15:22:43.139099Z"
+        },
+        {
+          "device_id": "ubot-007",
+          "state": "skipped",
+          "wave": 2,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-23T15:22:43.139099Z"
+        },
+        {
+          "device_id": "ubot-008",
+          "state": "skipped",
+          "wave": 3,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-23T15:22:43.139099Z"
+        },
+        {
+          "device_id": "ubot-009",
+          "state": "skipped",
+          "wave": 3,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-23T15:22:43.139099Z"
+        },
+        {
+          "device_id": "ubot-010",
+          "state": "skipped",
+          "wave": 3,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-23T15:22:43.139099Z"
+        }
+      ]
+    },
+    {
+      "id": "9e9d660f-876a-4727-9e29-0adbfcade014",
+      "version": "1.1.0",
+      "strategy": "canary",
+      "state": "succeeded",
+      "state_reason": "10 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 3,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 5000,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:21:51.578776Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:21:51.578776Z",
+      "finished_at": "2026-12-23T15:22:26.095372Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-001",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2598244,
+          "bytes_total": 2598244,
+          "started_at": "2026-12-23T15:21:51.587974Z",
+          "finished_at": "2026-12-23T15:21:56.134685Z"
+        },
+        {
+          "device_id": "ubot-002",
+          "state": "succeeded",
+          "wave": 1,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2598244,
+          "bytes_total": 2598244,
+          "started_at": "2026-12-23T15:22:01.208119Z",
+          "finished_at": "2026-12-23T15:22:06.017519Z"
+        },
+        {
+          "device_id": "ubot-003",
+          "state": "succeeded",
+          "wave": 1,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2598244,
+          "bytes_total": 2598244,
+          "started_at": "2026-12-23T15:22:01.208119Z",
+          "finished_at": "2026-12-23T15:22:06.033288Z"
+        },
+        {
+          "device_id": "ubot-004",
+          "state": "succeeded",
+          "wave": 1,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2598244,
+          "bytes_total": 2598244,
+          "started_at": "2026-12-23T15:22:01.208119Z",
+          "finished_at": "2026-12-23T15:22:06.016015Z"
+        },
+        {
+          "device_id": "ubot-005",
+          "state": "succeeded",
+          "wave": 2,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2598244,
+          "bytes_total": 2598244,
+          "started_at": "2026-12-23T15:22:11.208114Z",
+          "finished_at": "2026-12-23T15:22:16.016956Z"
+        },
+        {
+          "device_id": "ubot-006",
+          "state": "succeeded",
+          "wave": 2,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2598244,
+          "bytes_total": 2598244,
+          "started_at": "2026-12-23T15:22:11.208114Z",
+          "finished_at": "2026-12-23T15:22:16.043399Z"
+        },
+        {
+          "device_id": "ubot-007",
+          "state": "succeeded",
+          "wave": 2,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2598244,
+          "bytes_total": 2598244,
+          "started_at": "2026-12-23T15:22:11.208114Z",
+          "finished_at": "2026-12-23T15:22:16.045272Z"
+        },
+        {
+          "device_id": "ubot-008",
+          "state": "succeeded",
+          "wave": 3,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2598244,
+          "bytes_total": 2598244,
+          "started_at": "2026-12-23T15:22:21.208995Z",
+          "finished_at": "2026-12-23T15:22:26.055108Z"
+        },
+        {
+          "device_id": "ubot-009",
+          "state": "succeeded",
+          "wave": 3,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2598244,
+          "bytes_total": 2598244,
+          "started_at": "2026-12-23T15:22:21.208995Z",
+          "finished_at": "2026-12-23T15:22:26.07201Z"
+        },
+        {
+          "device_id": "ubot-010",
+          "state": "succeeded",
+          "wave": 3,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2598244,
+          "bytes_total": 2598244,
+          "started_at": "2026-12-23T15:22:21.208995Z",
+          "finished_at": "2026-12-23T15:22:26.058153Z"
+        }
+      ]
+    },
+    {
+      "id": "1e639460-251f-4689-bd50-e97495b13c22",
+      "version": "1.0.0",
+      "strategy": "rolling",
+      "state": "succeeded",
+      "state_reason": "10 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 5,
+        "max_failures": 0,
+        "health_timeout_ms": 30000,
+        "soak_ms": 0,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-23T15:21:40.825941Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-23T15:21:40.825941Z",
+      "finished_at": "2026-12-23T15:21:51.276573Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-001",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:21:40.834314Z",
+          "finished_at": "2026-12-23T15:21:46.069763Z"
+        },
+        {
+          "device_id": "ubot-002",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:21:40.834314Z",
+          "finished_at": "2026-12-23T15:21:46.085637Z"
+        },
+        {
+          "device_id": "ubot-003",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:21:40.834314Z",
+          "finished_at": "2026-12-23T15:21:46.092817Z"
+        },
+        {
+          "device_id": "ubot-004",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:21:40.834314Z",
+          "finished_at": "2026-12-23T15:21:46.042525Z"
+        },
+        {
+          "device_id": "ubot-005",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:21:40.834314Z",
+          "finished_at": "2026-12-23T15:21:46.050653Z"
+        },
+        {
+          "device_id": "ubot-006",
+          "state": "succeeded",
+          "wave": 1,
+          "from_version": "",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:21:46.097871Z",
+          "finished_at": "2026-12-23T15:21:51.267618Z"
+        },
+        {
+          "device_id": "ubot-007",
+          "state": "succeeded",
+          "wave": 1,
+          "from_version": "",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:21:46.097871Z",
+          "finished_at": "2026-12-23T15:21:51.24545Z"
+        },
+        {
+          "device_id": "ubot-008",
+          "state": "succeeded",
+          "wave": 1,
+          "from_version": "",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:21:46.097871Z",
+          "finished_at": "2026-12-23T15:21:51.241244Z"
+        },
+        {
+          "device_id": "ubot-009",
+          "state": "succeeded",
+          "wave": 1,
+          "from_version": "",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:21:46.097871Z",
+          "finished_at": "2026-12-23T15:21:51.27586Z"
+        },
+        {
+          "device_id": "ubot-010",
+          "state": "succeeded",
+          "wave": 1,
+          "from_version": "",
+          "attempts": 1,
+          "message": "version 1.0.0 is running",
+          "bytes_done": 2598243,
+          "bytes_total": 2598243,
+          "started_at": "2026-12-23T15:21:46.097871Z",
+          "finished_at": "2026-12-23T15:21:51.275817Z"
+        }
+      ]
+    }
+  ]
+}

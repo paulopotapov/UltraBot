@@ -50,6 +50,16 @@ jobs:
       - run: cmake -S edge-agent -B build/agent -G Ninja -DUBOS_BUILD_TESTS=ON "-DUBOS_SANITIZE=${{ matrix.sanitizer }}" && cmake --build build/agent
       - run: ctest --test-dir build/agent --output-on-failure
 
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: ultrabotOS/fleet-server/go.mod, cache-dependency-path: ultrabotOS/fleet-server/go.sum}
+      - run: fleet-server/test.sh
+
   dashboard:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -75,3 +85,24 @@ jobs:
         with: {persist-credentials: false}
       - run: scripts/lint.sh
       - run: observability/check.sh
+
+  # The whole platform in containers. Every secret is generated on the runner and disappears with it.
+  lab:
+    needs: [simulator, agent, server, dashboard, configuration]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: git submodule update --init --depth 1 ../agv-platform
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: ultrabotOS/fleet-server/go.mod, cache-dependency-path: ultrabotOS/fleet-server/go.sum}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build nlohmann-json3-dev
+      - run: scripts/up.sh
+      - run: scripts/scenario-rollout.sh 10
+      - run: tests/system/run.sh
+      - run: scripts/run-experiments.sh --repeat 1
+      - if: failure()
+        run: scripts/compose.sh logs --no-color --tail 200
+      - if: always()
+        run: scripts/destroy.sh --yes --secrets
