@@ -48,6 +48,8 @@ services:
     hostname: server
     # server_interruption ends the process on purpose and relies on Docker to start it again.
     restart: always
+    # The health check's wget leaves an ssl_client child behind. Without an init nobody reaps it and pids_limit is reached within the hour.
+    init: true
     depends_on:
       postgres: {condition: service_healthy}
     environment:

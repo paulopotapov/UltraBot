@@ -121,6 +121,10 @@ func NewHub(ctx context.Context, st *store.Store, b *bus.Bus, m *metrics.Metrics
 			}
 		}
 		h.devs[d.ID] = dev
+		if !dev.revoked {
+			// setPresence reports changes only; a device that stays online across a restart has none.
+			m.SetOnline(d.ID, dev.online)
+		}
 	}
 	return h, nil
 }
