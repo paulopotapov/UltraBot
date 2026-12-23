@@ -11,7 +11,7 @@ for file in tests/e2e_tests ubos-agent ubos-netfault ubos-stress process-supervi
   mounts+=(-v "$build/$file:$build/$file:ro")
 done
 check() { # name, gtest filter, capabilities...
-  local name=ubt-agent-$1 filter=$2 caps=()
+  local name=ubt-agent-$1-$$ filter=$2 caps=() code
   shift 2
   for cap in "$@"; do caps+=(--cap-add "$cap"); done
   # The host's /usr has the libraries that the programs were linked with.
@@ -19,6 +19,10 @@ check() { # name, gtest filter, capabilities...
     --security-opt no-new-privileges --read-only --tmpfs /tmp:exec,mode=1777 \
     --memory 512m --pids-limit 256 -v /usr:/usr:ro "${mounts[@]}" \
     -e UBOS_CONTAINER_TEST=1 "$image" "$build/tests/e2e_tests" --gtest_filter="$filter"
+  code=$?
+  # `timeout` ends the client only, not the container.
+  [ $code = 124 ] && docker rm -f "$name"
+  return $code
 }
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
@@ -32,13 +36,23 @@ grep -E '^\[ +(OK|FAILED|PASSED) +\]|Failure' "$logs/all"
 check no-net 'Container.ServicesAreUnprivileged' SETUID SETGID KILL > "$logs/net" 2>&1
 [ $? = 0 ] && echo "works without NET_ADMIN" || { echo "FAILED without NET_ADMIN"; cat "$logs/net"; failed=1; }
 
-for missing in SETUID SETGID KILL; do
-  caps=()
-  for cap in SETUID SETGID KILL; do [ $cap = $missing ] || caps+=($cap); done
-  if check "no-${missing,,}" 'Container.ServicesAreUnprivileged' "${caps[@]}" > "$logs/$missing" 2>&1; then
-    echo "UNEXPECTED: works without $missing"; failed=1
+# A failure proves something only if the test itself ran and failed for the
+# reason that belongs to the capability. Docker problems and timeouts do not.
+needs() { # capability, expected reason, the other capabilities...
+  local missing=$1 reason=$2 log=$logs/$1 code
+  shift 2
+  check "no-${missing,,}" 'Container.ServicesAreUnprivileged' "$@" > "$log" 2>&1
+  code=$?
+  if [ $code = 1 ] && grep -q '^\[  FAILED  \] Container.ServicesAreUnprivileged' "$log" &&
+      grep -qE "$reason" "$log"; then
+    echo "needs $missing: $(grep -oE "$reason" "$log" | head -1)"
   else
-    echo "needs $missing: $(grep -hoE '"error":"[^"]*"|\[KILL[^]]*\]|cannot (join|start|signal)[^"]*|the agent did not stop' "$logs/$missing" | head -1)"
+    echo "FAILED to show that $missing is needed (exit code $code, expected: $reason)"
+    cat "$log"
+    failed=1
   fi
-done
+}
+needs SETUID 'cannot start [^"]*: Operation not permitted' SETGID KILL
+needs SETGID 'cannot join the service group [^"]*: Operation not permitted' SETUID KILL
+needs KILL 'the agent did not stop' SETUID SETGID
 exit $failed

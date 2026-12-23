@@ -51,13 +51,21 @@ trusted_keys_dir, state_dir, run_dir, service_user, log_level`.
 - Agent reconnect: exponential backoff 250 ms → 5 s with full jitter. gRPC keepalive 2 s, timeout 2 s.
 - Commands persist in PostgreSQL: `pending → sent → accepted → succeeded|failed|rejected|expired`. The server
   resends every unfinished command after each Hello and every 5 s. The agent records each command id in SQLite before acting
-  and answers a duplicate with the stored result, never by executing it twice.
+  and answers a duplicate with the stored result, never by executing it twice. It judges `expires_at_ms` by the server's
+  time, which it takes from `sent_at_ms`, so a wrong device clock does not matter.
 - Deployments are resumed from SQLite after an agent restart. Before SWITCHING: restart the step. From SWITCHING on:
-  continue the health check, or roll back.
+  continue the health check, or roll back. Every operation ends in a terminal phase, also after a storage error.
+- `DeploymentUpdate.at_ms` always grows on a device, also when its clock is set back and after an agent restart.
+- A `Rollback` is accepted at any time after its deployment succeeded, and repeating it changes nothing.
 - Automatic rollback on the device when a critical service is not HEALTHY within `health_timeout_ms`, or becomes FAILED.
   Healthy means all critical services HEALTHY continuously for 3 s.
 - A fault needs `virtual=true` on the device AND on the server's record. Both refuse otherwise. The agent ends every fault
-  on its own timer even when disconnected, and clears leftovers at start-up.
+  on its own timer even when disconnected, and clears leftovers at start-up. It sends `fault.cleared` only when the fault
+  is known to be over. Until then it keeps trying, and a cancel is answered with `failed`.
+- The agent replaces `agent.db` only when its content is damaged, and keeps the old files as `agent.db.damaged-*`. On a full
+  disk, a lock or an I/O error it exits and changes nothing.
+- `Heartbeat.last_rtt_us` is 0 when there is no new measurement in this session. `Telemetry.cpu_percent` has no "unknown":
+  when the cgroup counter cannot be read, it is the sum over the visible processes.
 
 Event kinds: `service.exited, service.unhealthy, service.restarting, service.recovered, service.failed, service.started,
 service.stopped, fault.injected, fault.cleared, deploy.phase, agent.started, agent.reconnected, sensor.disconnected, sensor.reconnected`.

@@ -12,6 +12,12 @@ ubos-agent status        # one JSON object from /run/ultrabotos/agent.sock, read
 Formats and behaviour are defined in `../docs/CONTRACTS.md`. `agent.json` also accepts the optional
 `network_interface` (default `eth0`), the target of lab network faults.
 
+## Storage
+
+The agent keeps 32 MiB of the disk free when it downloads and unpacks a release, because it cannot accept commands without
+its own database. Only a damaged `agent.db` is replaced. With any other storage error the agent exits, and the container
+restart policy starts it again. Events and command results that cannot be stored for the moment wait in memory.
+
 ## Privileges
 
 The agent starts as uid 0 without the usual powers of root: drop all capabilities, add the ones below, and set
@@ -36,7 +42,7 @@ cmake -S . -B build -G Ninja && ninja -C build -j2
 ctest --test-dir build -j4                 # includes a fake fleet server with real TLS
 cmake -S . -B build-asan -G Ninja -DUBOS_SANITIZE=address,undefined
 cmake -S . -B build-tsan -G Ninja -DUBOS_SANITIZE=thread
-tests/container_check.sh build             # privileges and network faults, needs Docker
+tests/container_check.sh build             # privileges and network faults, needs Docker and a build without sanitizers
 ./lint.sh build                            # cppcheck and clang-tidy
 ```
 
