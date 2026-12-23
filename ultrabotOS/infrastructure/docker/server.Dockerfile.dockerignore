@@ -1,0 +1,12 @@
+*
+!frontend
+!fleet-server
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
+**/build
+**/.env*
+**/*.key
+**/*.pem
+**/._*

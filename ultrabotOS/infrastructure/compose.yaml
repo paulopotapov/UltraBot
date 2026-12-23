@@ -1,0 +1,134 @@
+# Control plane of the lab: PostgreSQL, fleet server, Prometheus. The virtual devices are in
+# generated/devices.yaml, written by scripts/fleet.sh. Only 8443 is published, on the loopback address.
+name: ultrabotos
+
+x-hardening: &hardening
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "3"}
+
+services:
+  postgres:
+    <<: *hardening
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: always
+    # The entrypoint starts as root to prepare the volume, then drops to the postgres user.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_USER: ubos
+      POSTGRES_DB: ubos
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [db_password]
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    tmpfs: ["/var/run/postgresql", "/tmp"]
+    networks: [backend]
+    shm_size: 128m
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 200
+    healthcheck:
+      # Over TCP: during initialisation the temporary server listens on the Unix socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ubos", "-d", "ubos"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  server:
+    <<: *hardening
+    image: ultrabotos-server:local
+    build:
+      context: ..
+      dockerfile: infrastructure/docker/server.Dockerfile
+      args:
+        UBOS_UID: "${UBOS_UID:-1000}"
+    hostname: server
+    # server_interruption ends the process on purpose and relies on Docker to start it again.
+    restart: always
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      UBOS_DB_URL_FILE: /run/secrets/db_url
+      UBOS_DEVICE_CA_CERT: /run/secrets/device-ca.crt
+      UBOS_DEVICE_CA_KEY: /run/secrets/device-ca.key
+      UBOS_TLS_CERT: /run/secrets/server.crt
+      UBOS_TLS_KEY: /run/secrets/server.key
+      UBOS_TRUSTED_KEYS_DIR: /etc/ubos/trusted-keys
+      UBOS_ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+      UBOS_OPERATOR_PASSWORD_FILE: /run/secrets/operator_password
+      UBOS_VIEWER_PASSWORD_FILE: /run/secrets/viewer_password
+    secrets:
+      - db_url
+      - device-ca.crt
+      - device-ca.key
+      - server.crt
+      - server.key
+      - admin_password
+      - operator_password
+      - viewer_password
+    volumes:
+      - server-data:/var/lib/ubos-server
+      - ${UBOS_SECRETS_DIR:-../secrets}/trusted-keys:/etc/ubos/trusted-keys:ro
+    tmpfs: ["/tmp:size=128m,mode=1777"]
+    networks: [backend, ubos-net, publish]
+    ports: ["127.0.0.1:${UBOS_HTTPS_PORT:-8443}:8443"]
+    mem_limit: 1g
+    cpus: 2.0
+    pids_limit: 256
+    stop_grace_period: 15s
+
+  prometheus:
+    <<: *hardening
+    image: prom/prometheus:v3.8.1@sha256:2b6f734e372c1b4717008f7d0a0152316aedd4d13ae17ef1e3268dbfaf68041b
+    restart: always
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=1GB
+    volumes:
+      - ../observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../observability/prometheus/rules:/etc/prometheus/rules:ro
+      - ${UBOS_SECRETS_DIR:-../secrets}/dev-ca.crt:/etc/prometheus/ca.crt:ro
+      - prometheus-data:/prometheus
+    networks: [backend]
+    mem_limit: 512m
+    cpus: 0.5
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+networks:
+  # Database and metrics; devices are not attached.
+  backend:
+    name: ubos-backend
+    internal: true
+  # Devices and server. Internal: a device can reach the server and nothing outside the lab.
+  ubos-net:
+    name: ubos-net
+    internal: true
+  # Exists only because a container on internal networks cannot publish a port.
+  publish:
+    name: ubos-publish
+
+volumes:
+  postgres-data:
+  server-data:
+  prometheus-data:
+
+secrets:
+  db_password: {file: "${UBOS_SECRETS_DIR:-../secrets}/db_password"}
+  db_url: {file: "${UBOS_SECRETS_DIR:-../secrets}/db_url"}
+  device-ca.crt: {file: "${UBOS_SECRETS_DIR:-../secrets}/device-ca.crt"}
+  device-ca.key: {file: "${UBOS_SECRETS_DIR:-../secrets}/device-ca.key"}
+  server.crt: {file: "${UBOS_SECRETS_DIR:-../secrets}/server.crt"}
+  server.key: {file: "${UBOS_SECRETS_DIR:-../secrets}/server.key"}
+  admin_password: {file: "${UBOS_SECRETS_DIR:-../secrets}/admin_password"}
+  operator_password: {file: "${UBOS_SECRETS_DIR:-../secrets}/operator_password"}
+  viewer_password: {file: "${UBOS_SECRETS_DIR:-../secrets}/viewer_password"}
