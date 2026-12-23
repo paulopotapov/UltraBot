@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "name": "ultrabot-stack",
+  "version": "0.0.0",
+  "arch": "x86_64",
+  "profiles": ["ultrabot-virtual"],
+  "min_agent_version": "0.1.0",
+  "created_at": "",
+  "notes": "",
+  "services": [
+    {
+      "name": "sensor-sim", "exec": "bin/sensor-sim", "args": [], "depends_on": [], "critical": true,
+      "health": {"interval_ms": 500, "timeout_ms": 1000, "failures": 3, "start_grace_ms": 3000},
+      "restart": {"max_restarts": 5, "window_ms": 60000, "backoff_initial_ms": 250, "backoff_max_ms": 8000},
+      "limits": {"memory_mb": 128, "nofile": 256}
+    },
+    {
+      "name": "nav-core", "exec": "bin/nav-core", "args": [], "depends_on": ["sensor-sim"], "critical": true,
+      "health": {"interval_ms": 500, "timeout_ms": 1000, "failures": 3, "start_grace_ms": 3000},
+      "restart": {"max_restarts": 10, "window_ms": 60000, "backoff_initial_ms": 250, "backoff_max_ms": 8000},
+      "limits": {"memory_mb": 128, "nofile": 256}
+    },
+    {
+      "name": "motion-mock", "exec": "bin/motion-mock", "args": [], "depends_on": ["nav-core"], "critical": false,
+      "health": {"interval_ms": 500, "timeout_ms": 1000, "failures": 3, "start_grace_ms": 3000},
+      "restart": {"max_restarts": 5, "window_ms": 60000, "backoff_initial_ms": 250, "backoff_max_ms": 8000},
+      "limits": {"memory_mb": 128, "nofile": 256}
+    }
+  ]
+}
