@@ -20,6 +20,9 @@ follow from those assumptions. The lane width does **not** represent the reach o
 - The clinic is invented.
 - EtherCAT is not simulated. The driver code that talks to the motors compiles, and was never run.
 
+- Navigation passes close: in the tests it came within 0.12 m of a box and 0.08 m of a closed door
+  without touching them. Those margins hold for the assumed footprint and the simulated lidar only.
+
 ## Treatment
 
 `treatment_simulated` in `mission_status` is true while a real robot would be treating. It is only a

@@ -69,9 +69,9 @@ controller_server:
     FollowPath:
       plugin: nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController
       desired_linear_vel: 0.15
-      lookahead_dist: 0.35
-      min_lookahead_dist: 0.25
-      max_lookahead_dist: 0.45
+      lookahead_dist: 0.3
+      min_lookahead_dist: 0.2
+      max_lookahead_dist: 0.4
       use_velocity_scaled_lookahead_dist: false
       transform_tolerance: 0.3
       use_rotate_to_heading: true
@@ -106,8 +106,9 @@ local_costmap:
         plugin: nav2_costmap_2d::ObstacleLayer
         observation_sources: scan
         scan:
-          topic: scan
+          topic: /scan    # absolute: a costmap looks for a relative name in its own namespace
           data_type: LaserScan
+          max_obstacle_height: 2.0    # the default is 0: it would ignore every reading
           marking: true
           clearing: true
           inf_is_valid: true
@@ -115,7 +116,7 @@ local_costmap:
           raytrace_max_range: 5.0
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
-        inflation_radius: 0.55
+        inflation_radius: 0.42  # the half diagonal: lanes at the clearance of the missions stay straight
         cost_scaling_factor: 5.0
 
 global_costmap:
@@ -137,8 +138,9 @@ global_costmap:
         plugin: nav2_costmap_2d::ObstacleLayer
         observation_sources: scan
         scan:
-          topic: scan
+          topic: /scan    # absolute: a costmap looks for a relative name in its own namespace
           data_type: LaserScan
+          max_obstacle_height: 2.0    # the default is 0: it would ignore every reading
           marking: true
           clearing: true
           inf_is_valid: true
@@ -146,7 +148,7 @@ global_costmap:
           raytrace_max_range: 5.0
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
-        inflation_radius: 0.55
+        inflation_radius: 0.42  # the half diagonal: lanes at the clearance of the missions stay straight
         cost_scaling_factor: 5.0
 
 planner_server:
@@ -211,7 +213,7 @@ collision_monitor:
       type: polygon
       action_type: approach
       footprint_topic: local_costmap/published_footprint
-      time_before_collision: 2.0
+      time_before_collision: 1.0
       simulation_time_step: 0.1
       min_points: 3
       visualize: false

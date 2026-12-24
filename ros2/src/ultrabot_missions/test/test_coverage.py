@@ -65,6 +65,16 @@ def test_lanes_go_round_an_obstacle():
     assert covered.ratio > 0.8
 
 
+def test_space_that_sticks_out_is_covered():
+    # A wall 0.55 m thick at the top, with a gap of 1.2 m: too short a row for the last even lane
+    world = make_map(blocks=[((49, 60), (0, 28), 100), ((49, 60), (52, 80), 100)])
+    lanes = coverage.plan(world, ROOM, 0.5)
+    covered = coverage.Coverage(world, ROOM, 0.25)
+    drive(lanes, covered)
+    assert covered.ratio > 0.93
+    assert all(world.can_stand(*end) for lane in lanes for end in lane)
+
+
 def test_slanted_area():
     c, s = math.cos(0.5), math.sin(0.5)
     area = [(2 + c * x - s * y, 1.5 + s * x + c * y) for x, y in

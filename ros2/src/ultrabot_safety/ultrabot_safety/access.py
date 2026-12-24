@@ -19,6 +19,8 @@ from xml.sax.saxutils import escape
 
 import sros2._utilities
 import sros2.keystore
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.serialization import Encoding, pkcs7
 
 PREFIX = '/ultrabot/'
 SAFETY_NODES = ('somanet_driver', 'safety_supervisor', 'command_arbitrator')
@@ -110,15 +112,22 @@ def make_keystore(directory):
 
 @contextlib.contextmanager
 def _sros2_with_new_cryptography():
-    """sros2 passes the curve as a class; newer releases of cryptography want an instance."""
-    original = sros2._utilities.ec
-    sros2._utilities.ec = types.SimpleNamespace(
-        SECP256R1=original.SECP256R1(),
-        generate_private_key=lambda curve, _=None: original.generate_private_key(curve))
+    """Let sros2 work with newer releases of cryptography than it was written for."""
+    utilities = sros2._utilities
+    ec, sign = utilities.ec, utilities._sign_bytes
+    # It passes the curve as a class; now an instance is wanted
+    utilities.ec = types.SimpleNamespace(
+        SECP256R1=ec.SECP256R1(),
+        generate_private_key=lambda curve, _=None: ec.generate_private_key(curve))
+    # On Humble it signs through functions of OpenSSL that are no longer offered
+    utilities._sign_bytes = lambda certificate, key, content: (
+        pkcs7.PKCS7SignatureBuilder().set_data(content)
+        .add_signer(certificate, key, hashes.SHA256())
+        .sign(Encoding.SMIME, [pkcs7.PKCS7Options.Text, pkcs7.PKCS7Options.DetachedSignature]))
     try:
         yield
     finally:
-        sros2._utilities.ec = original
+        utilities.ec, utilities._sign_bytes = ec, sign
 
 
 def main():

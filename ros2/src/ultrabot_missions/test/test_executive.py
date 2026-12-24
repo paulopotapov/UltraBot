@@ -109,6 +109,9 @@ def robot(tmp_path):
     robot = Robot(tmp_path)
     assert robot.spin(10, lambda: not robot.missions._why_not_move())
     yield robot
+    # Otherwise its latched messages reach the next test
+    for node in (robot.node, robot.missions):
+        node.destroy_node()
     rclpy.shutdown()
 
 
@@ -206,7 +209,7 @@ def test_pause_resume_cancel(robot):
 
 def test_coverage_is_measured_and_recorded(robot, tmp_path):
     assert robot.cover(SQUARE).accepted
-    assert robot.spin(2, lambda: robot.navigator.goals)
+    assert robot.spin(2, lambda: robot.navigator.goals), robot.missions._mission
     robot.navigator.result = 'succeeded'  # at the start of the first lane
     assert robot.spin(2, lambda: len(robot.navigator.goals) == 2)
     for i in range(20):
@@ -222,4 +225,5 @@ def test_no_velocity_no_release_no_emitter(robot):
     """The node must have no way to move the robot directly, release a stop or drive an emitter."""
     topics = {name for name, _ in robot.missions.get_publisher_names_and_types_by_node(
         'mission_executive', '/')}
-    assert topics == {'/mission_status', '/rosout', '/parameter_events'}
+    # Whether /rosout is listed depends on the version of ROS
+    assert topics - {'/rosout'} == {'/mission_status', '/parameter_events'}

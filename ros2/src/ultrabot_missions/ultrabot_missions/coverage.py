@@ -99,27 +99,56 @@ def plan(world, polygon, lane_width, shortest=0.2):
         inside = 0 <= row < allowed.shape[0] and 0 <= column < allowed.shape[1]
         return inside and allowed[row, column]
 
-    lanes, forward = [], True
     step = world.resolution / 2
-    for across in offsets:
+
+    def pieces_at(across):
+        """The stretches (across, from, to) that can be driven at this offset."""
         pieces, start, last = [], None, None
         for along in np.arange(u_min, u_max + step, step):
             if allowed_at(along, across):
                 start = along if start is None else start
                 last = along
             elif start is not None:
-                pieces.append((start, last))
+                pieces.append((across, start, last))
                 start = None
         if start is not None:
-            pieces.append((start, last))
-        pieces = [piece for piece in pieces if piece[1] - piece[0] >= shortest]
+            pieces.append((across, start, last))
+        return [piece for piece in pieces if piece[2] - piece[1] >= shortest]
+
+    chosen = [piece for across in offsets for piece in pieces_at(across)]
+
+    # Evenly spaced lanes miss what sticks out of the area, such as the space in front of a door.
+    # Add the stretch that covers most of what is left, until that is not worth a trip.
+    radius = lane_width / 2
+    target = Coverage(world, polygon, radius).target
+    target_u, target_v = c * x[target] + s * y[target], -s * x[target] + c * y[target]
+
+    def reach(piece):
+        beyond = np.maximum(np.maximum(piece[1] - target_u, target_u - piece[2]), 0)
+        return beyond ** 2 + (target_v - piece[0]) ** 2 <= radius ** 2
+
+    left = np.ones(target_u.shape, dtype=bool)
+    for piece in chosen:
+        left &= ~reach(piece)
+    others = [(piece, reach(piece)) for offset in np.arange(v_min, v_max + step, world.resolution)
+              for piece in pieces_at(offset)]
+    worth_it = 0.25 * math.pi * radius ** 2 / world.resolution ** 2
+    while others:
+        piece, cells = max(others, key=lambda other: int((other[1] & left).sum()))
+        if (cells & left).sum() < worth_it:
+            break
+        chosen.append(piece)
+        left &= ~cells
+
+    lanes, forward = [], True
+    for offset in sorted({piece[0] for piece in chosen}):
+        row = sorted(piece[1:] for piece in chosen if piece[0] == offset)
         if not forward:
-            pieces = [(b, a) for a, b in reversed(pieces)]
-        for a, b in pieces:
-            lanes.append(((float(c * a - s * across), float(s * a + c * across)),
-                          (float(c * b - s * across), float(s * b + c * across))))
-        if pieces:
-            forward = not forward
+            row = [(b, a) for a, b in reversed(row)]
+        for a, b in row:
+            lanes.append(((float(c * a - s * offset), float(s * a + c * offset)),
+                          (float(c * b - s * offset), float(s * b + c * offset))))
+        forward = not forward
     return lanes
 
 
