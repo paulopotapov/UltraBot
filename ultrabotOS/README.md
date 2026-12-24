@@ -84,7 +84,7 @@ development certificate. `operator` and `viewer` have their own password files.
 
 ## Demonstration
 
-`scripts/scenario-rollout.sh 10` was run on 24 December 2026. Raw result: `benchmarks/results/scenario-rollout-20261224T044852Z.json`.
+`scripts/scenario-rollout.sh 10` was run on 24 December 2026. Raw result: `benchmarks/results/scenario-rollout-20261224T131310Z.json`.
 
 | Check | Result | What was observed |
 | --- | --- | --- |
@@ -95,7 +95,7 @@ development certificate. `operator` and `viewer` have their own password files.
 | 1.2.0 stops and is rolled back | Passed | rolled_back: rollout stopped: 1 failed, more than max_failures 0; release quarantined; 1 back on the previous version |
 | canary rolled back on the device | Passed | ubot-001 rolled_back: critical service nav-core is STARTING (FAIL route planner self-check failed (defect built into lab release 1.2.0)) after 12000 ms; version 1.1.0 is running |
 | other devices untouched | Passed | 9 skipped |
-| 1.2.0 is quarantined | Passed | quarantined: deployment 299f41e7-f820-4622-a28e-74e6363d2d3c: 1 failed, more than max_failures 0 |
+| 1.2.0 is quarantined | Passed | quarantined: deployment cc8f389b-46eb-4138-9b4f-c56a3cc7147c: 1 failed, more than max_failures 0 |
 | all devices healthy on 1.1.0 after the rollback | Passed | 10 x 1.1.0 healthy |
 | canary's current link | Passed | ubot-001: releases/1.1.0 |
 
@@ -103,24 +103,24 @@ development certificate. `operator` and `viewer` have their own password files.
 
 ## Measured results
 
-Machine: GitHub Codespace, 4 cores of an AMD EPYC 7763 64-Core Processor, 16 GB memory, Linux 6.8.0-1073-azure. The server and all robots share it, so there is no real network distance. Every figure comes from the named file in `benchmarks/results/`.
+Machine: GitHub Actions runner, 4 cores of an AMD EPYC 9V74 80-Core Processor, 16 GB memory, Linux 7.0.0-1020-azure. All measured on 24 December 2026 at commit `05bb467`, in [this run](https://github.com/paulopotapov/UltraBot/actions/runs/51591501498), unless stated. The server and all robots share it, so there is no real network distance. Every figure comes from the named file in `benchmarks/results/`.
 
 ### Reliability experiments
 
-100 runs, 100 passed. File: `server-snapshot-20261224T045424Z.json`.
+100 runs, 100 passed. File: `server-snapshot-20261224T131830Z.json`.
 
 | Fault | Passed | Detected, median | Detected, slowest | Recovered, median | Recovered, slowest |
 | --- | --- | --- | --- | --- | --- |
-| `corrupted_artifact` | 10 of 10 | 71 ms | 89 ms | 1.06 s | 1.95 s |
-| `cpu_stress` | 10 of 10 | 1.57 s | 2.19 s | 2.58 s | 3.21 s |
-| `failed_startup` | 10 of 10 | 1.12 s | 1.12 s | 5.59 s | 5.89 s |
-| `memory_pressure` | 10 of 10 | 1.12 s | 1.62 s | 1.11 s | 1.61 s |
-| `network_delay` | 10 of 10 | 2.05 s | 2.20 s | 1.64 s | 1.79 s |
-| `network_loss` | 10 of 10 | 3.30 s | 6.24 s | 1.03 s | 1.78 s |
-| `process_hang` | 10 of 10 | 3.23 s | 3.47 s | 287 ms | 330 ms |
-| `process_kill` | 10 of 10 | 1 ms | 2 ms | 447 ms | 535 ms |
-| `sensor_disconnect` | 10 of 10 | 138 ms | 193 ms | 145 ms | 200 ms |
-| `server_interruption` | 10 of 10 | Not measured | Not measured | 4.24 s | 4.71 s |
+| `corrupted_artifact` | 10 of 10 | 28 ms | 100 ms | 178 ms | 1.99 s |
+| `cpu_stress` | 10 of 10 | 1.74 s | 2.56 s | 1.61 s | 2.10 s |
+| `failed_startup` | 10 of 10 | 106 ms | 243 ms | 4.73 s | 5.15 s |
+| `memory_pressure` | 10 of 10 | 1.26 s | 2.08 s | 1.02 s | 2.00 s |
+| `network_delay` | 10 of 10 | 1.91 s | 2.23 s | 1.36 s | 1.69 s |
+| `network_loss` | 10 of 10 | 3.48 s | 6.32 s | 400 ms | 1.68 s |
+| `process_hang` | 10 of 10 | 3.14 s | 3.50 s | 278 ms | 321 ms |
+| `process_kill` | 10 of 10 | 1 ms | 2 ms | 422 ms | 597 ms |
+| `sensor_disconnect` | 10 of 10 | 145 ms | 192 ms | 152 ms | 274 ms |
+| `server_interruption` | 10 of 10 | Not measured | Not measured | 4.01 s | 4.93 s |
 
 Detection counts from the fault. Recovery counts from detection, and for faults that last a set time (CPU, memory, delay, network loss, sensor disconnect) from the end of the fault.
 `server_interruption` counts from the server's return until every robot is connected again. "Not measured" means that the figure does not exist for that kind.
@@ -129,29 +129,29 @@ Detection counts from the fault. Recovery counts from detection, and for faults 
 
 | Measure | Result |
 | --- | --- |
-| Mean recovery time, all kinds, without the set duration of the faults that have one | 2.20 s over 100 runs |
-| Mean time from the start of the fault to recovery, all kinds | 8.31 s over 100 runs |
+| Mean recovery time, all kinds, without the set duration of the faults that have one | 1.81 s over 100 runs |
+| Mean time from the start of the fault to recovery, all kinds | 7.92 s over 100 runs |
 | Runs that did not recover | 0 |
 | Commands that succeeded | 20 of 21 (95.2%) |
 | Deployments that succeeded | 2 of 3 (66.7%); the other one was the defective release |
 | Rollbacks on a robot that succeeded | 11 of 11 (100.0%) |
-| Size of `ultrabotos-server` image | 52.0 MB |
-| Size of `ultrabotos-device` image | 207.6 MB |
+| Size of `ultrabotos-server` image | 36.4 MB |
+| Size of `ultrabotos-device` image | 141.4 MB |
 
 ### Fleet size
 
-File: `scale-20261224T014126Z.json`. **100 robots is the largest size tested**, not a measured limit. This run used an earlier build of the same day (its commit is in the file); later changes touched the overview counts and a database setting.
+File: `scale-20261224T132516Z.json`. **100 robots is the largest size tested**, not a measured limit.
 
 | Robots | Healthy | CPU of the whole machine | Round trip, median | Round trip, 95th percentile | Memory per robot | Update |
 | --- | --- | --- | --- | --- | --- | --- |
-| 10 | 10 | 11% | 0.55 ms | 1.37 ms | 10.0 MB | 4 robots in 5.4 s |
-| 20 | 20 | 11% | 0.28 ms | 0.34 ms | 9.5 MB | 10 robots in 11.2 s |
-| 40 | 40 | 18% | 0.28 ms | 0.43 ms | 9.6 MB | 20 robots in 21.7 s |
-| 60 | 60 | 21% | 0.30 ms | 0.52 ms | 10.0 MB | 20 robots in 22.4 s |
-| 80 | 80 | 25% | 0.33 ms | 0.62 ms | 9.7 MB | 20 robots in 22.1 s |
-| 100 | 100 | 35% | 0.35 ms | 0.80 ms | 10.5 MB | 20 robots in 22.4 s |
+| 10 | 10 | 5% | 0.31 ms | 0.44 ms | 6.4 MB | 4 robots in 3.7 s |
+| 20 | 20 | 10% | 0.31 ms | 0.48 ms | 6.9 MB | 10 robots in 7.3 s |
+| 40 | 40 | 13% | 0.28 ms | 0.43 ms | 7.3 MB | 20 robots in 15.2 s |
+| 60 | 60 | 18% | 0.23 ms | 0.36 ms | 7.5 MB | 20 robots in 15.8 s |
+| 80 | 80 | 15% | 0.36 ms | 0.82 ms | 7.6 MB | 20 robots in 16.1 s |
+| 100 | 100 | 21% | 0.28 ms | 0.46 ms | 7.5 MB | 20 robots in 15.3 s |
 
-CPU use with 10 robots over 15 seconds, as a share of one core (`benchmarks/results/cpu-20261224.json`): the server used 1.5% and all agents together 1.8% without API load. With one client requesting the overview as fast as it could (1025 requests in 17 seconds), the server used 28.4%. No CPU bottleneck was visible at this load. A function-level profile was not obtained, because the binaries have no symbols, and no performance work was done from it.
+An earlier build was measured in a GitHub Codespace (4 cores of an AMD EPYC 7763). CPU use with 10 robots over 15 seconds, as a share of one core (`benchmarks/results/cpu-20261224.json`): the server used 1.5% and all agents together 1.8% without API load. With one client requesting the overview as fast as it could (1025 requests in 17 seconds), the server used 28.4%. No CPU bottleneck was visible at this load. A function-level profile was not obtained, because the binaries have no symbols, and no performance work was done from it.
 
 ![A lab run with its evidence](docs/screenshots/lab-run.png)
 
@@ -159,18 +159,20 @@ CPU use with 10 robots over 15 seconds, as a share of one core (`benchmarks/resu
 
 | Suite | Result on the final code |
 | --- | --- |
-| Agent and supervisor (C++) | 203 tests, 0 failed: 197 in the normal build and 6 inside a container |
+| Agent and supervisor (C++) | 219 tests, 0 failed: 213 in the normal build and 6 inside a container |
 | Server (Go, with race detector and PostgreSQL) | All 8 packages with tests passed |
-| Dashboard against a mocked API (Playwright) | 64 passed; 4 picture jobs skipped by default |
+| Dashboard against a mocked API (Playwright) | 73 passed; 4 picture jobs skipped by default |
 | Dashboard against the running server | 11 passed: 8 workflow tests and 3 picture jobs |
-| System failure scenarios | 10 of 10 passed, `system-tests-20261224T045738Z.json` |
+| System failure scenarios | 10 of 10 passed, `system-tests-20261224T132023Z.json` |
 | Shell scripts, Compose file, CI file and alert rules | Passed |
 
-The system scenarios are: corrupted package, disconnect during deployment, failing health checks, invalid signature, network interruption, persistence after full restart, repeated crashes, restart during installation, server killed during rollout, unregistered device.
+The first three rows and the last come from the [test run](https://github.com/paulopotapov/UltraBot/actions/runs/51591502964) of the same commit.
 
-The agent and supervisor suite also passed with AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer. ThreadSanitizer reports inside the system's gRPC and OpenSSL libraries are suppressed.
+The system scenarios are: corrupted package, disconnect during deployment, failing health checks, invalid signature, network interruption, persistence after full restart, repeated crashes, restart during installation (in this run the robot was still downloading when it was stopped), server killed during rollout, unregistered device.
+
+The agent and supervisor suite also passed with AddressSanitizer and UndefinedBehaviorSanitizer, and an earlier build with ThreadSanitizer. ThreadSanitizer reports inside the system's gRPC and OpenSSL libraries are suppressed.
 A separate review by AI agents confirmed 31 defects, which were corrected with regression tests. No human has reviewed the code.
-The commit ids recorded in the result files are from before the history was rewritten for publication, so they cannot be looked up here.
+Result files older than 24 December 2026, 13:00 UTC name commits from before the history was rewritten for publication, so those cannot be looked up here.
 Earlier runs, including two system tests that failed because of a mistake in the test script, are kept in `benchmarks/results/`.
 
 ```bash
@@ -181,7 +183,7 @@ tests/system/run.sh                                    # failure scenarios on th
 scripts/lint.sh && observability/check.sh
 ```
 
-The [CI workflow](../.github/workflows/ultrabotos.yml) runs these checks on every push that changes ultrabotOS, including the whole platform in containers.
+The [CI workflow](../.github/workflows/ultrabotos.yml) runs these checks on every push that changes ultrabotOS, including the whole platform in containers. Started by hand with `measure`, it also repeats the measurements above and keeps the raw files.
 
 ## Security
 
@@ -198,7 +200,9 @@ The [CI workflow](../.github/workflows/ultrabotos.yml) runs these checks on ever
 - **The existing ROS 2 nodes are not part of the fleet.** At `da4ff18` they do not build on ROS 2 Jazzy: SOEM is not found and there are compile errors. `tests/ros2/run.sh` reproduces this.
 - **Containers share one kernel and clock.** They are separate in files, processes, network and limits, but they are not separate machines.
 - **x86-64 only.** ARM was not built or tested.
-- **One server process,** without high availability, tested backups or certificate renewal. A robot with an expired certificate must enrol again.
+- **One server process,** without high availability or tested backups.
+- **Certificates are renewed by hand.** An alert warns 30 days before one ends. The server's is replaced by a script; a robot needs a new enrolment token.
+- **Alerts appear only in the dashboard and in Prometheus.** No e-mail or message is sent.
 - **Short faults:** each experiment lasts seconds, with ten runs per kind. The figures do not predict long-term availability.
 - **A frozen service counts as available until the health checks notice it,** so its availability figure is slightly too high.
 - **No hosted demo.** The dashboard is reachable through a private port of the development Codespace only.

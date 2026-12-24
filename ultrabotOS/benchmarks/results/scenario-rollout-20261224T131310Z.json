@@ -1,0 +1,363 @@
+{
+  "command": "scripts/scenario-rollout.sh 10",
+  "started_at": "2026-12-24T13:11:55Z",
+  "commit": "05bb467b4dee9909fe28a51ff85fe1ddac17f21f",
+  "uncommitted_files": 0,
+  "machine": {
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cpus": 4,
+    "mem_total_mb": 15983,
+    "kernel": "7.0.0-1020-azure",
+    "docker": "28.0.4"
+  },
+  "images": {
+    "server": "sha256:2e4742e58ddffb6de3769ea156bc2dc76e33cc5e5f1b4dd55db827def817b78f",
+    "device": "sha256:f5a1fb4dc49a62fd1be8da03e50b32e806f1d35e34e721f81f015f701ea8685d"
+  },
+  "devices": 10,
+  "checks": [
+    {
+      "name": "baseline",
+      "passed": true,
+      "detail": "10 devices healthy on 1.0.0"
+    },
+    {
+      "name": "1.1.0 succeeds everywhere",
+      "passed": true,
+      "detail": "succeeded, 10 of 10 targets"
+    },
+    {
+      "name": "canary first",
+      "passed": true,
+      "detail": "the other targets started after the canary had finished"
+    },
+    {
+      "name": "fleet healthy on 1.1.0",
+      "passed": true,
+      "detail": "10 devices"
+    },
+    {
+      "name": "1.2.0 stops and is rolled back",
+      "passed": true,
+      "detail": "rolled_back: rollout stopped: 1 failed, more than max_failures 0; release quarantined; 1 back on the previous version"
+    },
+    {
+      "name": "canary rolled back on the device",
+      "passed": true,
+      "detail": "ubot-001 rolled_back: critical service nav-core is STARTING (FAIL route planner self-check failed (defect built into lab release 1.2.0)) after 12000 ms; version 1.1.0 is running"
+    },
+    {
+      "name": "other devices untouched",
+      "passed": true,
+      "detail": "9 skipped"
+    },
+    {
+      "name": "1.2.0 is quarantined",
+      "passed": true,
+      "detail": "quarantined: deployment cc8f389b-46eb-4138-9b4f-c56a3cc7147c: 1 failed, more than max_failures 0"
+    },
+    {
+      "name": "all devices healthy on 1.1.0 after the rollback",
+      "passed": true,
+      "detail": "10 x 1.1.0 healthy"
+    },
+    {
+      "name": "canary's current link",
+      "passed": true,
+      "detail": "ubot-001: releases/1.1.0"
+    }
+  ],
+  "passed": true,
+  "deployments": [
+    {
+      "id": "0fc9f1ce-9dbc-4807-b6d6-837f81b2e765",
+      "version": "1.1.0",
+      "strategy": "canary",
+      "state": "succeeded",
+      "state_reason": "10 updated",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 3,
+        "max_failures": 0,
+        "health_timeout_ms": 20000,
+        "soak_ms": 5000,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-24T13:12:24.286082Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-24T13:12:24.286082Z",
+      "finished_at": "2026-12-24T13:12:53.566249Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-001",
+          "state": "succeeded",
+          "wave": 0,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2597474,
+          "bytes_total": 2597474,
+          "started_at": "2026-12-24T13:12:24.290683Z",
+          "finished_at": "2026-12-24T13:12:27.742542Z"
+        },
+        {
+          "device_id": "ubot-002",
+          "state": "succeeded",
+          "wave": 1,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2597474,
+          "bytes_total": 2597474,
+          "started_at": "2026-12-24T13:12:32.808698Z",
+          "finished_at": "2026-12-24T13:12:36.243641Z"
+        },
+        {
+          "device_id": "ubot-003",
+          "state": "succeeded",
+          "wave": 1,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2597474,
+          "bytes_total": 2597474,
+          "started_at": "2026-12-24T13:12:32.808698Z",
+          "finished_at": "2026-12-24T13:12:36.26201Z"
+        },
+        {
+          "device_id": "ubot-004",
+          "state": "succeeded",
+          "wave": 1,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2597474,
+          "bytes_total": 2597474,
+          "started_at": "2026-12-24T13:12:32.808698Z",
+          "finished_at": "2026-12-24T13:12:36.199364Z"
+        },
+        {
+          "device_id": "ubot-005",
+          "state": "succeeded",
+          "wave": 2,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2597474,
+          "bytes_total": 2597474,
+          "started_at": "2026-12-24T13:12:41.308272Z",
+          "finished_at": "2026-12-24T13:12:44.814905Z"
+        },
+        {
+          "device_id": "ubot-006",
+          "state": "succeeded",
+          "wave": 2,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2597474,
+          "bytes_total": 2597474,
+          "started_at": "2026-12-24T13:12:41.308272Z",
+          "finished_at": "2026-12-24T13:12:44.845393Z"
+        },
+        {
+          "device_id": "ubot-007",
+          "state": "succeeded",
+          "wave": 2,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2597474,
+          "bytes_total": 2597474,
+          "started_at": "2026-12-24T13:12:41.308272Z",
+          "finished_at": "2026-12-24T13:12:44.856523Z"
+        },
+        {
+          "device_id": "ubot-008",
+          "state": "succeeded",
+          "wave": 3,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2597474,
+          "bytes_total": 2597474,
+          "started_at": "2026-12-24T13:12:50.058671Z",
+          "finished_at": "2026-12-24T13:12:53.56564Z"
+        },
+        {
+          "device_id": "ubot-009",
+          "state": "succeeded",
+          "wave": 3,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2597474,
+          "bytes_total": 2597474,
+          "started_at": "2026-12-24T13:12:50.058671Z",
+          "finished_at": "2026-12-24T13:12:53.564212Z"
+        },
+        {
+          "device_id": "ubot-010",
+          "state": "succeeded",
+          "wave": 3,
+          "from_version": "1.0.0",
+          "attempts": 1,
+          "message": "version 1.1.0 is running",
+          "bytes_done": 2597474,
+          "bytes_total": 2597474,
+          "started_at": "2026-12-24T13:12:50.058671Z",
+          "finished_at": "2026-12-24T13:12:53.520925Z"
+        }
+      ]
+    },
+    {
+      "id": "cc8f389b-46eb-4138-9b4f-c56a3cc7147c",
+      "version": "1.2.0",
+      "strategy": "canary",
+      "state": "rolled_back",
+      "state_reason": "rollout stopped: 1 failed, more than max_failures 0; release quarantined; 1 back on the previous version",
+      "config": {
+        "canary_count": 1,
+        "concurrency": 3,
+        "max_failures": 0,
+        "health_timeout_ms": 12000,
+        "soak_ms": 5000,
+        "max_retries": 0,
+        "offline_wait_ms": 60000,
+        "force": false
+      },
+      "created_by": "admin",
+      "created_at": "2026-12-24T13:12:53.888264Z",
+      "scheduled_at": null,
+      "started_at": "2026-12-24T13:12:53.888264Z",
+      "finished_at": "2026-12-24T13:13:09.522323Z",
+      "experiment_id": null,
+      "targets": [
+        {
+          "device_id": "ubot-001",
+          "state": "rolled_back",
+          "wave": 0,
+          "from_version": "1.1.0",
+          "attempts": 1,
+          "message": "critical service nav-core is STARTING (FAIL route planner self-check failed (defect built into lab release 1.2.0)) after 12000 ms; version 1.1.0 is running",
+          "bytes_done": 2597551,
+          "bytes_total": 2597551,
+          "started_at": "2026-12-24T13:12:53.893467Z",
+          "finished_at": "2026-12-24T13:13:09.515311Z"
+        },
+        {
+          "device_id": "ubot-002",
+          "state": "skipped",
+          "wave": 1,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-24T13:13:09.517284Z"
+        },
+        {
+          "device_id": "ubot-003",
+          "state": "skipped",
+          "wave": 1,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-24T13:13:09.517284Z"
+        },
+        {
+          "device_id": "ubot-004",
+          "state": "skipped",
+          "wave": 1,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-24T13:13:09.517284Z"
+        },
+        {
+          "device_id": "ubot-005",
+          "state": "skipped",
+          "wave": 2,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-24T13:13:09.517284Z"
+        },
+        {
+          "device_id": "ubot-006",
+          "state": "skipped",
+          "wave": 2,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-24T13:13:09.517284Z"
+        },
+        {
+          "device_id": "ubot-007",
+          "state": "skipped",
+          "wave": 2,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-24T13:13:09.517284Z"
+        },
+        {
+          "device_id": "ubot-008",
+          "state": "skipped",
+          "wave": 3,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-24T13:13:09.517284Z"
+        },
+        {
+          "device_id": "ubot-009",
+          "state": "skipped",
+          "wave": 3,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-24T13:13:09.517284Z"
+        },
+        {
+          "device_id": "ubot-010",
+          "state": "skipped",
+          "wave": 3,
+          "from_version": "1.1.0",
+          "attempts": 0,
+          "message": "the rollout was stopped",
+          "bytes_done": 0,
+          "bytes_total": 0,
+          "started_at": null,
+          "finished_at": "2026-12-24T13:13:09.517284Z"
+        }
+      ]
+    }
+  ]
+}
