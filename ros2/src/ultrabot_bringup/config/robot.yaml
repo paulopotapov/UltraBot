@@ -1,0 +1,23 @@
+# Parameters of the agv-platform nodes for a virtual robot.
+# distance_wheels, wheel_diameter: from agv-platform/Navigation/config/robot_config.yaml.
+# The supervisor takes its limits from its own certified file, never from here.
+somanet_driver:
+  ros__parameters:
+    ethercat_interface: virtual   # a name only: no EtherCAT code runs in the virtual robot
+    distance_wheels: 0.5
+    wheel_diameter: 0.17
+    max_linear_vel: 1.0
+    max_angular_vel: 1.0
+    odom_frame_id: odom
+    child_frame_id: base_link
+    publish_tf: false             # wheel_odometry publishes it
+
+virtual_sensors:
+  ros__parameters:
+    wheel_separation: 0.5
+    wheel_diameter: 0.17
+
+wheel_odometry:
+  ros__parameters:
+    wheel_separation: 0.5
+    wheel_diameter: 0.17

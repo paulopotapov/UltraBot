@@ -1,0 +1,8 @@
+# Tests of agv-platform that fail on the unmodified code. scripts/check_results.py accepts these and
+# no others, and also fails when one of them starts to pass: then delete its line.
+#
+# The test expects one polarity convention and the code implements another. Which one matches the
+# real wheels can only be settled on the robot.
+somanet CommandLimiterTest.AppliesClampingAndWheelPolarities
+# The PIN is refused, but the audit log does not get the words "Unauthorized access".
+somanet MaintenanceModeSafetyTest.InvalidPinDeniesMaintenanceAccess

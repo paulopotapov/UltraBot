@@ -1,0 +1,170 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: UltraBot <noreply@example.invalid>
+Date: Thu, 24 Dec 2026 13:43:56 +0000
+Subject: [PATCH 1/6] build: declare the dependencies the sources already use
+
+rclcpp_lifecycle and lifecycle_msgs were used but not declared, std::optional
+needs C++17, and a missing SOEM broke the configuration of every target. SOEM
+is now looked up where version 1.4 installs it, and without it only the
+EtherCAT executable is left out. No source file changes.
+---
+ CMakeLists.txt | 56 +++++++++++++++++++++++---------------------------
+ package.xml    |  6 ++++--
+ 2 files changed, 30 insertions(+), 32 deletions(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index fc6b205..b5d97d8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,9 +1,9 @@
+ cmake_minimum_required(VERSION 3.8)
+ project(somanet)
+ 
+-# Default to C++14
+ if(NOT CMAKE_CXX_STANDARD)
+-  set(CMAKE_CXX_STANDARD 14)
++  set(CMAKE_CXX_STANDARD 17)
++  set(CMAKE_CXX_STANDARD_REQUIRED ON)
+ endif()
+ 
+ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+@@ -18,6 +18,7 @@ find_package(image_transport REQUIRED)
+ find_package(OpenCV REQUIRED)
+ find_package(rclcpp REQUIRED)
+ find_package(rclcpp_lifecycle REQUIRED)
++find_package(lifecycle_msgs REQUIRED)
+ find_package(rclpy REQUIRED)
+ find_package(std_msgs REQUIRED)
+ find_package(geometry_msgs REQUIRED)
+@@ -37,7 +38,7 @@ find_package(yaml-cpp REQUIRED)  # YAML configuration parsing
+ # Try to find SOEM (EtherCAT library)
+ # Note: SOEM may not have a proper CMake config, so we try multiple approaches
+ find_path(SOEM_INCLUDE_DIR
+-  NAMES soem/ethercattype.h
++  NAMES ethercattype.h
+   PATHS
+     /usr/local/include
+     /usr/include
+@@ -57,8 +58,8 @@ if(SOEM_INCLUDE_DIR AND SOEM_LIBRARY)
+   message(STATUS "Found SOEM: ${SOEM_LIBRARY}")
+   message(STATUS "SOEM include dir: ${SOEM_INCLUDE_DIR}")
+ else()
+-  message(WARNING "SOEM not found - EtherCAT functionality may not work")
+-  message(WARNING "Install with: sudo apt-get install ros-${ROS_DISTRO}-soem")
++  message(WARNING "SOEM not found - 'main' (the EtherCAT driver) is NOT built")
++  set(SOEM_INCLUDE_DIR "")
+ endif()
+ 
+ # Include directories
+@@ -69,29 +70,18 @@ include_directories(
+ )
+ 
+ # Build modular library components
+-add_library(ethercat_driver_lib
+-  src/ethercat_driver.cpp
+-)
+-
+-# Link SOEM library if found
+-if(SOEM_LIBRARY)
+-  target_link_libraries(ethercat_driver_lib
+-    ${SOEM_LIBRARY}
+-    pthread
++if(SOEM_INCLUDE_DIR AND SOEM_LIBRARY)
++  add_library(ethercat_driver_lib
++    src/ethercat_driver.cpp
+   )
+-else()
+-  target_link_libraries(ethercat_driver_lib
+-    pthread
++  target_link_libraries(ethercat_driver_lib ${SOEM_LIBRARY} pthread)
++  ament_target_dependencies(ethercat_driver_lib
++    rclcpp
++    std_msgs
++    geometry_msgs
+   )
+ endif()
+ 
+-# Add ROS2 dependencies to ethercat_driver_lib
+-ament_target_dependencies(ethercat_driver_lib
+-  rclcpp
+-  std_msgs
+-  geometry_msgs
+-)
+-
+ add_library(odometry_calculator_lib
+   src/odometry_calculator.cpp
+ )
+@@ -128,11 +118,14 @@ ament_target_dependencies(somanet_driver_lib
+ )
+ 
+ # Build main executable
+-add_executable(main src/main.cpp)
+-target_link_libraries(main
+-  somanet_driver_lib
+-  ethercat_driver_lib
+-)
++if(TARGET ethercat_driver_lib)
++  add_executable(main src/main.cpp)
++  target_link_libraries(main
++    somanet_driver_lib
++    ethercat_driver_lib
++  )
++  install(TARGETS main DESTINATION lib/${PROJECT_NAME})
++endif()
+ 
+ # Build teleop_joy executable
+ add_executable(teleop_joy src/teleop_joy.cpp)
+@@ -164,6 +157,8 @@ add_executable(safety_supervisor_node
+ )
+ ament_target_dependencies(safety_supervisor_node
+   rclcpp
++  rclcpp_lifecycle
++  lifecycle_msgs
+   ament_index_cpp
+   geometry_msgs
+   nav_msgs
+@@ -180,6 +175,8 @@ target_link_libraries(safety_supervisor_node
+ add_executable(command_arbitrator_node src/command_arbitrator_node.cpp)
+ ament_target_dependencies(command_arbitrator_node
+   rclcpp
++  rclcpp_lifecycle
++  lifecycle_msgs
+   geometry_msgs
+   std_msgs
+   diagnostic_msgs
+@@ -187,7 +184,6 @@ ament_target_dependencies(command_arbitrator_node
+ 
+ # Install executables
+ install(TARGETS
+-  main
+   teleop_joy
+   object_segmentation_node
+   safety_supervisor_node
+diff --git a/package.xml b/package.xml
+index 7dae65b..fcc5879 100644
+--- a/package.xml
++++ b/package.xml
+@@ -12,11 +12,13 @@
+   <buildtool_depend>ament_cmake</buildtool_depend>
+ 
+   <depend>rclcpp</depend>
++  <depend>rclcpp_lifecycle</depend>
++  <depend>lifecycle_msgs</depend>
+   <depend>rclpy</depend>
+   <depend>ament_index_cpp</depend>
+   <depend>cv_bridge</depend>
+   <depend>image_transport</depend>
+-  <depend>opencv2</depend>
++  <depend>libopencv-dev</depend>
+   <depend>std_msgs</depend>
+   <depend>geometry_msgs</depend>
+   <depend>nav_msgs</depend>
+@@ -35,7 +37,7 @@
+   
+   <!-- Dependencies for certified parameter validation (ISO 13849-1 §5.2.2) -->
+   <depend>libssl-dev</depend>
+-  <depend>libyaml-cpp-dev</depend>
++  <depend>yaml-cpp</depend>
+ 
+   <test_depend>ament_lint_auto</test_depend>
+   <test_depend>ament_lint_common</test_depend>

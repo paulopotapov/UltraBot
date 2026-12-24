@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>ultrabot_missions</name>
+  <version>0.1.0</version>
+  <description>Accepts or refuses missions, plans coverage and runs it through Nav2. Drives no emitter.</description>
+  <maintainer email="noreply@example.invalid">UltraBot</maintainer>
+  <license>Proprietary</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>ament_cmake_python</buildtool_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>ultrabot_interfaces</exec_depend>
+  <exec_depend>ultrabot_navigation</exec_depend>
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>launch_testing_ament_cmake</test_depend>
+  <test_depend>ultrabot_safety</test_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

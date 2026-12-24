@@ -1,0 +1,86 @@
+<?xml version="1.0"?>
+<!-- What only the simulator needs: ideal wheel motors, lidar, IMU and the true position. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="frictionless" params="link">
+    <gazebo reference="${link}">
+      <mu1>0.0</mu1>
+      <mu2>0.0</mu2>
+    </gazebo>
+  </xacro:macro>
+  <xacro:frictionless link="front_caster_link"/>
+  <xacro:frictionless link="rear_caster_link"/>
+  <xacro:macro name="wheel_motor" params="side">
+    <gazebo reference="${side}_wheel_link">
+      <mu1>1.0</mu1>
+      <mu2>1.0</mu2>
+    </gazebo>
+    <gazebo>
+      <plugin filename="gz-sim-joint-controller-system" name="gz::sim::systems::JointController">
+        <joint_name>${side}_wheel_joint</joint_name>
+        <topic>sim/${side}_wheel_velocity</topic>
+      </plugin>
+    </gazebo>
+  </xacro:macro>
+  <xacro:wheel_motor side="left"/>
+  <xacro:wheel_motor side="right"/>
+
+  <gazebo>
+    <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
+      <topic>joint_states</topic>
+      <update_rate>50</update_rate>
+      <joint_name>left_wheel_joint</joint_name>
+      <joint_name>right_wheel_joint</joint_name>
+    </plugin>
+    <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+      <odom_frame>world</odom_frame>
+      <robot_base_frame>base_link</robot_base_frame>
+      <odom_topic>sim/ground_truth</odom_topic>
+      <odom_publish_frequency>20</odom_publish_frequency>
+      <tf_topic>sim/ground_truth_tf</tf_topic>
+    </plugin>
+  </gazebo>
+
+  <gazebo reference="lidar_link">
+    <sensor name="lidar" type="gpu_lidar">
+      <topic>scan</topic>
+      <gz_frame_id>lidar_link</gz_frame_id>
+      <update_rate>${g['lidar_rate']['value']}</update_rate>
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>${g['lidar_samples']['value']}</samples>
+            <min_angle>${-pi}</min_angle>
+            <max_angle>${pi - 2 * pi / g['lidar_samples']['value']}</max_angle>
+          </horizontal>
+        </scan>
+        <range>
+          <min>${g['lidar_range_min']['value']}</min>
+          <max>${g['lidar_range_max']['value']}</max>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>${g['lidar_noise']['value']}</stddev>
+        </noise>
+      </lidar>
+    </sensor>
+  </gazebo>
+  <gazebo reference="imu_link">
+    <sensor name="imu" type="imu">
+      <topic>imu</topic>
+      <gz_frame_id>imu_link</gz_frame_id>
+      <always_on>true</always_on>
+      <update_rate>${g['imu_rate']['value']}</update_rate>
+      <imu>
+        <angular_velocity>
+          <z>
+            <noise type="gaussian">
+              <mean>0.0</mean>
+              <stddev>${g['imu_yaw_rate_noise']['value']}</stddev>
+            </noise>
+          </z>
+        </angular_velocity>
+      </imu>
+    </sensor>
+  </gazebo>
+</robot>

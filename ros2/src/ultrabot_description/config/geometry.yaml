@@ -1,0 +1,22 @@
+# Every number that describes the robot, and where it comes from. ASSUMED means that nobody has
+# measured it: it is only there so that a simulation can run, and it says nothing about the real
+# robot. Replace value and source together, once measured. Metres, kilograms.
+wheel_separation: {value: 0.5, source: agv-platform/Navigation/config/robot_config.yaml}
+wheel_diameter: {value: 0.17, source: agv-platform/Navigation/config/robot_config.yaml}
+wheel_width: {value: 0.04, source: ASSUMED}
+wheel_mass: {value: 2.0, source: ASSUMED}
+body_length: {value: 0.6, source: ASSUMED}
+body_width: {value: 0.44, source: ASSUMED}
+body_height: {value: 0.25, source: ASSUMED}
+body_clearance: {value: 0.05, source: ASSUMED}
+body_mass: {value: 40.0, source: ASSUMED}
+caster_offset: {value: 0.24, source: ASSUMED}
+lidar_x: {value: 0.0, source: ASSUMED}
+lidar_z: {value: 0.35, source: ASSUMED}
+lidar_samples: {value: 360, source: ASSUMED}
+lidar_rate: {value: 10, source: ASSUMED}
+lidar_range_min: {value: 0.1, source: ASSUMED}
+lidar_range_max: {value: 12.0, source: ASSUMED}
+lidar_noise: {value: 0.01, source: ASSUMED}
+imu_rate: {value: 50, source: ASSUMED}
+imu_yaw_rate_noise: {value: 0.002, source: ASSUMED}

@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: UltraBot <noreply@example.invalid>
+Date: Thu, 24 Dec 2026 13:43:56 +0000
+Subject: [PATCH 4/6] fix(build): object segmentation on Humble and Jazzy
+
+The headers of cv_bridge and image_transport end in .hpp on Jazzy, image_transport has no subscribe()
+with those arguments, and std::max mixed two types. The free function also
+avoids shared_from_this() in a constructor, which throws at run time.
+---
+ src/object_segmentation_node.cpp | 15 +++++++++++----
+ 1 file changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/src/object_segmentation_node.cpp b/src/object_segmentation_node.cpp
+index dd02496..478e81f 100644
+--- a/src/object_segmentation_node.cpp
++++ b/src/object_segmentation_node.cpp
+@@ -16,8 +16,16 @@
+ #include <vision_msgs/msg/detection2_d.hpp>
+ #include <vision_msgs/msg/detection2_d_array.hpp>
+ #include <vision_msgs/msg/object_hypothesis_with_pose.hpp>
++#if __has_include(<cv_bridge/cv_bridge.hpp>)
++#include <cv_bridge/cv_bridge.hpp>
++#else
+ #include <cv_bridge/cv_bridge.h>
++#endif
++#if __has_include(<image_transport/image_transport.hpp>)
++#include <image_transport/image_transport.hpp>
++#else
+ #include <image_transport/image_transport.h>
++#endif
+ #include <opencv2/imgproc.hpp>
+ 
+ namespace somanet
+@@ -58,9 +66,8 @@ public:
+     validateAndClampParameters();
+ 
+     auto sensor_qos = rclcpp::SensorDataQoS();
+-    image_transport::ImageTransport it(shared_from_this());
+-    depth_sub_ = it.subscribe(
+-      depth_topic_, 1, std::bind(&ObjectSegmentationNode::depthCallback, this, std::placeholders::_1),
++    depth_sub_ = image_transport::create_subscription(
++      this, depth_topic_, std::bind(&ObjectSegmentationNode::depthCallback, this, std::placeholders::_1),
+       "raw", sensor_qos.get_rmw_qos_profile());
+ 
+     if (use_camera_info_) {
+@@ -394,7 +401,7 @@ private:
+     const double var_y = depth_var * y_jac * y_jac + stats.median_depth * stats.median_depth * pixel_var / (fy * fy);
+ 
+     const double yaw_var = pixel_var * (1.0 / (fx * fx) + 1.0 / (fy * fy));
+-    const double pitch_var = depth_var / std::max(1.0, stats.count) + yaw_var * 0.5;
++    const double pitch_var = depth_var / std::max(1.0, static_cast<double>(stats.count)) + yaw_var * 0.5;
+     const double roll_var = pitch_var;
+ 
+     covariance_out = {

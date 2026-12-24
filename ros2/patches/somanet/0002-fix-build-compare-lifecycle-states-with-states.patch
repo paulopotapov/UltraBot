@@ -1,0 +1,130 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: UltraBot <noreply@example.invalid>
+Date: Thu, 24 Dec 2026 13:43:56 +0000
+Subject: [PATCH 2/6] fix(build): compare lifecycle states with states
+
+LifecycleNode::configure(), activate(), deactivate() and cleanup() return the
+state reached, not a CallbackReturn, so 'state != SUCCESS' does not compile.
+Each check now asks whether the state that a successful transition leads to was
+reached. Only main() of the three executables changes.
+---
+ src/command_arbitrator_node.cpp | 8 ++++----
+ src/main.cpp                    | 8 ++++----
+ src/safety_supervisor_node.cpp  | 8 ++++----
+ 3 files changed, 12 insertions(+), 12 deletions(-)
+
+diff --git a/src/command_arbitrator_node.cpp b/src/command_arbitrator_node.cpp
+index aa8775e..9a592a2 100644
+--- a/src/command_arbitrator_node.cpp
++++ b/src/command_arbitrator_node.cpp
+@@ -693,7 +693,7 @@ int main(int argc, char** argv)
+         "Autostart enabled – configuring and activating Command Arbitrator immediately");
+ 
+       auto configure_result = arbitrator->configure();
+-      if (configure_result != rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn::SUCCESS) {
++      if (configure_result.id() != lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE) {
+         RCLCPP_FATAL(rclcpp::get_logger("command_arbitrator"),
+           "Failed to configure CommandArbitrator lifecycle node");
+         rclcpp::shutdown();
+@@ -701,7 +701,7 @@ int main(int argc, char** argv)
+       }
+ 
+       auto activate_result = arbitrator->activate();
+-      if (activate_result != rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn::SUCCESS) {
++      if (activate_result.id() != lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE) {
+         RCLCPP_FATAL(rclcpp::get_logger("command_arbitrator"),
+           "Failed to activate CommandArbitrator lifecycle node");
+         rclcpp::shutdown();
+@@ -717,14 +717,14 @@ int main(int argc, char** argv)
+     executor.remove_node(arbitrator->get_node_base_interface());
+ 
+     if (arbitrator->get_current_state().id() == lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE) {
+-      if (arbitrator->deactivate() != rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn::SUCCESS) {
++      if (arbitrator->deactivate().id() != lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE) {
+         RCLCPP_ERROR(rclcpp::get_logger("command_arbitrator"),
+           "Error while deactivating CommandArbitrator during shutdown");
+       }
+     }
+ 
+     if (arbitrator->get_current_state().id() == lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE) {
+-      if (arbitrator->cleanup() != rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn::SUCCESS) {
++      if (arbitrator->cleanup().id() != lifecycle_msgs::msg::State::PRIMARY_STATE_UNCONFIGURED) {
+         RCLCPP_ERROR(rclcpp::get_logger("command_arbitrator"),
+           "Error while cleaning up CommandArbitrator during shutdown");
+       }
+diff --git a/src/main.cpp b/src/main.cpp
+index ed1e24a..f49272b 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -41,14 +41,14 @@ int main(int argc, char * argv[])
+     RCLCPP_WARN(rclcpp::get_logger("somanet_driver"),
+       "Autostart enabled – configuring and activating driver immediately");
+ 
+-    if (node->configure() != SomanetLifecycleNode::CallbackReturn::SUCCESS) {
++    if (node->configure().id() != lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE) {
+       RCLCPP_FATAL(rclcpp::get_logger("somanet_driver"),
+         "Failed to configure Somanet lifecycle node");
+       rclcpp::shutdown();
+       return 1;
+     }
+ 
+-    if (node->activate() != SomanetLifecycleNode::CallbackReturn::SUCCESS) {
++    if (node->activate().id() != lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE) {
+       RCLCPP_FATAL(rclcpp::get_logger("somanet_driver"),
+         "Failed to activate Somanet lifecycle node");
+       rclcpp::shutdown();
+@@ -65,7 +65,7 @@ int main(int argc, char * argv[])
+   int exit_code = 0;
+   const auto current_state = node->get_current_state().id();
+   if (current_state == lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE) {
+-    if (node->deactivate() != SomanetLifecycleNode::CallbackReturn::SUCCESS) {
++    if (node->deactivate().id() != lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE) {
+       RCLCPP_ERROR(rclcpp::get_logger("somanet_driver"),
+         "Error deactivating Somanet lifecycle node during shutdown");
+       exit_code = 1;
+@@ -73,7 +73,7 @@ int main(int argc, char * argv[])
+   }
+ 
+   if (node->get_current_state().id() == lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE) {
+-    if (node->cleanup() != SomanetLifecycleNode::CallbackReturn::SUCCESS) {
++    if (node->cleanup().id() != lifecycle_msgs::msg::State::PRIMARY_STATE_UNCONFIGURED) {
+       RCLCPP_ERROR(rclcpp::get_logger("somanet_driver"),
+         "Error cleaning up Somanet lifecycle node during shutdown");
+       exit_code = 1;
+diff --git a/src/safety_supervisor_node.cpp b/src/safety_supervisor_node.cpp
+index a7b314f..5995cf9 100644
+--- a/src/safety_supervisor_node.cpp
++++ b/src/safety_supervisor_node.cpp
+@@ -1261,14 +1261,14 @@ int main(int argc, char** argv)
+       RCLCPP_WARN(rclcpp::get_logger("safety_supervisor"),
+         "Autostart enabled – configuring and activating Safety Supervisor immediately");
+ 
+-      if (safety_supervisor->configure() != CallbackReturn::SUCCESS) {
++      if (safety_supervisor->configure().id() != lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE) {
+         RCLCPP_FATAL(rclcpp::get_logger("safety_supervisor"),
+           "Failed to configure SafetySupervisor lifecycle node");
+         rclcpp::shutdown();
+         return 1;
+       }
+ 
+-      if (safety_supervisor->activate() != CallbackReturn::SUCCESS) {
++      if (safety_supervisor->activate().id() != lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE) {
+         RCLCPP_FATAL(rclcpp::get_logger("safety_supervisor"),
+           "Failed to activate SafetySupervisor lifecycle node");
+         rclcpp::shutdown();
+@@ -1282,13 +1282,13 @@ int main(int argc, char** argv)
+     executor.spin();
+ 
+     if (safety_supervisor->get_current_state().id() == lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE) {
+-      if (safety_supervisor->deactivate() != CallbackReturn::SUCCESS) {
++      if (safety_supervisor->deactivate().id() != lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE) {
+         RCLCPP_ERROR(rclcpp::get_logger("safety_supervisor"),
+           "Error while deactivating SafetySupervisor during shutdown");
+       }
+     }
+     if (safety_supervisor->get_current_state().id() == lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE) {
+-      if (safety_supervisor->cleanup() != CallbackReturn::SUCCESS) {
++      if (safety_supervisor->cleanup().id() != lifecycle_msgs::msg::State::PRIMARY_STATE_UNCONFIGURED) {
+         RCLCPP_ERROR(rclcpp::get_logger("safety_supervisor"),
+           "Error while cleaning up SafetySupervisor during shutdown");
+       }
