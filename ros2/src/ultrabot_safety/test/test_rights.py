@@ -20,6 +20,7 @@ from ultrabot_safety.rights import PROCESSES, PROTECTED
 
 HERE = pathlib.Path(__file__).parent
 SOMANET = pathlib.Path(get_package_prefix('somanet'))
+ON_A_ROBOT = [name for name, process in PROCESSES.items() if not process.simulation]
 COMMANDS = [topic for topic in PROTECTED if 'cmd' in topic]
 STRANGERS = ('ultrabotos', 'operator_panel', 'monitor', None)
 
@@ -184,7 +185,7 @@ def test_nobody_else_can_command(chain, enclave, topic):
 
 
 @pytest.mark.parametrize('enclave, name', [
-    (enclave, name) for enclave in (*PROCESSES, None)
+    (enclave, name) for enclave in (*ON_A_ROBOT, None)
     for name in ('safety_supervisor', 'command_arbitrator', 'somanet_driver')
     if not enclave or PROCESSES[enclave].node != name])
 def test_nobody_can_switch_the_nodes_or_change_their_parameters(chain, enclave, name):

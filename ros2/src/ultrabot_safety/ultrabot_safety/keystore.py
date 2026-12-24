@@ -8,6 +8,8 @@ that makes new rights. Take it off the robot; nothing needs it to run. Give each
     export ROS_SECURITY_KEYSTORE=DIRECTORY ROS_SECURITY_ENABLE=true ROS_SECURITY_STRATEGY=Enforce
     ros2 run PACKAGE EXECUTABLE --ros-args --enclave /ultrabot/NAME
 
+--simulation adds the processes that only exist without hardware. Never use such a keystore on a robot.
+
 All three variables are needed. Without Enforce, a process without a key starts without protection.
 """
 import argparse
@@ -29,21 +31,26 @@ PREFIX = '/ultrabot/'
 EVERY_NODE = ('rosout', 'parameter_events')
 
 
-def _group(kind, right, names):
-    if not names:
+def names(simulation=False):
+    return [name for name, process in PROCESSES.items() if simulation or not process.simulation]
+
+
+def _group(kind, right, items):
+    if not items:
         return ''
-    items = ''.join(f'<{kind}>{escape(name)}</{kind}>' for name in sorted(names))
-    return f'<{kind}s {right}="ALLOW">{items}</{kind}s>'
+    inner = ''.join(f'<{kind}>{escape(item)}</{kind}>' for item in sorted(items))
+    return f'<{kind}s {right}="ALLOW">{inner}</{kind}s>'
 
 
-def policy():
+def policy(simulation=False):
     """Return the rights in the format of SROS2. Only what is allowed is written.
 
     There are no DENY rules on purpose. Cyclone DDS applies one that is meant for publishers to
     subscribers too, so the supervisor could not have read `cmd_vel`.
     """
     parts = ['<?xml version="1.0" encoding="UTF-8"?>\n<policy version="0.2.0"><enclaves>']
-    for name, process in PROCESSES.items():
+    for name in names(simulation):
+        process = PROCESSES[name]
         node = process.node
         parts.append(
             f'<enclave path="{PREFIX}{name}"><profiles><profile ns="/" node="{node}">'
@@ -57,7 +64,7 @@ def policy():
     return ''.join(parts)
 
 
-def make_keystore(directory):
+def make_keystore(directory, simulation=False):
     root = pathlib.Path(directory)
     if root.exists() and any(root.iterdir()):
         raise SystemExit(f'{root} is not empty; keys are never overwritten')
@@ -66,10 +73,10 @@ def make_keystore(directory):
     old = os.umask(0o077)
     try:
         with tempfile.NamedTemporaryFile('w', suffix='.xml') as file, _new_cryptography():
-            file.write(policy())
+            file.write(policy(simulation))
             file.flush()
             sros2.keystore.create_keystore(root)
-            for name in PROCESSES:
+            for name in names(simulation):
                 sros2.keystore.create_enclave(root, PREFIX + name)
                 sros2.keystore.create_permission(root, PREFIX + name, pathlib.Path(file.name))
     finally:
@@ -100,4 +107,6 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('directory')
-    make_keystore(parser.parse_args().directory)
+    parser.add_argument('--simulation', action='store_true')
+    args = parser.parse_args()
+    make_keystore(args.directory, args.simulation)

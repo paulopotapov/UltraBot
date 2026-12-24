@@ -12,6 +12,7 @@ qualified person still has to read 0002 and 0003 line by line.
 | 0003 | `certified_params_validator.hpp` | The supervisor reads a field that did not exist |
 | 0004 | `object_segmentation_node.cpp` | Renamed headers, a function that does not exist with those arguments, mixed types |
 | 0005 | `CMakeLists.txt` and two test files | Tests that never compiled. No expectation changes |
+| 0006 | `CMakeLists.txt` | Exports the driver node as a library, so that it can run on a drive without hardware ([hardware.md](hardware.md)). No source file changes |
 
 0004 is outside of the safety chain, but does more than rename: it subscribes through another
 function of image_transport, with the queue length of the sensor profile (5) and not 1. The original

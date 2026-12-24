@@ -1,9 +1,9 @@
 # agv-platform on ROS 2 Jazzy and Humble
 
-Compiles agv-platform without changing its repository, runs its tests, and puts keys and rights
-around its safety chain ([docs/security.md](docs/security.md)). No simulation, no navigation, no
-missions. For development only. It is **not** approved for a robot:
-read [docs/blockers.md](docs/blockers.md).
+Compiles agv-platform without changing its repository, runs its tests, puts keys and rights around
+its safety chain ([docs/security.md](docs/security.md)), and runs that chain without hardware
+([docs/hardware.md](docs/hardware.md)). No physics simulator, no navigation, no missions. For
+development only. It is **not** approved for a robot: read [docs/blockers.md](docs/blockers.md).
 
 ## Build and test
 
@@ -24,15 +24,30 @@ rosdep install --from-paths ros2/ws/src --ignore-src -y
 ros2/scripts/build.sh && ros2/scripts/test.sh
 ```
 
+## Run it without hardware
+
+After the build, in a shell with ROS 2 and `ros2/ws/<version>/install/local_setup.bash`:
+
+```bash
+ros2 launch ultrabot_bringup virtual_robot.launch.py
+ros2 service call /operator/reset std_srvs/srv/Trigger        # it starts stopped
+ros2 topic pub -r 20 /cmd_vel_auto geometry_msgs/msg/Twist '{linear: {x: 0.1}}'
+```
+
+[docs/hardware.md](docs/hardware.md) says how to run it with keys and how to break a device.
+
 ## What is here
 
 | Path | What it is |
 | --- | --- |
-| `patches/somanet` | Five patches, each with its reason. [docs/patches.md](docs/patches.md) says what they change and how that is checked |
+| `patches/somanet` | Six patches, each with its reason. [docs/patches.md](docs/patches.md) says what they change and how that is checked |
 | `scripts/prepare.sh` | Copies agv-platform to `ws/src/somanet` and patches the copy. The submodule stays at its commit |
 | `env` | The packages that each version needs, and lock files with their exact builds |
 | `src/agv_platform_checks` | Tests that compare the patched copy with the original |
 | `src/ultrabot_safety` | Who may command the robot or release a stop, the keys for it, and checks before a start |
+| `src/ultrabot_drivers` | The interfaces for motors, encoders and sensors, and devices without hardware behind them |
+| `src/ultrabot_interfaces` | The one service that breaks a virtual device |
+| `src/ultrabot_bringup` | Starts the whole chain on the virtual devices |
 | `known-failures.txt` | Tests of agv-platform that fail, and the exact messages. [docs/investigations.md](docs/investigations.md) explains them |
 | `excluded-tests.txt` | What does not run, and why |
 | `expected-tests.txt` | How many tests each package must run |

@@ -14,16 +14,19 @@ class Process:
     calls: tuple = ()
     serves: tuple = ()
     reads: tuple = ('*',)
+    simulation: bool = False  # only gets a key when a keystore for simulation is asked for
 
+
+DRIVER_TOPICS = ('odom', 'tf', 'safety/fault_events')
+OPERATOR_TOPICS = ('deadman_status', 'safety/fault_events', 'cmd_vel_manual')
 
 PROCESSES = {
     # agv-platform. It publishes diagnostics with these names
-    'driver': Process('somanet_driver', ('odom', 'tf', 'safety/fault_events')),
+    'driver': Process('somanet_driver', DRIVER_TOPICS),
     'supervisor': Process('safety_supervisor', ('wheel_cmd_safe', 'safety_stop', 'diagnostics')),
     'arbitrator': Process('command_arbitrator', ('cmd_vel', 'active_command_source', 'diagnostics')),
     # The person at the robot: the button, the joystick, and the only release of a stop
-    'operator': Process('operator', ('deadman_status', 'safety/fault_events', 'cmd_vel_manual'),
-                        serves=('operator/reset',)),
+    'operator': Process('operator', OPERATOR_TOPICS, serves=('operator/reset',)),
     'operator_panel': Process('operator_panel', calls=('operator/reset',)),
     # The one autonomous source. The last filter before the arbitrator holds this key
     'navigation': Process('navigation', ('cmd_vel_auto',)),
@@ -31,6 +34,16 @@ PROCESSES = {
     # Asks for missions, which the robot may refuse. Those services come with a later phase
     'ultrabotos': Process('ultrabotos', calls=('request_mission', 'control_mission'),
                           reads=('mission_status', 'safety_stop', 'odom', 'diagnostics')),
+    # Without hardware. On a robot these rights must not exist: they include breaking the devices
+    # and pressing the button from a distance
+    'virtual_robot': Process(
+        'somanet_driver', (*DRIVER_TOPICS, 'joint_states', 'scan', 'imu', 'sim/ground_truth'),
+        serves=('sensors/*', 'simulation/*', 'sim/inject_fault'), simulation=True),
+    'virtual_operator': Process(
+        'operator', OPERATOR_TOPICS, serves=('operator/reset', 'operator/hold_button'), simulation=True),
+    'simulation_panel': Process(
+        'simulation_panel', calls=('operator/reset', 'operator/hold_button', 'sim/inject_fault'),
+        simulation=True),
 }
 
 # These move the robot, hold it or release it. Topics that no process publishes are closed to all.

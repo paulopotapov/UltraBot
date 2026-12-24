@@ -38,6 +38,12 @@ What it does not name is refused.
 - `cmd_vel_semi_auto`, `cmd_vel_emergency` and `cmd_vel_test` are closed: nothing uses them.
 - Everybody with a key may read every topic, except UltraBotOS, which reads four.
 
+### Without hardware
+
+`make_keystore DIRECTORY --simulation` adds three processes: `virtual_robot`, `virtual_operator` and
+`simulation_panel`. They can break devices and hold the button from a distance, so a keystore for a
+robot never gets them, and `preflight` refuses one that has them.
+
 ## Use
 
 ```bash

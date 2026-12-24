@@ -29,7 +29,7 @@ def test_ultrabotos_can_only_ask_for_missions():
 def test_no_process_may_call_a_service_of_a_safety_node():
     nodes = ('somanet_driver', 'safety_supervisor', 'command_arbitrator')
     assert not [call for process in PROCESSES.values() for call in process.calls if call.startswith(nodes)]
-    assert 'DENY' not in policy()
+    assert 'DENY' not in policy(simulation=True)
 
 
 @pytest.mark.parametrize('topic, node, expected', [
@@ -56,6 +56,14 @@ def test_keystore_is_private_and_never_overwritten(tmp_path):
     (keystore / 'enclaves/ultrabot/operator/key.pem').unlink()
     assert len(check_keystore(keystore)) == 2
     assert check_keystore(None)
+
+
+def test_simulation_rights_are_only_made_on_request_and_refused_before_a_start(tmp_path):
+    virtual = [name for name, process in PROCESSES.items() if process.simulation]
+    assert virtual and not any(f'/ultrabot/{name}"' in policy() for name in virtual)
+    assert all(f'/ultrabot/{name}"' in policy(simulation=True) for name in virtual)
+    make_keystore(tmp_path / 'keys', simulation=True)
+    assert sum('key for simulation' in line for line in check_keystore(tmp_path / 'keys')) == len(virtual)
 
 
 def test_pins(tmp_path):
