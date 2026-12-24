@@ -36,7 +36,7 @@ export function Overview() {
             )}
             <Section title="Devices" tools={<Link to="/devices">Filter and manage devices</Link>}>
               <Loaded query={devices} what="devices">
-                {(l) => <DeviceTable rows={l.items ?? []} empty="No device has been enrolled yet." compact />}
+                {(l) => <DeviceTable rows={(l.items ?? []).filter((x) => !x.revoked_at)} empty="No device is enrolled." compact />}
               </Loaded>
             </Section>
             <Section title="Recent incidents" tools={<Link to="/observability">All events</Link>}>
@@ -89,6 +89,12 @@ function Census({ d }: { d: OverviewData }) {
         </ul>
         <p className="muted">
           {num(d.devices.offline)} offline, {num(d.devices.never)} never connected.
+          {d.devices.revoked > 0 && (
+            <>
+              {" "}
+              <Link to="/devices?status=revoked">{num(d.devices.revoked)} revoked</Link>, not counted.
+            </>
+          )}
         </p>
       </div>
       <div>

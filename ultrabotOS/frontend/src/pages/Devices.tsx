@@ -45,7 +45,7 @@ export function Devices() {
           label="Connection"
           value={status}
           onChange={setStatus}
-          options={[["", "Any connection"], ["online", "Online"], ["offline", "Offline"], ["never", "Never connected"]]}
+          options={[["", "Any connection"], ["online", "Online"], ["offline", "Offline"], ["never", "Never connected"], ["revoked", "Revoked"]]}
         />
         <Select
           label="Health"
@@ -56,13 +56,13 @@ export function Devices() {
       </div>
       <Loaded query={q} what="devices">
         {(d) => {
-          const all = d.items ?? [];
+          const all = (d.items ?? []).filter((x) => !!x.revoked_at === (status === "revoked"));
           const needle = text.trim().toLowerCase();
           const rows = all.filter(
             (x) =>
               (!needle || x.id.includes(needle) || (x.display_name ?? "").toLowerCase().includes(needle)) &&
               (!group || x.group === group) &&
-              (!status || x.status === status) &&
+              (!status || status === "revoked" || x.status === status) &&
               (!health || x.health === health),
           );
           return (
@@ -70,7 +70,7 @@ export function Devices() {
               <p className="count" role="status">
                 {rows.length === all.length ? plural(all.length, "device") : `${rows.length} of ${plural(all.length, "device")}`}
               </p>
-              <DeviceTable rows={rows} empty={all.length === 0 ? "No device has been enrolled yet. An admin can create an enrollment token to add one." : "No device matches these filters."} />
+              <DeviceTable rows={rows} empty={status === "revoked" ? "No revoked device matches." : all.length === 0 ? "No device has been enrolled yet. An admin can create an enrollment token to add one." : "No device matches these filters."} />
             </>
           );
         }}

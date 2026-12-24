@@ -154,6 +154,10 @@ func TestMutualTLS(t *testing.T) {
 		t.Errorf("artifact for a revoked device: %v", err)
 	}
 	e.refused("admin", "POST", "/devices/ubot-001/revoke", nil, 409, "wrong_state")
+	o := e.ok("GET", "/overview", nil)
+	if c := o["devices"].(M); c["revoked"] != 1.0 || c["offline"] != 0.0 || c["total"].(float64) != c["online"].(float64)+c["never"].(float64) {
+		t.Errorf("a revoked device is counted in the fleet: %v", c)
+	}
 	if n := e.count(`SELECT count(*) FROM audit WHERE action='device.connect' AND outcome='denied'`); n < 4 {
 		t.Errorf("%d refused connections audited", n)
 	}

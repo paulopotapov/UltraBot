@@ -1,0 +1,216 @@
+{
+  "command": "scripts/scale-test.sh 10 20 40 60 80 100",
+  "started_at": "2026-12-24T01:35:29Z",
+  "commit": "09c655dedbf538c6ff7520232adcc3d9f9671ec1",
+  "uncommitted_files": 4,
+  "machine": {
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cpus": 4,
+    "mem_total_mb": 15993,
+    "kernel": "6.8.0-1073-azure",
+    "docker": "29.9.2-2"
+  },
+  "images": {
+    "server": "sha256:eb96b46658b08f2869dc12f2f3b32c8cbf78dde7205d5da14788e6bdeeb89b01",
+    "device": "sha256:3ddb86b9aaad2d6323486b0210f1ff9eaf8ec977753e6f913be3269a678816d7"
+  },
+  "limits": {
+    "min_free_mb": 3000,
+    "max_cpu_pct": 85
+  },
+  "stop_reason": "all sizes measured",
+  "steps": [
+    {
+      "devices": 10,
+      "join_ms": 652,
+      "deployed_devices": 4,
+      "deploy_ms": 5362,
+      "sample_s": 20,
+      "host_cpu_busy_pct": 11,
+      "host_mem_available_mb": 13069,
+      "host_disk_available_mb": 7722,
+      "load1": 0.56,
+      "online": 10,
+      "healthy": 10,
+      "rtt_p50_ms": 0.549,
+      "rtt_p95_ms": 1.37,
+      "containers": {
+        "server": {
+          "cpu_pct": 1.37,
+          "mem_mb": 33.889976319999995
+        },
+        "postgres": {
+          "cpu_pct": 1.12,
+          "mem_mb": 142.082048
+        },
+        "devices": {
+          "count": 10,
+          "cpu_pct_total": 3.57,
+          "mem_mb_total": 99.951312896,
+          "mem_mb_mean": 9.9951312896,
+          "pids_total": 270
+        }
+      }
+    },
+    {
+      "devices": 20,
+      "join_ms": 3677,
+      "deployed_devices": 10,
+      "deploy_ms": 11169,
+      "sample_s": 20,
+      "host_cpu_busy_pct": 11,
+      "host_mem_available_mb": 12927,
+      "host_disk_available_mb": 7656,
+      "load1": 0.61,
+      "online": 20,
+      "healthy": 20,
+      "rtt_p50_ms": 0.28,
+      "rtt_p95_ms": 0.341,
+      "containers": {
+        "server": {
+          "cpu_pct": 2.30,
+          "mem_mb": 43.778048
+        },
+        "postgres": {
+          "cpu_pct": 5.83,
+          "mem_mb": 150.05122559999998
+        },
+        "devices": {
+          "count": 20,
+          "cpu_pct_total": 6.240000000000001,
+          "mem_mb_total": 190.64160256,
+          "mem_mb_mean": 9.532080128,
+          "pids_total": 540
+        }
+      }
+    },
+    {
+      "devices": 40,
+      "join_ms": 6759,
+      "deployed_devices": 20,
+      "deploy_ms": 21740,
+      "sample_s": 20,
+      "host_cpu_busy_pct": 18,
+      "host_mem_available_mb": 12664,
+      "host_disk_available_mb": 7522,
+      "load1": 0.78,
+      "online": 40,
+      "healthy": 40,
+      "rtt_p50_ms": 0.279,
+      "rtt_p95_ms": 0.432,
+      "containers": {
+        "server": {
+          "cpu_pct": 4.23,
+          "mem_mb": 23.46713088
+        },
+        "postgres": {
+          "cpu_pct": 7.43,
+          "mem_mb": 171.2324608
+        },
+        "devices": {
+          "count": 40,
+          "cpu_pct_total": 13.119999999999996,
+          "mem_mb_total": 385.57083238399997,
+          "mem_mb_mean": 9.6392708096,
+          "pids_total": 1080
+        }
+      }
+    },
+    {
+      "devices": 60,
+      "join_ms": 8247,
+      "deployed_devices": 20,
+      "deploy_ms": 22439,
+      "sample_s": 20,
+      "host_cpu_busy_pct": 21,
+      "host_mem_available_mb": 12392,
+      "host_disk_available_mb": 7387,
+      "load1": 2.85,
+      "online": 60,
+      "healthy": 60,
+      "rtt_p50_ms": 0.301,
+      "rtt_p95_ms": 0.524,
+      "containers": {
+        "server": {
+          "cpu_pct": 6.58,
+          "mem_mb": 27.37831936
+        },
+        "postgres": {
+          "cpu_pct": 4.90,
+          "mem_mb": 172.9101824
+        },
+        "devices": {
+          "count": 60,
+          "cpu_pct_total": 20.470000000000002,
+          "mem_mb_total": 599.1280148479999,
+          "mem_mb_mean": 9.985466914133331,
+          "pids_total": 1621
+        }
+      }
+    },
+    {
+      "devices": 80,
+      "join_ms": 10830,
+      "deployed_devices": 20,
+      "deploy_ms": 22092,
+      "sample_s": 20,
+      "host_cpu_busy_pct": 25,
+      "host_mem_available_mb": 12091,
+      "host_disk_available_mb": 7236,
+      "load1": 4.53,
+      "online": 80,
+      "healthy": 80,
+      "rtt_p50_ms": 0.327,
+      "rtt_p95_ms": 0.622,
+      "containers": {
+        "server": {
+          "cpu_pct": 7.81,
+          "mem_mb": 34.435235840000004
+        },
+        "postgres": {
+          "cpu_pct": 10.72,
+          "mem_mb": 177.10448639999998
+        },
+        "devices": {
+          "count": 80,
+          "cpu_pct_total": 51.54999999999999,
+          "mem_mb_total": 778.4103936,
+          "mem_mb_mean": 9.73012992,
+          "pids_total": 2164
+        }
+      }
+    },
+    {
+      "devices": 100,
+      "join_ms": 12527,
+      "deployed_devices": 20,
+      "deploy_ms": 22369,
+      "sample_s": 20,
+      "host_cpu_busy_pct": 35,
+      "host_mem_available_mb": 11826,
+      "host_disk_available_mb": 7101,
+      "load1": 7.25,
+      "online": 100,
+      "healthy": 100,
+      "rtt_p50_ms": 0.347,
+      "rtt_p95_ms": 0.798,
+      "containers": {
+        "server": {
+          "cpu_pct": 9.94,
+          "mem_mb": 39.08042752
+        },
+        "postgres": {
+          "cpu_pct": 12.90,
+          "mem_mb": 179.830784
+        },
+        "devices": {
+          "count": 100,
+          "cpu_pct_total": 59.770000000000024,
+          "mem_mb_total": 1045.4302719999998,
+          "mem_mb_mean": 10.454302719999998,
+          "pids_total": 2705
+        }
+      }
+    }
+  ]
+}

@@ -248,7 +248,8 @@ export interface Alert {
 }
 
 export interface Overview {
-  devices: Record<"total" | DeviceStatus | Health, number>;
+  /** Revoked devices are counted only in `revoked`. */
+  devices: Record<"total" | "revoked" | DeviceStatus | Health, number>;
   versions: { version: string; count: number }[] | null;
   active_deployments: Deployment[] | null;
   running_experiments: Experiment[] | null;

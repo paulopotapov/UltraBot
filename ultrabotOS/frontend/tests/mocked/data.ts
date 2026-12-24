@@ -221,7 +221,7 @@ export const summary = (): LabSummary => ({
 });
 
 export const overview = (): Overview => ({
-  devices: { total: 5, online: 4, offline: 1, never: 0, healthy: 2, degraded: 1, failed: 1, unknown: 1 },
+  devices: { total: 5, revoked: 0, online: 4, offline: 1, never: 0, healthy: 2, degraded: 1, failed: 1, unknown: 1 },
   versions: [
     { version: "1.0.0", count: 4 },
     { version: "1.1.0", count: 1 },

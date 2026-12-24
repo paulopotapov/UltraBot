@@ -30,7 +30,7 @@ export function EventTable({ events, caption, empty, showDevice = true }: { even
       key: "message",
       header: "Detail",
       cell: (e) => {
-        const attrs = eventAttrs(e).filter(([, v]) => v !== "");
+        const attrs = eventAttrs(e).filter(([k, v]) => v !== "" && k !== "at_ms");
         return (
           <div className="event-detail">
             {e.service && <span className="event-service">{e.service}</span>}

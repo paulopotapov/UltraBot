@@ -176,3 +176,14 @@ test("a failed load is explained, and a failed refresh keeps the last data", asy
   await expect(page.getByText("Could not refresh devices")).toBeVisible();
   await expect(page.getByRole("rowheader")).toHaveCount(5);
 });
+
+test("revoked devices are out of the lists until asked for", async ({ page, mock }) => {
+  const devices = data.devices().map((d) => (d.id === "ubot-002" ? { ...d, revoked_at: "2026-12-23T10:00:00Z" } : d));
+  mock.on("GET /devices", { json: { items: devices } });
+  await page.goto("/devices");
+  await expect(page.getByRole("link", { name: "ubot-001" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "ubot-002" })).toHaveCount(0);
+  await page.getByLabel("Connection").selectOption("revoked");
+  await expect(page.getByRole("link", { name: "ubot-002" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "ubot-001" })).toHaveCount(0);
+});

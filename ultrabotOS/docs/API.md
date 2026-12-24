@@ -66,7 +66,7 @@ A refused device connection or download is recorded at once. Equal ones within t
 
 ## Views
 
-- `GET /overview` → `{devices:{total,online,offline,never,healthy,degraded,failed,unknown}, versions:[{version,count}], active_deployments:[deployment],
+- `GET /overview` → `{devices:{total,revoked,online,offline,never,healthy,degraded,failed,unknown}, versions:[{version,count}], active_deployments:[deployment],
   running_experiments:[experiment], recent_incidents:[event], alerts_firing, availability_24h_pct (number|null), availability_24h_measured_pct (number|null)}`
 - `GET /metrics/fleet?range=1h` → `{range, availability_pct, availability_measured_pct, availability:[{at,pct,measured_pct}], rtt:[{at,p50_ms,p95_ms}], command_latency:{count,p50_ms,p95_ms,by_kind:[{kind,count,p50_ms,p95_ms}]},
   deployment_durations:[{id,version,state,duration_ms,finished_at}], recovery_timeline:[{experiment_id,kind,device_id,at,detection_ms,recovery_ms,state}]}`

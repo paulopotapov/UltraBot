@@ -19,8 +19,14 @@ func (a *API) overview(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	counts := map[string]int{"total": len(ds), "online": 0, "offline": 0, "never": 0, "healthy": 0, "degraded": 0, "failed": 0, "unknown": 0}
+	// Revoked devices have left the fleet; they stay in the registry for its history.
+	counts := map[string]int{"total": 0, "revoked": 0, "online": 0, "offline": 0, "never": 0, "healthy": 0, "degraded": 0, "failed": 0, "unknown": 0}
 	for _, d := range ds {
+		if d.RevokedAt != nil {
+			counts["revoked"]++
+			continue
+		}
+		counts["total"]++
 		counts[d.Status]++
 		counts[d.Health]++
 	}
@@ -28,7 +34,7 @@ func (a *API) overview(w http.ResponseWriter, r *request) error {
 		Version string `json:"version"`
 		Count   int    `json:"count"`
 	}
-	vs, err := store.Many[version](ctx, a.Store, `SELECT current_version AS version, count(*)::int AS count FROM devices WHERE current_version <> '' GROUP BY 1 ORDER BY 2 DESC, 1`)
+	vs, err := store.Many[version](ctx, a.Store, `SELECT current_version AS version, count(*)::int AS count FROM devices WHERE current_version <> '' AND revoked_at IS NULL GROUP BY 1 ORDER BY 2 DESC, 1`)
 	if err != nil {
 		return err
 	}
