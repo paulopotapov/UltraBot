@@ -19,6 +19,8 @@ free_mb() { awk '/^MemAvailable/ {printf "%d", $2 / 1024}' /proc/meminfo; }
 disk_mb() { df --output=avail -m "$root" | tail -1 | tr -d ' '; }
 cpu_ticks() { awk '/^cpu / {print $2+$3+$4+$6+$7+$8+$9, $5}' /proc/stat; }
 
+trap '"$root/scripts/fleet.sh" shrink "$original"' EXIT  # also after a failure or on an empty lab
+
 steps='[]' reason="all sizes measured"
 for size in "${sizes[@]}"; do
   if (($(free_mb) < min_free_mb)); then reason="stopped before $size devices: $(free_mb) MB of memory available"; break; fi
@@ -60,7 +62,6 @@ for size in "${sizes[@]}"; do
   if jq -e '.online < .devices' >/dev/null <<<"$step"; then reason="stopped at $size devices: some are offline"; break; fi
   if ((cpu > max_cpu)); then reason="stopped at $size devices: CPUs ${cpu}% busy"; break; fi
 done
-if ((original > 0)); then "$root/scripts/fleet.sh" shrink "$original"; fi
 
 file="$(jq -n --argjson info "$info" --argjson steps "$steps" --arg reason "$reason" \
   --argjson min "$min_free_mb" --argjson max "$max_cpu" \

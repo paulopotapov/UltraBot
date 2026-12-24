@@ -2,9 +2,9 @@ name: ultrabotOS
 
 on:
   push:
-    paths: ["ultrabotOS/**", ".github/workflows/ultrabotos.yml"]
+    paths: ["ultrabotOS/**", ".github/workflows/ultrabotos.yml", "agv-platform", ".gitmodules"]
   pull_request:
-    paths: ["ultrabotOS/**", ".github/workflows/ultrabotos.yml"]
+    paths: ["ultrabotOS/**", ".github/workflows/ultrabotos.yml", "agv-platform", ".gitmodules"]
   workflow_dispatch:
 
 # Build and test only: the token can read the code and nothing else, no secret is used, nothing is published.

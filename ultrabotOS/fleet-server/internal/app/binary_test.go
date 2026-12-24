@@ -97,6 +97,15 @@ func TestUbosctl(t *testing.T) {
 	if b, _ := os.ReadFile(path("enroll")); len(b) < 20 {
 		t.Error("no enrollment token")
 	}
+	// An error that waiting cannot solve ends the wait, and --timeout counts before the command too.
+	start := time.Now()
+	run(1, "deployment", "wait", d.ID, "--token-file", path("none"))
+	run(1, "deployment", "wait", d.ID, "--ca-file", path("keys", "none.crt"))
+	run(1, "deployment", "wait", d.ID, "--server", "https://127.0.0.1:1", "--timeout", "1s")
+	run(1, "--timeout", "1s", "--server", "https://127.0.0.1:1", "deployment", "wait", d.ID)
+	if took := time.Since(start); took > 20*time.Second {
+		t.Errorf("waited %s", took)
+	}
 	run(2, "nonsense")
 	run(2)
 	run(0, "logout")

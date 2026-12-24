@@ -149,7 +149,7 @@ export function upload<T>(path: string, form: FormData, onProgress: (sent: numbe
   });
 }
 
-export async function download(path: string, fallbackName: string): Promise<string> {
+export async function download(path: string, fallbackName: string): Promise<{ name: string; truncated: boolean }> {
   const res = await send("GET", path, {});
   const blob = await res.blob();
   const name = /filename="?([^";]+)"?/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? fallbackName;
@@ -159,7 +159,7 @@ export async function download(path: string, fallbackName: string): Promise<stri
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  return name;
+  return { name, truncated: res.headers.has("X-Report-Truncated") };
 }
 
 export function messageOf(err: unknown): string {

@@ -97,6 +97,9 @@ func (a *API) uploadRelease(w http.ResponseWriter, r *request) error {
 		default:
 			return apierr.Bad("unknown part %q", store.Clean(name, 32))
 		}
+		if errors.Is(err, io.ErrUnexpectedEOF) {
+			return apierr.Bad("the upload ended inside part %q", name)
+		}
 		if err != nil {
 			return err
 		}

@@ -15,7 +15,8 @@ out=/home/check
 nodes=(command_arbitrator_node safety_supervisor_node)
 declare -A binary=()
 
-errors() { grep -E 'error:|CMake Error|undefined reference|No rule' -A2 "$1" | grep -vE '^--$|^$' | head -"${2:-9}"; }
+# Never fails: a log without a known message, or a longer one than shown, must not end the check.
+errors() { grep -E 'error:|CMake Error|undefined reference|No rule' -A2 "$1" | grep -vE '^--$|^$' | head -"${2:-9}" || true; }
 
 try_build() { # label, source folder, extra cmake arguments
   local label="$1" folder="$2" node

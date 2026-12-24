@@ -106,6 +106,12 @@ func ValidID(id string) bool {
 	return err == nil && len(id) == 36
 }
 
+// IsBadText reports text that PostgreSQL cannot store: a NUL character or invalid UTF-8.
+func IsBadText(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && (pe.Code == "22021" || pe.Code == "22P05")
+}
+
 func IsUnique(err error) bool {
 	var pe *pgconn.PgError
 	return errors.As(err, &pe) && pe.Code == "23505"

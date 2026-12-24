@@ -14,6 +14,8 @@ type Table struct {
 	Name    string
 	Columns []string
 	Rows    [][]any
+	// Truncated means that older rows are missing.
+	Truncated bool
 }
 
 // cell renders a value. Text that a spreadsheet would run as a formula is made inert with a leading apostrophe;
@@ -84,5 +86,5 @@ func (t *Table) JSON(w io.Writer) error {
 	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", " ")
-	return enc.Encode(map[string]any{"report": t.Name, "generated_at": time.Now().UTC(), "items": items})
+	return enc.Encode(map[string]any{"report": t.Name, "generated_at": time.Now().UTC(), "truncated": t.Truncated, "items": items})
 }

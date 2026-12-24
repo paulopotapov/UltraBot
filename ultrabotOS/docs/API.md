@@ -73,9 +73,12 @@ A refused device connection or download is recorded at once. Equal ones within t
 - `GET /experiments/summary` → `{kinds:[{kind,runs,passed,failed,aborted,detection:{count,p50_ms,p95_ms,max_ms},recovery:{count,p50_ms,p95_ms,max_ms},mttr_ms,mttr_runs,unrecovered}],
   mttr_ms, mttr_runs, unrecovered, deployments:{total,succeeded,success_rate}, rollbacks:{...}, commands:{...}}`; rates are 0..1 or null without data and leave out
   the deployments and commands of experiments, as do the Prometheus counters of both.
-- `range`: `1m` to `30d` (`m`, `h`, `d`). `limit`: 1..500, default 100; `before`: RFC 3339 time, exclusive.
+- `range`: `1m` to `30d` (`m`, `h`, `d`). `limit`: 1..500, default 100. Lists are sorted by time, newest first. For the next page give `at` or
+  `created_at` or `started_at` of the last row as `before` and its `id` as `before_id`. Without `before_id`, rows with exactly that time are skipped.
 - Filters: `/commands?device=&state=`, `/deployments?state=`, `/experiments?device=&kind=`, `/audit?actor=&action=`.
 - `GET /stream`: SSE, `event:` is the type and `data:` the object. A comment is sent every 15 s. Reload state after a reconnect; nothing is replayed.
+- `GET /reports/...`: at most 50000 rows, and at most the newest 5000 deployments. When rows are missing, the answer has the header
+  `X-Report-Truncated: true` and the JSON form `"truncated": true`.
 - `GET /reports/security`: refused and denied actions, sign-ins, key and certificate state, release signature state.
 
 ## Additions to the contract table

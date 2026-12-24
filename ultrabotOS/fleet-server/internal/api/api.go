@@ -256,6 +256,8 @@ func (a *API) wrap(route Route) http.Handler {
 			case errors.As(err, &ae):
 			case errors.As(err, &tooBig):
 				ae = apierr.New(http.StatusRequestEntityTooLarge, "too_large", "the request is larger than %d bytes", tooBig.Limit)
+			case store.IsBadText(err):
+				ae = apierr.Bad("the request has text with a NUL character or invalid UTF-8")
 			default:
 				if hr.Context().Err() == nil {
 					slog.Error("request failed", "route", label, "error", err)
@@ -405,7 +407,12 @@ func decode(r *request, v any, optional bool) error {
 	return nil
 }
 
-func page(r *request) (store.Page, error) {
+func validNumber(s string) bool {
+	_, err := strconv.ParseInt(s, 10, 64)
+	return err == nil
+}
+
+func page(r *request, validID func(string) bool) (store.Page, error) {
 	p := store.Page{Limit: 100}
 	q := r.URL.Query()
 	if v := q.Get("limit"); v != "" {
@@ -421,6 +428,12 @@ func page(r *request) (store.Page, error) {
 			return p, apierr.Field("before must be an RFC 3339 time")
 		}
 		p.Before = &t
+	}
+	if v := q.Get("before_id"); v != "" {
+		if p.Before == nil || !validID(v) {
+			return p, apierr.Field("before_id is the id of the last row, together with its time in before")
+		}
+		p.BeforeID = v
 	}
 	return p, nil
 }

@@ -6,6 +6,11 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
 image=ultrabotos-ros2-check:local
 
+if [[ ! -e "$repo/agv-platform/Navigation/CMakeLists.txt" ]]; then
+  echo "agv-platform is not checked out: run git submodule update --init agv-platform" >&2
+  exit 1
+fi
+
 docker build -q -t "$image" "$here"
 code=0
 docker run --rm --name "ubt-infra-ros2-$$" --network none --cap-drop ALL \

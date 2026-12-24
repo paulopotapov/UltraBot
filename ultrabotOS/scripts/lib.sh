@@ -31,14 +31,19 @@ compose() {
 
 # ubosctl as one of the three lab users. The session token stays in a 0600 file.
 ctl_as() {
-  local role="$1" token
+  local role="$1"
   shift
-  token="$secrets/$role.token"
-  if [[ ! -s "$token" ]] || [[ -n "$(find "$token" -mmin +600)" ]]; then login "$role"; fi
-  "$root/scripts/ubosctl.sh" --server "$server_url" --ca-file "$secrets/dev-ca.crt" --token-file "$token" "$@"
+  fresh_login "$role"
+  "$root/scripts/ubosctl.sh" --server "$server_url" --ca-file "$secrets/dev-ca.crt" --token-file "$secrets/$role.token" "$@"
 }
 ctl() { ctl_as admin "$@"; }
 ctl_json() { ctl_as admin --json "$@"; }
+
+# A session lasts 12 hours. It is renewed after 10.
+fresh_login() {
+  local token="$secrets/$1.token"
+  if [[ ! -s "$token" ]] || [[ -n "$(find "$token" -mmin +600)" ]]; then login "$1"; fi
+}
 
 login() {
   local role="$1"
@@ -50,7 +55,7 @@ login() {
 # api METHOD PATH [JSON]: for routes that ubosctl has no command for. Prints the body, fails on an error status.
 api() {
   local method="$1" path="$2" body="${3:-}" token args=()
-  [[ -s "$secrets/admin.token" ]] || login admin
+  fresh_login admin
   token="$(<"$secrets/admin.token")"
   if [[ -n "$body" ]]; then args=(-H 'Content-Type: application/json' --data-binary "$body"); fi
   # The header goes through a file descriptor to keep the token out of the process list.
@@ -88,7 +93,7 @@ fleet_devices() { # ids of the generated devices, one per line
 run_info() {
   jq -n --arg command "$1" --arg started_at "$(date -u +%FT%TZ)" \
     --arg commit "$(git -C "$root" rev-parse HEAD)" \
-    --argjson modified "$(git -C "$root" status --porcelain -- . | jq -Rsc 'split("\n") | map(select(. != "")) | length')" \
+    --argjson modified "$(git -C "$root" status --porcelain -- . ':(exclude)benchmarks/results' | jq -Rsc 'split("\n") | map(select(. != "")) | length')" \
     --arg cpu "$(sed -n 's/^model name[^:]*: //p' /proc/cpuinfo | head -1)" --argjson cpus "$(nproc)" \
     --argjson mem_kb "$(awk '/^MemTotal/ {print $2}' /proc/meminfo)" --arg kernel "$(uname -r)" \
     --arg docker "$(docker version --format '{{.Server.Version}}')" \

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -135,13 +136,26 @@ func writeSecret(file, content string) error {
 	return os.Rename(f.Name(), file)
 }
 
+// passing reports errors that end by themselves: the server cannot be reached or is not ready.
+func passing(err error) bool {
+	var ae *apiError
+	if errors.As(err, &ae) {
+		return ae.Status >= 500
+	}
+	var cert *tls.CertificateVerificationError
+	if errors.As(err, &cert) {
+		return false
+	}
+	var ue *url.Error
+	return errors.As(err, &ue) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)
+}
+
 // poll repeats get until done, and survives a server that is restarting.
 func (c *cli) poll(get func() (done bool, err error)) error {
 	deadline := time.Now().Add(c.timeout)
 	for {
 		done, err := get()
-		var ae *apiError
-		if errors.As(err, &ae) && ae.Status < 500 {
+		if err != nil && !passing(err) {
 			return err
 		}
 		if err == nil && done {

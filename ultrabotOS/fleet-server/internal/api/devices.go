@@ -70,23 +70,25 @@ func (a *API) updateDevice(w http.ResponseWriter, r *request) error {
 	if in.DisplayName == nil && in.Group == nil {
 		return apierr.Field("nothing to change")
 	}
-	name, group := d.DisplayName, d.GroupName
+	var name *string
 	if in.DisplayName != nil {
-		name = strings.TrimSpace(*in.DisplayName)
-		if name == "" || len(name) > 64 || name != store.Clean(name, 64) || strings.ContainsAny(name, "\n\t") {
+		v := strings.TrimSpace(*in.DisplayName)
+		if v == "" || len(v) > 64 || v != store.Clean(v, 64) || strings.ContainsAny(v, "\n\t") {
 			return apierr.Field("display_name must have 1 to 64 printable characters")
 		}
-		r.detail = "display_name " + name
+		name, r.detail = &v, "display_name "+v
 	}
 	if in.Group != nil {
-		if group = in.Group; *group == "" {
-			group = nil
-		} else if err := a.groupExists(r, *group); err != nil {
-			return err
+		if *in.Group != "" {
+			if err := a.groupExists(r, *in.Group); err != nil {
+				return err
+			}
 		}
 		r.detail = strings.TrimSpace(r.detail + " group " + *in.Group)
 	}
-	if _, err := a.Store.Exec(r.Context(), `UPDATE devices SET display_name=$2, group_name=$3 WHERE id=$1`, d.ID, name, group); err != nil {
+	// Only the given fields: another change may be on its way at the same time.
+	if _, err := a.Store.Exec(r.Context(), `UPDATE devices SET display_name=COALESCE($2,display_name),
+		group_name=CASE WHEN $3::text IS NULL THEN group_name ELSE NULLIF($3,'') END WHERE id=$1`, d.ID, name, in.Group); err != nil {
 		return err
 	}
 	a.Hub.PublishDevice(r.Context(), d.ID)
@@ -126,7 +128,7 @@ func (a *API) telemetry(w http.ResponseWriter, r *request) error {
 }
 
 func (a *API) events(w http.ResponseWriter, r *request) error {
-	p, err := page(r)
+	p, err := page(r, func(id string) bool { return id == store.Clean(id, 128) }) // the devices choose these ids
 	if err != nil {
 		return err
 	}
@@ -208,7 +210,7 @@ func (a *API) submit(w http.ResponseWriter, r *request, cmd *store.Command) erro
 }
 
 func (a *API) listCommands(w http.ResponseWriter, r *request) error {
-	p, err := page(r)
+	p, err := page(r, store.ValidID)
 	if err != nil {
 		return err
 	}

@@ -81,7 +81,7 @@ service.stopped, fault.injected, fault.cleared, deploy.phase, agent.started, age
 
 ## HTTP API (`https://:8443/api/v1`)
 
-JSON, snake_case, timestamps RFC 3339 UTC. Errors: `{"error":{"code","message"}}`. Lists: `{"items":[...]}`; `?limit=&before=` on
+JSON, snake_case, timestamps RFC 3339 UTC. Errors: `{"error":{"code","message"}}`. Lists: `{"items":[...]}`; `?limit=&before=&before_id=` on
 events, audit and commands. Session: `POST /auth/login {username,password}` sets an HttpOnly, Secure, SameSite=Strict cookie `ubos_session` and returns
 `{username,role,csrf_token}`; every non-GET needs header `X-CSRF-Token`. `Authorization: Bearer <session token>` (from
 `POST /auth/token`) works for CLI use without CSRF. Roles: `viewer` < `operator` (services, deployments, rollback, experiments) < `admin`

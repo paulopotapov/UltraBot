@@ -13,7 +13,7 @@ import (
 )
 
 func (a *API) listDeployments(w http.ResponseWriter, r *request) error {
-	p, err := page(r)
+	p, err := page(r, store.ValidID)
 	if err != nil {
 		return err
 	}
@@ -77,7 +77,7 @@ func (a *API) actDeployment(w http.ResponseWriter, r *request) error {
 }
 
 func (a *API) listExperiments(w http.ResponseWriter, r *request) error {
-	p, err := page(r)
+	p, err := page(r, store.ValidID)
 	if err != nil {
 		return err
 	}
@@ -129,7 +129,7 @@ func (a *API) listAlerts(w http.ResponseWriter, r *request) error { return items
 
 func (a *API) listAudit(w http.ResponseWriter, r *request) error {
 	r.noAudit = true // reading is routine; only a refusal is recorded
-	p, err := page(r)
+	p, err := page(r, validNumber)
 	if err != nil {
 		return err
 	}

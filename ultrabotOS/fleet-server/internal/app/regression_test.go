@@ -2,6 +2,8 @@ package app_test
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -695,5 +697,119 @@ func TestMigrationOfStoredRuns(t *testing.T) {
 		if got != want {
 			t.Errorf("%s: %d, want %d", kind, got, want)
 		}
+	}
+}
+
+func TestPagesKeepRowsWithEqualTimes(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	at := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
+	for range 5 {
+		_, err := store.AddEvent(e.ctx, e.app.Store, &store.Event{Kind: "test.page", At: at, Source: "server"})
+		must(t, err)
+	}
+	_, err := e.app.Store.Exec(e.ctx, `INSERT INTO audit(at,actor,role,action,target,outcome,remote_ip,detail) SELECT $1,'x','-','test.page',n::text,'success','','' FROM generate_series(1,12) n`, at)
+	must(t, err)
+	for path, want := range map[string]int{"/events?kind=test.page&limit=2": 5, "/audit?action=test.page&limit=5": 12} {
+		seen, next := map[string]bool{}, path
+		for range 10 {
+			items := e.ok("GET", next, nil)["items"].([]any)
+			if len(items) == 0 {
+				break
+			}
+			for _, x := range items {
+				seen[fmt.Sprint(x.(M)["id"])] = true
+			}
+			last := items[len(items)-1].(M)
+			next = path + "&before=" + last["at"].(string) + "&before_id=" + fmt.Sprint(last["id"])
+		}
+		if len(seen) != want {
+			t.Errorf("%s: %d rows, want %d", path, len(seen), want)
+		}
+	}
+	for _, q := range []string{"/audit?before_id=1", "/audit?before=2026-01-01T00:00:00Z&before_id=x", "/commands?before=2026-01-01T00:00:00Z&before_id=1"} {
+		e.refused("operator", "GET", q, nil, 422, "invalid_field")
+	}
+}
+
+func TestCutReportSaysSo(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	get := func() (*http.Response, M) {
+		res := e.raw("GET", "/reports/audit?format=json", map[string]string{"Authorization": "Bearer " + e.token("operator")}, nil)
+		defer res.Body.Close()
+		out := M{}
+		must(t, json.NewDecoder(res.Body).Decode(&out))
+		return res, out
+	}
+	if res, out := get(); out["truncated"] != false || res.Header.Get("X-Report-Truncated") != "" {
+		t.Errorf("a complete report: %v", out["truncated"])
+	}
+	_, err := e.app.Store.Exec(e.ctx, `INSERT INTO audit(actor,role,action,target,outcome,remote_ip,detail) SELECT 'x','-','y','','success','','' FROM generate_series(1,50000)`)
+	must(t, err)
+	res, out := get()
+	if n := len(out["items"].([]any)); n != 50000 || out["truncated"] != true || res.Header.Get("X-Report-Truncated") != "true" {
+		t.Errorf("a cut report: %d rows, truncated %v", n, out["truncated"])
+	}
+}
+
+func TestParallelDeviceChangesAreAllKept(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.enroll("ubot-001", true, "")
+	e.ok("POST", "/groups", M{"name": "lab"})
+	e.ok("POST", "/groups", M{"name": "other"})
+	for i := range 30 {
+		name, group := fmt.Sprint("name ", i), []string{"lab", "other"}[i%2]
+		var wg sync.WaitGroup
+		for _, body := range []M{{"display_name": name}, {"group": group}} {
+			wg.Go(func() { e.call("operator", "PATCH", "/devices/ubot-001", body) })
+		}
+		wg.Wait()
+		if d := e.ok("GET", "/devices/ubot-001", nil); d["display_name"] != name || d["group"] != group {
+			t.Fatalf("round %d: %v %v", i, d["display_name"], d["group"])
+		}
+	}
+	if d := e.ok("PATCH", "/devices/ubot-001", M{"group": ""}); d["group"] != nil {
+		t.Errorf("group %v", d["group"])
+	}
+}
+
+func TestDamagedRequestsAreTheClientsFault(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	for path, body := range map[string]M{
+		"/auth/token":        {"username": "a\x00b", "password": "x"},
+		"/enrollment-tokens": {"device_id": "ubot-001", "virtual": true, "group": "a\x00"},
+		"/deployments":       {"version": "1.0.0", "device_ids": []string{"a\x00"}},
+		"/experiments":       {"kind": "process_kill", "device_id": "a\x00", "service": "\x00"},
+	} {
+		if c, out := e.call("admin", "POST", path, body); c < 400 || c >= 500 {
+			t.Errorf("%s: %d %v", path, c, out)
+		}
+	}
+	h := map[string]string{"Authorization": "Bearer " + e.token("admin"), "Content-Type": "multipart/form-data; boundary=b"}
+	for _, part := range []string{"manifest", "artifact"} {
+		res := e.raw("POST", "/releases", h, strings.NewReader("--b\r\nContent-Disposition: form-data; name=\""+part+"\"\r\n\r\ncut"))
+		res.Body.Close()
+		if res.StatusCode != 400 {
+			t.Errorf("cut %s: %d", part, res.StatusCode)
+		}
+	}
+}
+
+// A rollout that fails again after an earlier rollback did not fail to roll back.
+func TestRollbackRateCountsOnlyRollbacks(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.enroll("ubot-001", true, "")
+	id := store.NewID()
+	device := "ubot-001"
+	for _, s := range []string{"rolling_back", "rolled_back", "pending", "downloading", "failed", "pending", "rolling_back", "failed"} {
+		_, err := store.AddEvent(e.ctx, e.app.Store, &store.Event{Kind: "deployment.target", DeviceID: &device, Source: "server", Attrs: map[string]string{"deployment_id": id, "state": s}})
+		must(t, err)
+	}
+	if r := e.ok("GET", "/experiments/summary", nil)["rollbacks"].(M); r["total"] != 2.0 || r["succeeded"] != 1.0 {
+		t.Errorf("rollbacks: %v", r)
 	}
 }

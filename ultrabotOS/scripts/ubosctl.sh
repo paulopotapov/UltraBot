@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs ubosctl on the host. Builds it with Go when Go is installed, otherwise takes the static
-# binary out of the server image.
+# binary out of the server image, again whenever that image has changed.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 binary="$root/build/host/ubosctl"
@@ -21,11 +21,14 @@ if command -v go >/dev/null; then
       fi
     ) 9>"$binary.lock"
   fi
-elif [[ ! -x "$binary" ]]; then
+elif image="$(docker image inspect -f '{{.Id}}' ultrabotos-server:local 2>/dev/null || true)"
+  [[ ! -x "$binary" || ( -n "$image" && "$image" != "$(cat "$binary.image" 2>/dev/null)" ) ]]; then
   mkdir -p "$(dirname "$binary")"
   container="$(docker create ultrabotos-server:local)"
   trap 'docker rm "$container" >/dev/null' EXIT
-  docker cp -q "$container:/usr/local/bin/ubosctl" "$binary"
+  docker cp -q "$container:/usr/local/bin/ubosctl" "$binary.new"
+  mv "$binary.new" "$binary"
+  echo "$image" >"$binary.image"
   docker rm "$container" >/dev/null
   trap - EXIT
 fi

@@ -65,7 +65,7 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, in io.Reader, out, errw io.Writer) int {
-	c := &cli{ctx: ctx, out: out, err: errw, in: in}
+	c := &cli{ctx: ctx, out: out, err: errw, in: in, timeout: 15 * time.Minute}
 	fs := c.flags("ubosctl")
 	fs.Usage = func() { fmt.Fprint(errw, usage) }
 	if err := fs.Parse(args); err != nil {
@@ -117,7 +117,7 @@ func (c *cli) flags(name string) *flag.FlagSet {
 	fs.StringVar(&c.caFile, "ca-file", keep(c.caFile, env("UBOS_CA_FILE", "")), "CA certificate of the server")
 	fs.StringVar(&c.tokenFile, "token-file", keep(c.tokenFile, env("UBOS_TOKEN_FILE", defaultTokenFile())), "file with the session token")
 	fs.BoolVar(&c.json, "json", c.json, "print JSON")
-	fs.DurationVar(&c.timeout, "timeout", max(c.timeout, 15*time.Minute), "limit for --wait")
+	fs.DurationVar(&c.timeout, "timeout", c.timeout, "limit for --wait")
 	return fs
 }
 

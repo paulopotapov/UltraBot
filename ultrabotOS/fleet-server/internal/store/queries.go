@@ -34,17 +34,23 @@ func (w *where) sql() string {
 	return " WHERE " + strings.Join(w.parts, " AND ")
 }
 
+// Page selects the newest rows, or those that follow the row with this time and id.
 type Page struct {
-	Limit  int
-	Before *time.Time
+	Limit    int
+	Before   *time.Time
+	BeforeID string
 }
 
-func (w *where) page(col string, p Page) string {
-	if p.Before != nil {
+func (w *where) page(col, idType string, p Page) string {
+	switch {
+	case p.Before != nil && p.BeforeID != "":
+		w.args = append(w.args, *p.Before, p.BeforeID)
+		w.parts = append(w.parts, fmt.Sprintf("(%s, id) < ($%d, $%d::text::%s)", col, len(w.args)-1, len(w.args), idType))
+	case p.Before != nil:
 		w.add(col+" < ?", *p.Before)
 	}
 	w.args = append(w.args, p.Limit)
-	return fmt.Sprintf("%s ORDER BY %s DESC LIMIT $%d", w.sql(), col, len(w.args))
+	return fmt.Sprintf("%s ORDER BY %s DESC, id DESC LIMIT $%d", w.sql(), col, len(w.args))
 }
 
 // Devices
@@ -108,7 +114,7 @@ func ListEvents(ctx context.Context, q Q, f EventFilter) ([]Event, error) {
 	w.opt("device_id = ?", f.Device)
 	w.opt("kind = ?", f.Kind)
 	w.opt("severity = ?", f.Severity)
-	tail := w.page("at", f.Page)
+	tail := w.page("at", "text", f.Page)
 	return many[Event](ctx, q, `SELECT * FROM events`+tail, w.args...)
 }
 
@@ -143,7 +149,7 @@ func ListCommands(ctx context.Context, q Q, f CommandFilter) ([]Command, error) 
 	var w where
 	w.opt("device_id = ?", f.Device)
 	w.opt("state = ?", f.State)
-	tail := w.page("created_at", f.Page)
+	tail := w.page("created_at", "uuid", f.Page)
 	return many[Command](ctx, q, `SELECT * FROM commands`+tail, w.args...)
 }
 
@@ -237,7 +243,7 @@ func ListDeployments(ctx context.Context, q Q, state string, p Page) ([]Deployme
 	} else {
 		w.opt("state = ?", state)
 	}
-	tail := w.page("created_at", p)
+	tail := w.page("created_at", "uuid", p)
 	ds, err := many[Deployment](ctx, q, `SELECT * FROM deployments`+tail, w.args...)
 	if err != nil {
 		return nil, err
@@ -302,7 +308,7 @@ func ListExperiments(ctx context.Context, q Q, device, kind string, p Page) ([]E
 	var w where
 	w.opt("device_id = ?", device)
 	w.opt("kind = ?", kind)
-	tail := w.page("started_at", p)
+	tail := w.page("started_at", "uuid", p)
 	return many[Experiment](ctx, q, `SELECT * FROM experiments`+tail, w.args...)
 }
 
@@ -393,6 +399,6 @@ func ListAudit(ctx context.Context, q Q, actor, action string, p Page) ([]Audit,
 	var w where
 	w.opt("actor = ?", actor)
 	w.opt("action = ?", action)
-	tail := w.page("at", p)
+	tail := w.page("at", "bigint", p)
 	return many[Audit](ctx, q, `SELECT * FROM audit`+tail, w.args...)
 }

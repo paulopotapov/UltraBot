@@ -723,6 +723,9 @@ func (c *cli) report(args []string) error {
 		return err
 	}
 	defer res.Body.Close()
+	if res.Header.Get("X-Report-Truncated") != "" {
+		fmt.Fprintln(c.err, "ubosctl: the report is cut, its oldest rows are missing")
+	}
 	if *out == "" {
 		_, err = io.Copy(c.out, res.Body)
 		return err

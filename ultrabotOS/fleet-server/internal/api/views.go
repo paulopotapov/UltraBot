@@ -261,8 +261,8 @@ func (a *API) experimentSummary(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	rollbacks, err := a.rate(ctx, `SELECT count(*), count(*) FILTER (WHERE attrs->>'state'='rolled_back') FROM events e WHERE kind='deployment.target' AND source='server'
-		AND (attrs->>'state'='rolled_back' OR attrs->>'state'='failed' AND EXISTS (SELECT 1 FROM events b WHERE b.kind='deployment.target' AND b.source='server'
-			AND b.device_id=e.device_id AND b.attrs->>'deployment_id'=e.attrs->>'deployment_id' AND b.attrs->>'state'='rolling_back' AND b.seq < e.seq))`)
+		AND (attrs->>'state'='rolled_back' OR attrs->>'state'='failed' AND 'rolling_back' = (SELECT b.attrs->>'state' FROM events b WHERE b.kind='deployment.target'
+			AND b.source='server' AND b.device_id=e.device_id AND b.attrs->>'deployment_id'=e.attrs->>'deployment_id' AND b.seq < e.seq ORDER BY b.seq DESC LIMIT 1))`)
 	if err != nil {
 		return err
 	}
@@ -275,6 +275,7 @@ func (a *API) experimentSummary(w http.ResponseWriter, r *request) error {
 		"deployments": deployments, "rollbacks": rollbacks, "commands": commands})
 }
 
+// More rows than this are left out, and the answer says so.
 const reportRows = 50000
 
 func (a *API) reports(w http.ResponseWriter, r *request) error {
@@ -294,7 +295,14 @@ func (a *API) reports(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
+	if len(t.Rows) > reportRows {
+		t.Rows, t.Truncated = t.Rows[:reportRows], true
+	}
 	r.detail = fmt.Sprintf("%s, %d rows", format, len(t.Rows))
+	if t.Truncated {
+		r.detail += ", truncated"
+		w.Header().Set("X-Report-Truncated", "true")
+	}
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="ultrabotos-%s-%s.%s"`, name, time.Now().UTC().Format("20060102T150405Z"), format))
 	if format == "csv" {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
@@ -305,7 +313,7 @@ func (a *API) reports(w http.ResponseWriter, r *request) error {
 }
 
 func (a *API) auditReport(ctx context.Context) (*report.Table, error) {
-	as, err := store.ListAudit(ctx, a.Store, "", "", store.Page{Limit: reportRows})
+	as, err := store.ListAudit(ctx, a.Store, "", "", store.Page{Limit: reportRows + 1})
 	t := &report.Table{Name: "audit", Columns: []string{"id", "at", "actor", "role", "action", "target", "outcome", "remote_ip", "detail"}}
 	for _, x := range as {
 		t.Rows = append(t.Rows, []any{x.ID, x.At, x.Actor, x.Role, x.Action, x.Target, x.Outcome, x.RemoteIP, x.Detail})
@@ -314,9 +322,13 @@ func (a *API) auditReport(ctx context.Context) (*report.Table, error) {
 }
 
 func (a *API) deploymentReport(ctx context.Context) (*report.Table, error) {
-	ds, err := store.ListDeployments(ctx, a.Store, "", store.Page{Limit: 5000})
+	const most = 5000
+	ds, err := store.ListDeployments(ctx, a.Store, "", store.Page{Limit: most + 1})
 	t := &report.Table{Name: "deployments", Columns: []string{"deployment_id", "version", "strategy", "state", "state_reason", "created_by", "created_at", "started_at", "finished_at",
 		"experiment_id", "device_id", "wave", "target_state", "from_version", "attempts", "message", "target_started_at", "target_finished_at"}}
+	if len(ds) > most {
+		ds, t.Truncated = ds[:most], true
+	}
 	for _, d := range ds {
 		x := ""
 		if d.ExperimentID != nil {
@@ -331,7 +343,7 @@ func (a *API) deploymentReport(ctx context.Context) (*report.Table, error) {
 }
 
 func (a *API) experimentReport(ctx context.Context) (*report.Table, error) {
-	xs, err := store.ListExperiments(ctx, a.Store, "", "", store.Page{Limit: reportRows})
+	xs, err := store.ListExperiments(ctx, a.Store, "", "", store.Page{Limit: reportRows + 1})
 	t := &report.Table{Name: "experiments", Columns: []string{"id", "kind", "device_id", "service", "duration_ms", "magnitude", "state", "expected", "outcome", "started_at",
 		"injected_at", "detected_at", "cleared_at", "recovered_at", "detection_ms", "recovery_ms", "availability_pct", "created_by", "evidence"}}
 	for _, x := range xs {
@@ -377,7 +389,7 @@ func (a *API) securityReport(ctx context.Context) (*report.Table, error) {
 		t.Rows = append(t.Rows, []any{"device_certificate", at, "device/" + d.ID, "certificate", state, "", detail})
 	}
 	as, err := store.Many[store.Audit](ctx, a.Store, `SELECT * FROM audit WHERE outcome <> 'success' OR action LIKE 'auth.%' OR action LIKE 'user%' OR action LIKE 'enrollment_token.%'
-		OR action IN ('device.enroll','device.revoke','release.quarantine','release.release','release.upload') ORDER BY at DESC LIMIT $1`, reportRows)
+		OR action IN ('device.enroll','device.revoke','release.quarantine','release.release','release.upload') ORDER BY at DESC, id DESC LIMIT $1`, reportRows+1)
 	if err != nil {
 		return nil, err
 	}

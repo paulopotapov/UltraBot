@@ -42,7 +42,10 @@ function Reports() {
   const fetchReport = (kind: string, format: "csv" | "json") => {
     setNow(`${kind}.${format}`);
     setDone("");
-    void act.run(async () => setDone(await download(`/reports/${kind}?format=${format}`, `ultrabotos-${kind}.${format}`)));
+    void act.run(async () => {
+      const file = await download(`/reports/${kind}?format=${format}`, `ultrabotos-${kind}.${format}`);
+      setDone(`Downloaded ${file.name}.${file.truncated ? " It is cut: the oldest rows are missing." : ""}`);
+    });
   };
   return (
     <Section title="Reports">
@@ -66,7 +69,7 @@ function Reports() {
       </ul>
       {act.error !== null && <ErrorNotice error={act.error} title={`${now} was not downloaded`} />}
       <p role="status" className="muted">
-        {done && `Downloaded ${done}.`}
+        {done}
       </p>
     </Section>
   );
@@ -91,7 +94,7 @@ function Log() {
           const key = (e: AuditEntry) => String(e.id ?? `${e.at}/${e.actor}/${e.action}/${e.target}`);
           const seen = new Map([...(d.items ?? []), ...older].map((e) => [key(e), e]));
           const all = [...seen.values()];
-          const oldest = all.reduce<string | undefined>((m, e) => (m === undefined || Date.parse(e.at) < Date.parse(m) ? e.at : m), undefined);
+          const oldest = older.at(-1) ?? d.items?.at(-1); // the server sends the newest first
           const uniq = (f: (e: AuditEntry) => string) => [...new Set(all.map(f))].filter(Boolean).sort();
           const needle = text.trim().toLowerCase();
           const rows = all.filter(
@@ -135,7 +138,7 @@ function Log() {
                   busy={act.busy}
                   onClick={() =>
                     void act.run(async () => {
-                      const next = (await get<Items<AuditEntry>>(`/audit${query({ limit: PAGE, before: oldest })}`)).items ?? [];
+                      const next = (await get<Items<AuditEntry>>(`/audit${query({ limit: PAGE, before: oldest.at, before_id: oldest.id })}`)).items ?? [];
                       // Keep everything already shown: the first page moves on as new entries arrive.
                       setOlder([...all, ...next]);
                       if (next.length < PAGE) setEnd(true);
