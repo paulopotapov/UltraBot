@@ -1,0 +1,127 @@
+{
+  "command": "tests/system/run.sh ",
+  "started_at": "2026-12-24T02:41:20Z",
+  "commit": "77748abaa6faecfaa67ededc4578650b5a15d9fd",
+  "uncommitted_files": 3,
+  "machine": {
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cpus": 4,
+    "mem_total_mb": 15993,
+    "kernel": "6.8.0-1073-azure",
+    "docker": "29.9.2-2"
+  },
+  "images": {
+    "server": "sha256:6ae2b104da554f9950ab842ae32de53f76f1b02fea0f7a849168764cde105e73",
+    "device": "sha256:c5503e085890b2130b3c10e4e2a0b83825de3e29235e2ab2575740b186b3479e"
+  },
+  "passed": true,
+  "cases": [
+    {
+      "case": "disconnect_during_deployment",
+      "state": "passed",
+      "duration_ms": 19525,
+      "log": [
+        "network cut while the target was: downloading",
+        "ok: deployment after the reconnection = succeeded",
+        "ok: version on the device = 1.0.99"
+      ]
+    },
+    {
+      "case": "restart_during_installation",
+      "state": "passed",
+      "duration_ms": 20440,
+      "log": [
+        "container killed while the target was: downloading",
+        "ok: deployment after the restart = succeeded",
+        "ok: version on the device = 1.0.99",
+        "ok: nothing left in staging = "
+      ]
+    },
+    {
+      "case": "invalid_signature",
+      "state": "passed",
+      "duration_ms": 7761,
+      "log": [
+        "ok: upload signed by a foreign key = 422 signature_invalid",
+        "ok: upload with a changed manifest = 422 signature_invalid",
+        "ok: target on a device that does not trust the key = rejected",
+        "message: signing key 811f6025e6200847 is not trusted",
+        "ok: version on that device = none",
+        "ok: revoking the device ended its connection"
+      ]
+    },
+    {
+      "case": "corrupted_package",
+      "state": "passed",
+      "duration_ms": 9308,
+      "log": [
+        "ok: upload of a changed artifact = 422 checksum_mismatch",
+        "outcome: the device rejected the corrupted artifact and still runs 1.0.0",
+        "ok: bytes changed during the download = passed",
+        "ok: version on the device = 1.0.0"
+      ]
+    },
+    {
+      "case": "failing_health_checks",
+      "state": "passed",
+      "duration_ms": 23387,
+      "log": [
+        "ok: deployment = rolled_back",
+        "ok: target = rolled_back",
+        "ok: version on the device = 1.0.0",
+        "ok: release = quarantined"
+      ]
+    },
+    {
+      "case": "network_interruption",
+      "state": "passed",
+      "duration_ms": 16911,
+      "log": [
+        "ok: service processes, not restarted by the loss = [{\"name\":\"sensor-sim\",\"pid\":631},{\"name\":\"nav-core\",\"pid\":634},{\"name\":\"motion-mock\",\"pid\":636}]",
+        "ok: the agent reported its reconnection"
+      ]
+    },
+    {
+      "case": "repeated_crashes",
+      "state": "passed",
+      "duration_ms": 28921,
+      "log": [
+        "ok: restarts stopped after 6 crashes",
+        "ok: health with a failed service that is not critical = degraded",
+        "ok: operator's restart command = succeeded"
+      ]
+    },
+    {
+      "case": "unregistered_device",
+      "state": "passed",
+      "duration_ms": 4392,
+      "log": [
+        "ok: refused, device.enroll denied",
+        "ok: device record = 0",
+        "ok: identity on the device = 0",
+        "ok: :7444 refuses a client without a certificate"
+      ]
+    },
+    {
+      "case": "server_killed_during_rollout",
+      "state": "passed",
+      "duration_ms": 47121,
+      "log": [
+        "ok: server process 67306 killed, container restarted by Docker",
+        "ok: rollout after the crash = succeeded",
+        "ok: one successful attempt per device = [\"succeeded\"]"
+      ]
+    },
+    {
+      "case": "persistence_after_full_restart",
+      "state": "passed",
+      "duration_ms": 8867,
+      "log": [
+        "ok: containers after down = 0",
+        "02:42:52  10 devices online, 0 newly registered",
+        "ok: releases, device versions, enrollment times and certificates are unchanged",
+        "ok: latest deployment = {\"id\":\"637a4063-b637-4c33-ba48-e459672524e0\",\"version\":\"1.0.0\",\"state\":\"succeeded\",\"finished_at\":\"2026-12-24T02:42:43.359604Z\"}"
+      ]
+    }
+  ]
+}
