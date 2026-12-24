@@ -1,0 +1,8 @@
+# Simulation only. device: drive | lidar | imu
+# fault: none, or for the drive refuse_initialize | lost_connection | frozen_encoder | left_wheel_stuck,
+# or for a sensor unavailable
+string device
+string fault
+---
+bool success
+string message

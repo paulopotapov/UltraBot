@@ -1,0 +1,15 @@
+# UltraBotOS, or any other client, asks for an objective. The robot decides: it may refuse, and it
+# plans and drives by itself. There is no field for a speed, a trajectory or a safety release.
+
+uint8 COVERAGE=0   # pass over the whole area
+uint8 WAYPOINTS=1  # visit the points in order
+
+string mission_id            # chosen by the client; the same id is never run twice
+string requested_by          # for the log
+uint8 type
+geometry_msgs/Polygon area   # COVERAGE: outline in the map frame, metres
+geometry_msgs/Pose2D[] waypoints  # WAYPOINTS: map frame
+float32 lane_width           # COVERAGE: distance between passes; 0 uses the robot's own setting
+---
+bool accepted
+string reason                # why it was refused; empty when accepted
