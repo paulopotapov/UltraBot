@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: UltraBot <noreply@example.invalid>
+Date: Thu, 24 Dec 2026 13:43:56 +0000
+Subject: [PATCH 6/6] build: export the driver node library
+
+Lets another package run SomanetLifecycleNode with its own DriveInterface.
+---
+ CMakeLists.txt | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2474301..2becfb0 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -82,7 +82,7 @@ if(SOEM_INCLUDE_DIR AND SOEM_LIBRARY)
+   )
+ endif()
+ 
+-add_library(odometry_calculator_lib
++add_library(odometry_calculator_lib STATIC
+   src/odometry_calculator.cpp
+ )
+ 
+@@ -95,7 +95,7 @@ ament_target_dependencies(odometry_calculator_lib
+ )
+ 
+ # Build lifecycle driver library
+-add_library(somanet_driver_lib
++add_library(somanet_driver_lib STATIC
+   src/command_limiter.cpp
+   src/command_watchdog.cpp
+   src/odometry_publisher.cpp
+@@ -242,6 +242,13 @@ install(FILES
+   DESTINATION share/${PROJECT_NAME}/
+ )
+ 
++# The driver node without its transport, so that other packages can supply a DriveInterface
++target_include_directories(odometry_calculator_lib PUBLIC $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
++install(TARGETS somanet_driver_lib odometry_calculator_lib EXPORT ${PROJECT_NAME}Targets
++  ARCHIVE DESTINATION lib)
++ament_export_targets(${PROJECT_NAME}Targets HAS_LIBRARY_TARGET)
++ament_export_dependencies(rclcpp rclcpp_lifecycle std_msgs geometry_msgs nav_msgs tf2 tf2_ros tf2_geometry_msgs)
++
+ if(BUILD_TESTING)
+   find_package(ament_lint_auto REQUIRED)
+   find_package(ament_cmake_gtest REQUIRED)

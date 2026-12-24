@@ -1,0 +1,286 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: UltraBot <noreply@example.invalid>
+Date: Thu, 24 Dec 2026 13:43:56 +0000
+Subject: [PATCH 5/6] test: make the tests that never compiled compile
+
+test_lifecycle_integration included C++ headers of 'launch', which only exists
+in Python; ultrabot_bringup has the working equivalent. Expectations are
+unchanged.
+---
+ CMakeLists.txt                       | 18 +-----
+ test/test_cli_options.cpp            | 21 ++++---
+ test/test_lifecycle_integration.cpp  | 82 ----------------------------
+ test/test_somanet_lifecycle_node.cpp | 19 +++----
+ 4 files changed, 26 insertions(+), 114 deletions(-)
+ delete mode 100644 test/test_lifecycle_integration.cpp
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b5d97d8..2474301 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -298,8 +298,11 @@ if(BUILD_TESTING)
+     std_msgs
+     nav_msgs
+   )
++  target_sources(test_safety_critical PRIVATE src/maintenance_mode_manager.cpp)
+   target_link_libraries(test_safety_critical
+     odometry_calculator_lib
++    OpenSSL::Crypto
++    yaml-cpp
+   )
+   
+   # Unit tests for command limiting and watchdog behaviour
+@@ -325,21 +328,6 @@ if(BUILD_TESTING)
+     ${CMAKE_CURRENT_SOURCE_DIR}/include
+   )
+ 
+-  # Integration test: Lifecycle Node Bring-up
+-  add_executable(test_lifecycle_integration
+-    test/test_lifecycle_integration.cpp
+-  )
+-  ament_target_dependencies(test_lifecycle_integration
+-    rclcpp
+-    launch_testing
+-    lifecycle_msgs
+-    ament_index_cpp
+-  )
+-  install(TARGETS
+-    test_lifecycle_integration
+-    DESTINATION lib/${PROJECT_NAME}
+-  )
+-  
+   # Lint tests
+   ament_lint_auto_find_test_dependencies()
+   
+diff --git a/test/test_cli_options.cpp b/test/test_cli_options.cpp
+index b6c9b05..f09a143 100644
+--- a/test/test_cli_options.cpp
++++ b/test/test_cli_options.cpp
+@@ -41,7 +41,8 @@ private:
+ 
+ TEST(CliOptionsTest, DefaultsWithoutEnv)
+ {
+-  char arg0[] = kExecutable;
++  std::string arg0_text = kExecutable;
++  char * arg0 = arg0_text.data();
+   char * argv[] = {arg0};
+   int argc = 1;
+ 
+@@ -56,7 +57,8 @@ TEST(CliOptionsTest, DefaultsWithoutEnv)
+ 
+ TEST(CliOptionsTest, EnablesAutostartFlag)
+ {
+-  char arg0[] = kExecutable;
++  std::string arg0_text = kExecutable;
++  char * arg0 = arg0_text.data();
+   char flag[] = "--autostart";
+   char * argv[] = {arg0, flag};
+   int argc = 2;
+@@ -72,7 +74,8 @@ TEST(CliOptionsTest, EnablesAutostartFlag)
+ 
+ TEST(CliOptionsTest, RejectsConflictingFlags)
+ {
+-  char arg0[] = kExecutable;
++  std::string arg0_text = kExecutable;
++  char * arg0 = arg0_text.data();
+   char flag1[] = "--autostart";
+   char flag2[] = "--no-autostart";
+   char * argv[] = {arg0, flag1, flag2};
+@@ -84,7 +87,8 @@ TEST(CliOptionsTest, RejectsConflictingFlags)
+ 
+ TEST(CliOptionsTest, UsesEnvironmentFallback)
+ {
+-  char arg0[] = kExecutable;
++  std::string arg0_text = kExecutable;
++  char * arg0 = arg0_text.data();
+   char * argv[] = {arg0};
+   int argc = 1;
+ 
+@@ -98,7 +102,8 @@ TEST(CliOptionsTest, UsesEnvironmentFallback)
+ 
+ TEST(CliOptionsTest, UsesEnvironmentFallbackWithWhitespaceAndCase)
+ {
+-  char arg0[] = kExecutable;
++  std::string arg0_text = kExecutable;
++  char * arg0 = arg0_text.data();
+   char * argv[] = {arg0};
+   int argc = 1;
+ 
+@@ -112,7 +117,8 @@ TEST(CliOptionsTest, UsesEnvironmentFallbackWithWhitespaceAndCase)
+ 
+ TEST(CliOptionsTest, EnvironmentFallbackDefaultsToFalseOnUnknown)
+ {
+-  char arg0[] = kExecutable;
++  std::string arg0_text = kExecutable;
++  char * arg0 = arg0_text.data();
+   char * argv[] = {arg0};
+   int argc = 1;
+ 
+@@ -126,7 +132,8 @@ TEST(CliOptionsTest, EnvironmentFallbackDefaultsToFalseOnUnknown)
+ 
+ TEST(CliOptionsTest, FiltersThroughUnknownArguments)
+ {
+-  char arg0[] = kExecutable;
++  std::string arg0_text = kExecutable;
++  char * arg0 = arg0_text.data();
+   char ros_flag[] = "--ros-args";
+   char param[] = "-p";
+   char setting[] = "foo:=bar";
+diff --git a/test/test_lifecycle_integration.cpp b/test/test_lifecycle_integration.cpp
+deleted file mode 100644
+index 8082188..0000000
+--- a/test/test_lifecycle_integration.cpp
++++ /dev/null
+@@ -1,82 +0,0 @@
+-#include <gtest/gtest.h>
+-#include <rclcpp/rclcpp.hpp>
+-#include <launch/launch_description.h>
+-#include <launch_testing/launch_testing.h>
+-#include <lifecycle_msgs/msg/state.hpp>
+-#include <ament_index_cpp/get_package_share_directory.hpp>
+-
+-#include <chrono>
+-#include <thread>
+-#include <memory>
+-
+-using namespace std::chrono_literals;
+-
+-// Test fixture to manage node and executor
+-class LifecycleIntegrationTest : public ::testing::Test {
+-protected:
+-    void SetUp() override {
+-        rclcpp::init(0, nullptr);
+-        node_ = std::make_shared<rclcpp::Node>("lifecycle_test_client");
+-        executor_.add_node(node_);
+-    }
+-
+-    void TearDown() override {
+-        executor_.cancel();
+-        executor_.remove_node(node_);
+-        node_.reset();
+-        rclcpp::shutdown();
+-    }
+-
+-    // Helper to wait for a node to reach a specific state
+-    bool waitForState(const std::string& node_name, uint8_t expected_state, std::chrono::seconds timeout) {
+-        auto topic_name = "/" + node_name + "/transition_event";
+-        auto sub = node_->create_subscription<lifecycle_msgs::msg::TransitionEvent>(
+-            topic_name, 10,
+-            [&](const lifecycle_msgs::msg::TransitionEvent::SharedPtr msg) {
+-                if (msg->goal_state.id == expected_state) {
+-                    state_reached_ = true;
+-                }
+-            });
+-
+-        state_reached_ = false;
+-        auto start_time = std::chrono::steady_clock::now();
+-        while (!state_reached_ && (std::chrono::steady_clock::now() - start_time) < timeout) {
+-            executor_.spin_some(100ms);
+-            std::this_thread::sleep_for(100ms);
+-        }
+-        return state_reached_;
+-    }
+-
+-    rclcpp::Node::SharedPtr node_;
+-    rclcpp::executors::SingleThreadedExecutor executor_;
+-    std::atomic<bool> state_reached_{false};
+-};
+-
+-// Define the launch description for the test
+-launch::LaunchDescription generate_test_description() {
+-    auto package_share_dir = ament_index_cpp::get_package_share_directory("somanet");
+-    auto launch_file_path = package_share_dir + "/launch/launch.py";
+-
+-    return launch::LaunchDescription({
+-        launch::actions::IncludeLaunchDescription(
+-            launch::actions::PythonLaunchDescriptionSource(launch_file_path)
+-        ),
+-        // This is a required action for launch_testing
+-        launch_testing::actions::ReadyToTest()
+-    });
+-}
+-
+-// Test case: Verify that critical nodes transition to ACTIVE state
+-TEST_F(LifecycleIntegrationTest, TestNodesActivateSuccessfully) {
+-    // Wait for the safety_supervisor to become active
+-    ASSERT_TRUE(waitForState("safety_supervisor", lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE, 30s))
+-        << "Timed out waiting for safety_supervisor to become active.";
+-
+-    RCLCPP_INFO(node_->get_logger(), "✅ safety_supervisor reached ACTIVE state.");
+-
+-    // Wait for the somanet_driver to become active
+-    ASSERT_TRUE(waitForState("somanet_driver", lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE, 30s))
+-        << "Timed out waiting for somanet_driver to become active.";
+-    
+-    RCLCPP_INFO(node_->get_logger(), "✅ somanet_driver reached ACTIVE state.");
+-}
+diff --git a/test/test_somanet_lifecycle_node.cpp b/test/test_somanet_lifecycle_node.cpp
+index 575da12..405c3f1 100644
+--- a/test/test_somanet_lifecycle_node.cpp
++++ b/test/test_somanet_lifecycle_node.cpp
+@@ -7,6 +7,7 @@
+ #include <thread>
+ 
+ #include <geometry_msgs/msg/twist.hpp>
++#include <lifecycle_msgs/msg/state.hpp>
+ #include <nav_msgs/msg/odometry.hpp>
+ #include <rclcpp/rclcpp.hpp>
+ #include <rclcpp/executors/single_threaded_executor.hpp>
+@@ -14,8 +15,6 @@
+ #include "mock_driver.hpp"
+ #include "somanet_lifecycle_node.hpp"
+ 
+-using CallbackReturn = rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn;
+-
+ class SomanetLifecycleFixture : public ::testing::Test
+ {
+ protected:
+@@ -52,7 +51,7 @@ TEST_F(SomanetLifecycleFixture, ConfigureFailsWithoutInterface)
+ {
+   auto driver = std::make_shared<MockDriver>();
+   auto node = makeNode(driver);
+-  EXPECT_EQ(node->configure(), CallbackReturn::FAILURE);
++  EXPECT_EQ(node->configure().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_UNCONFIGURED);
+ }
+ 
+ TEST_F(SomanetLifecycleFixture, CommandConversionProducesMrpm)
+@@ -62,8 +61,8 @@ TEST_F(SomanetLifecycleFixture, CommandConversionProducesMrpm)
+     {"ethercat_interface", rclcpp::ParameterValue("mock0")}
+   });
+ 
+-  ASSERT_EQ(node->configure(), CallbackReturn::SUCCESS);
+-  ASSERT_EQ(node->activate(), CallbackReturn::SUCCESS);
++  ASSERT_EQ(node->configure().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE);
++  ASSERT_EQ(node->activate().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE);
+ 
+   auto helper = std::make_shared<rclcpp::Node>("test_helper");
+   auto pub = helper->create_publisher<geometry_msgs::msg::Twist>("wheel_cmd_safe", 10);
+@@ -91,8 +90,8 @@ TEST_F(SomanetLifecycleFixture, WatchdogStopsMotorsAfterTimeout)
+     {"cmd_watchdog_timeout", rclcpp::ParameterValue(0.05)}
+   });
+ 
+-  ASSERT_EQ(node->configure(), CallbackReturn::SUCCESS);
+-  ASSERT_EQ(node->activate(), CallbackReturn::SUCCESS);
++  ASSERT_EQ(node->configure().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE);
++  ASSERT_EQ(node->activate().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE);
+ 
+   auto helper = std::make_shared<rclcpp::Node>("watchdog_helper");
+   auto pub = helper->create_publisher<geometry_msgs::msg::Twist>("wheel_cmd_safe", 10);
+@@ -121,14 +120,14 @@ TEST_F(SomanetLifecycleFixture, OdometryPublishesOnFeedback)
+     {"ethercat_interface", rclcpp::ParameterValue("mock0")}
+   });
+ 
+-  ASSERT_EQ(node->configure(), CallbackReturn::SUCCESS);
+-  ASSERT_EQ(node->activate(), CallbackReturn::SUCCESS);
++  ASSERT_EQ(node->configure().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE);
++  ASSERT_EQ(node->activate().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE);
+ 
+   auto listener = std::make_shared<rclcpp::Node>("odom_listener");
+   std::atomic<int> message_count{0};
+   auto sub = listener->create_subscription<nav_msgs::msg::Odometry>(
+     "odom", 10,
+-    [&](const nav_msgs::msg::Odometry::SharedPtr &) {
++    [&](nav_msgs::msg::Odometry::ConstSharedPtr) {
+       message_count++;
+     });
+   (void)sub;
