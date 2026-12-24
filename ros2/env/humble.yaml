@@ -19,7 +19,9 @@ dependencies:
   - ros-humble-image-transport
   - ros-humble-joy
   - ros-humble-launch-testing-ament-cmake
+  - ros-humble-rmw-cyclonedds-cpp
   - ros-humble-ros-base
+  - ros-humble-sros2
   - ros-humble-tf2-geometry-msgs
   - ros-humble-vision-msgs
   - rosdep

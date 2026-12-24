@@ -22,6 +22,9 @@ not move a robot. The words "must not" are ours: nothing in the software prevent
 Further findings that were not public before are reported to the project owner and not listed here,
 because this repository is public.
 
+With the keys of phase 2 ([security.md](security.md)), B1 is closed, and B2 is closed to all but the
+operator and the driver. `preflight` reports B7, B8 and B10. Without the keys, all stay open.
+
 B1 to B6 also have tests that show them in simulation. Those are on the branch
 `claude/project-thread-l2x6v2` (pull request 1), not here.
 

@@ -498,6 +498,7 @@ https://conda.anaconda.org/robostack-jazzy/linux-64/ros2-launch-yaml-3.4.13-np2p
 https://conda.anaconda.org/robostack-jazzy/linux-64/ros2-launch-testing-3.4.13-np2py314h53a0733_31.conda#a2e9c8247be8ab8c1fe805c32cbaebbe
 https://conda.anaconda.org/robostack-jazzy/linux-64/ros2-launch-testing-ament-cmake-3.4.13-np2py314h53a0733_31.conda#6b62e7166c9d21b8f4f52cca6519164b
 https://conda.anaconda.org/robostack-jazzy/linux-64/ros-jazzy-launch-testing-ament-cmake-3.4.13-hb0f4dca_31.conda#6c3b7ff2f5011f63e70cf0ccf06941e1
+https://conda.anaconda.org/robostack-jazzy/linux-64/ros-jazzy-rmw-cyclonedds-cpp-2.2.4-hb0f4dca_31.conda#de067d714f581f61b795f5e1731a1d93
 https://conda.anaconda.org/robostack-jazzy/linux-64/ros2-tf2-0.36.23-np2py314h53a0733_31.conda#2718976fe284b123fa7bf17e9e9a4f56
 https://conda.anaconda.org/robostack-jazzy/linux-64/ros2-rclcpp-action-28.1.23-np2py314h53a0733_31.conda#529085855ac4ab3d80015d96125f3a6f
 https://conda.anaconda.org/robostack-jazzy/linux-64/ros2-tf2-msgs-0.36.23-np2py314h53a0733_31.conda#811c2dd69a4312a1fc3ae936bcbead0e
@@ -582,6 +583,7 @@ https://conda.anaconda.org/robostack-jazzy/linux-64/ros2-rosbag2-compression-zst
 https://conda.anaconda.org/robostack-jazzy/linux-64/ros2-rosbag2-0.26.11-np2py314h53a0733_31.conda#45b5f4cc1a6072425689695e829955f6
 https://conda.anaconda.org/robostack-jazzy/linux-64/ros2-ros-base-0.11.0-np2py314h53a0733_31.conda#2ef1c7869141120fc33c27e4518d5386
 https://conda.anaconda.org/robostack-jazzy/linux-64/ros-jazzy-ros-base-0.11.0-hb0f4dca_31.conda#b1c4fb4eade3cc47d9671a90164aef17
+https://conda.anaconda.org/robostack-jazzy/linux-64/ros-jazzy-sros2-0.13.6-hb0f4dca_31.conda#1b58ba2854d6dae82c5019e7180fc58f
 https://conda.anaconda.org/robostack-jazzy/linux-64/ros-jazzy-tf2-geometry-msgs-0.36.23-hb0f4dca_31.conda#b3e1bec89e1728588a36af73237bc18b
 https://conda.anaconda.org/robostack-jazzy/linux-64/ros2-vision-msgs-4.1.1-np2py314h53a0733_31.conda#f941410de9f5394d7f15821c796c10e1
 https://conda.anaconda.org/robostack-jazzy/linux-64/ros-jazzy-vision-msgs-4.1.1-hb0f4dca_31.conda#b1bd9404b990f4f9d7059d4fe53634ce

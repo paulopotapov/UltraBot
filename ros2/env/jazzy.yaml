@@ -19,7 +19,9 @@ dependencies:
   - ros-jazzy-image-transport
   - ros-jazzy-joy
   - ros-jazzy-launch-testing-ament-cmake
+  - ros-jazzy-rmw-cyclonedds-cpp
   - ros-jazzy-ros-base
+  - ros-jazzy-sros2
   - ros-jazzy-tf2-geometry-msgs
   - ros-jazzy-vision-msgs
   - rosdep

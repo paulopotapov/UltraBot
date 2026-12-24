@@ -1,7 +1,8 @@
 # agv-platform on ROS 2 Jazzy and Humble
 
-Compiles agv-platform without changing its repository, and runs its tests. Nothing else: no
-simulation, no navigation, no missions. For development only. It is **not** approved for a robot:
+Compiles agv-platform without changing its repository, runs its tests, and puts keys and rights
+around its safety chain ([docs/security.md](docs/security.md)). No simulation, no navigation, no
+missions. For development only. It is **not** approved for a robot:
 read [docs/blockers.md](docs/blockers.md).
 
 ## Build and test
@@ -31,6 +32,7 @@ ros2/scripts/build.sh && ros2/scripts/test.sh
 | `scripts/prepare.sh` | Copies agv-platform to `ws/src/somanet` and patches the copy. The submodule stays at its commit |
 | `env` | The packages that each version needs, and lock files with their exact builds |
 | `src/agv_platform_checks` | Tests that compare the patched copy with the original |
+| `src/ultrabot_safety` | Who may command the robot or release a stop, the keys for it, and checks before a start |
 | `known-failures.txt` | Tests of agv-platform that fail, and the exact messages. [docs/investigations.md](docs/investigations.md) explains them |
 | `excluded-tests.txt` | What does not run, and why |
 | `expected-tests.txt` | How many tests each package must run |
