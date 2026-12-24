@@ -14,10 +14,11 @@ check() { # name, gtest filter, capabilities...
   local name=ubt-agent-$1-$$ filter=$2 caps=() code
   shift 2
   for cap in "$@"; do caps+=(--cap-add "$cap"); done
-  # The host's /usr has the libraries that the programs were linked with.
+  # The libraries that the programs were linked with. Not all of /usr: that would
+  # hide the place where Docker puts its init program.
   timeout 170 docker run --rm --init --name "$name" --cap-drop ALL "${caps[@]}" \
     --security-opt no-new-privileges --read-only --tmpfs /tmp:exec,mode=1777 \
-    --memory 512m --pids-limit 256 -v /usr:/usr:ro "${mounts[@]}" \
+    --memory 512m --pids-limit 256 -v /usr/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:ro "${mounts[@]}" \
     -e UBOS_CONTAINER_TEST=1 "$image" "$build/tests/e2e_tests" --gtest_filter="$filter"
   code=$?
   # `timeout` ends the client only, not the container.

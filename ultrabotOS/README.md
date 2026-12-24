@@ -177,7 +177,7 @@ tests/system/run.sh                                    # failure scenarios on th
 scripts/lint.sh && observability/check.sh
 ```
 
-The [CI workflow](../.github/workflows/ultrabotos.yml) runs these checks. It has not run on GitHub yet, because the branch was not pushed.
+The [CI workflow](../.github/workflows/ultrabotos.yml) runs these checks on every push, including the whole platform in containers.
 
 ## Security
 
@@ -216,7 +216,7 @@ The [CI workflow](../.github/workflows/ultrabotos.yml) runs these checks. It has
 | 11 | Experiments produce measured results | Met | 100 runs with raw data |
 | 12 | Persistent state survives restarts | Met | System case `persistence_after_full_restart` |
 | 13 | Core functions have automated tests | Met | See Tests |
-| 14 | Deployment and start are reproducible | Partly met | Repeated from an empty state on one machine only. Not tried on a second machine or in GitHub CI |
+| 14 | Deployment and start are reproducible | Partly met | Repeated from an empty state on one development machine and on GitHub runners. Not tried on other machines |
 | 15 | Existing safety mechanisms are unchanged | Met | Both submodules are at their original commits with no changes |
 | 16 | Simulated hardware is clearly identified | Met | "Virtual" and "Simulated" labels in the dashboard and the data |
 | 17 | No results are fabricated | Met | Tables here were generated from the files in `benchmarks/results/` |
