@@ -6,13 +6,19 @@ on:
   pull_request:
     paths: ["ultrabotOS/**", ".github/workflows/ultrabotos.yml", "agv-platform", ".gitmodules"]
   workflow_dispatch:
+    inputs:
+      measure:
+        description: Repeat the measurements of the README and keep the raw results
+        type: boolean
+        default: false
 
-# Build and test only: the token can read the code and nothing else, no secret is used, nothing is published.
+# Build and test only: the token can read the code and nothing else, and no secret is used.
+# Only a requested measurement keeps files: its results and pictures, as an artifact of the run.
 permissions:
   contents: read
 
 concurrency:
-  group: ultrabotos-${{ github.ref }}
+  group: ultrabotos-${{ github.ref }}-${{ inputs.measure }}
   cancel-in-progress: true
 
 defaults:
@@ -106,5 +112,43 @@ jobs:
       - run: scripts/run-experiments.sh --repeat 1
       - if: failure()
         run: scripts/compose.sh logs --no-color --tail 200
+      - if: always()
+        run: scripts/destroy.sh --yes --secrets
+
+  # The measurements of the README, in the same order. Only on request, because they take long.
+  measure:
+    if: inputs.measure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: git submodule update --init --depth 1 ../agv-platform
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: ultrabotOS/fleet-server/go.mod, cache-dependency-path: ultrabotOS/fleet-server/go.sum}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: {node-version: 24}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build nlohmann-json3-dev
+      - run: npm ci && npx playwright install --with-deps chromium
+        working-directory: ultrabotOS/frontend
+      - run: scripts/up.sh
+      - run: scripts/scenario-rollout.sh 10
+      - run: scripts/run-experiments.sh --repeat 10
+      - run: scripts/collect-results.sh
+      - name: dashboard tests and pictures against the running server
+        run: |
+          UBOS_URL=https://localhost:8443 UBOS_ADMIN_PASSWORD="$(cat ../secrets/admin_password)" SHOTS="$RUNNER_TEMP/pictures" npm run test:live
+        working-directory: ultrabotOS/frontend
+      - run: tests/system/run.sh
+      - run: scripts/scale-test.sh 10 20 40 60 80 100
+      - if: failure()
+        run: scripts/compose.sh logs --no-color --tail 200
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: measurements
+          path: |
+            ultrabotOS/benchmarks/results/
+            ${{ runner.temp }}/pictures/
       - if: always()
         run: scripts/destroy.sh --yes --secrets
