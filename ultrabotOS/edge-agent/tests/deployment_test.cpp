@@ -350,6 +350,32 @@ TEST_F(DeploymentTest, ShutdownLeavesTheOperationResumable) {
   EXPECT_EQ(deploy(one, "a").state(), pb::COMMAND_SUCCEEDED);
 }
 
+TEST_F(DeploymentTest, StalledDownloadCanBeAbortedAndShutDown) {
+  open();
+  ASSERT_EQ(deploy(release("1.0.0"), "a").state(), pb::COMMAND_SUCCEEDED);
+  const auto next = release("1.1.0");
+  source.stalled = true;
+  int fetches = source.fetches;
+  pb::CommandUpdate result;
+  std::thread worker([&] { result = deploy(next, "b"); });
+  EXPECT_TRUE(test::eventually([&] { return source.fetches > fetches; }));
+  device->engine->abort("dep-b");
+  worker.join();
+  EXPECT_EQ(device->phases().back(), pb::DEPLOY_ROLLED_BACK);
+
+  // The abort is over: the next deployment transfers again.
+  source.stalled = false;
+  EXPECT_EQ(deploy(next, "c").state(), pb::COMMAND_SUCCEEDED);
+
+  source.stalled = true;
+  fetches = source.fetches;
+  const auto last = release("1.2.0");
+  std::thread interrupted([&] { EXPECT_THROW(deploy(last, "d"), Interrupted); });
+  EXPECT_TRUE(test::eventually([&] { return source.fetches > fetches; }));
+  device->engine->shut_down();
+  interrupted.join();
+}
+
 TEST_F(DeploymentTest, BootRefusesATamperedOrUntrustedRelease) {
   open();
   ASSERT_EQ(deploy(release("1.0.0"), "a").state(), pb::COMMAND_SUCCEEDED);

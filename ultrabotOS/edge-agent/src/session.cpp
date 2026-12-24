@@ -453,7 +453,7 @@ bool Session::drain(Millis timeout) {
 }
 
 FetchResult Session::fetch(const std::string& sha256, std::uint64_t offset,
-                           const std::string& deployment_id,
+                           const std::string& deployment_id, const std::stop_token& stop,
                            const std::function<bool(std::uint64_t, std::string_view)>& sink) {
   grpc::ClientContext context;
   std::shared_ptr<pb::Fleet::Stub> stub;
@@ -471,6 +471,7 @@ FetchResult Session::fetch(const std::string& sha256, std::uint64_t offset,
       session.cancellable_.erase(&context);
     }
   } const unregister{*this, context};
+  const std::stop_callback cancel(stop, [&] { context.TryCancel(); });
 
   // Bounds a stalled transfer; the caller resumes at the reached offset.
   context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(120));

@@ -228,7 +228,8 @@ grpc::Status FakeFleet::Connect(grpc::ServerContext* context, Stream* stream) {
   return grpc::Status::OK;
 }
 
-grpc::Status FakeFleet::FetchArtifact(grpc::ServerContext*, const pb::FetchArtifactRequest* request,
+grpc::Status FakeFleet::FetchArtifact(grpc::ServerContext* context,
+                                      const pb::FetchArtifactRequest* request,
                                       grpc::ServerWriter<pb::ArtifactChunk>* writer) {
   std::string data;
   {
@@ -238,6 +239,8 @@ grpc::Status FakeFleet::FetchArtifact(grpc::ServerContext*, const pb::FetchArtif
     data = it->second;
   }
   if (corrupt) data[data.size() / 2] = static_cast<char>(data[data.size() / 2] ^ 0xFF);
+  if (stall) ++stalled;
+  while (stall && !context->IsCancelled()) std::this_thread::sleep_for(Millis(10));
   for (auto offset = request->offset(); offset < data.size(); offset += 4096) {
     pb::ArtifactChunk chunk;
     chunk.set_offset(offset);

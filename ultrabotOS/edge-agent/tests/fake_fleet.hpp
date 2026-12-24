@@ -74,6 +74,8 @@ class FakeFleet final : public pb::Enrollment::Service, public pb::Fleet::Servic
   std::atomic<bool> acknowledge{true};
   std::atomic<bool> corrupt{false};
   std::atomic<int> chunk_delay_ms{0};
+  std::atomic<bool> stall{false};  // artifacts: connected, but no data arrives
+  std::atomic<int> stalled{0};
   std::atomic<bool> answer_heartbeats{true};
   std::atomic<bool> admit{true};  // false refuses every device until one enrolls
   std::atomic<int> refused_sessions{0};

@@ -187,13 +187,17 @@ std::string FaultManager::start_network_helper(Active& fault) {
        .oom_score_adj = std::nullopt}));
   // The helper prints one line as soon as the fault is active.
   std::string output;
+  bool ended = false;
   const auto deadline = std::chrono::steady_clock::now() + Millis(3000);
   while (std::chrono::steady_clock::now() < deadline) {
     pollfd waiter{.fd = fault.helper->out().get(), .events = POLLIN, .revents = 0};
     if (::poll(&waiter, 1, 100) <= 0) continue;
     std::array<char, 256> buffer;
     const auto n = ::read(waiter.fd, buffer.data(), buffer.size());
-    if (n <= 0) break;
+    if (n <= 0) {
+      ended = fault.helper->wait(Millis(1000)).has_value();
+      break;
+    }
     output.append(buffer.data(), static_cast<std::size_t>(n));
     if (output.starts_with("applied\n")) return "";
   }
@@ -201,9 +205,16 @@ std::string FaultManager::start_network_helper(Active& fault) {
   const auto n = ::read(fault.helper->err().get(), buffer.data(), buffer.size());
   std::string reason(buffer.data(), n > 0 ? static_cast<std::size_t>(n) : 0);
   while (!reason.empty() && reason.back() == '\n') reason.pop_back();
-  fault.helper->signal(SIGTERM);
-  fault.helper->wait(Millis(1000));
-  return reason.empty() ? "network fault helper did not start" : reason;
+  if (reason.empty()) reason = "network fault helper did not start";
+  if (ended) return reason;  // by itself, so it has applied nothing
+  // It may apply the rule at any moment until it is gone.
+  if (fault.helper->signal(SIGTERM)) fault.helper->wait(Millis(1000));
+  fault.helper.reset();
+  if (const auto problem = remove_network_rule(); !problem.empty()) {
+    fault.ending = reason;
+    reason += "; " + problem;
+  }
+  return reason;
 }
 
 FaultOutcome FaultManager::inject(const pb::InjectFault& request) {
@@ -230,10 +241,7 @@ FaultOutcome FaultManager::inject(const pb::InjectFault& request) {
     } catch (const std::exception& error) {
       outcome = {pb::COMMAND_FAILED, error.what()};
     }
-    if (outcome.state != pb::COMMAND_SUCCEEDED) {
-      active_.reset();
-      forget_locked();
-    }
+    if (outcome.state != pb::COMMAND_SUCCEEDED && !active_) forget_locked();
   }
   wake_.notify_all();
   return outcome;
@@ -269,6 +277,10 @@ FaultOutcome FaultManager::start_locked(const pb::InjectFault& request, std::int
   }
   if (is_network_fault(request.kind())) {
     if (const auto error = start_network_helper(fault); !error.empty()) {
+      if (!fault.ending.empty()) {
+        announce("network fault on " + options_.interface + " may be active: " + error);
+        active_ = std::move(fault);  // run() keeps trying to end it
+      }
       return {pb::COMMAND_FAILED, error};
     }
     announce("network fault applied to " + options_.interface);

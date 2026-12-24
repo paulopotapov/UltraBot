@@ -329,6 +329,26 @@ TEST_F(EndToEnd, StopsServicesInOrderWithinTheGracePeriod) {
             2);
 }
 
+TEST_F(EndToEnd, StalledDownloadDoesNotDelayTheStop) {
+  start_agent();
+  ASSERT_TRUE(fleet.wait_session());
+  fleet.stall = true;
+  deploy(release("1.0.0"), "a");
+  ASSERT_TRUE(test::eventually([&] { return fleet.stalled > 0; }));
+  const auto start = std::chrono::steady_clock::now();
+  stop_agent();
+  EXPECT_LT(std::chrono::steady_clock::now() - start, Millis(5000));
+
+  // The interrupted deployment continues with the next agent.
+  fleet.stall = false;
+  start_agent();
+  ASSERT_TRUE(fleet.wait_session());
+  deploy(release("1.0.0"), "a");
+  const auto result = fleet.wait_result("a");
+  ASSERT_TRUE(result.has_value());
+  EXPECT_EQ(result->state(), pb::COMMAND_SUCCEEDED) << result->message();
+}
+
 TEST_F(EndToEnd, SecondAgentOnTheSameStateIsRefused) {
   start_agent();
   ASSERT_TRUE(fleet.wait_session());

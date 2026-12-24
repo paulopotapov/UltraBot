@@ -243,6 +243,36 @@ TEST_F(FaultTest, NetworkFaultIsClearedOnlyWhenTheRuleIsGone) {
   EXPECT_FALSE(faults->active().has_value());
 }
 
+TEST_F(FaultTest, SlowNetworkHelperLeavesNoRule) {
+  const auto script = dir.path() / "slow";
+  const auto rule = dir.path() / "rule";
+  std::ofstream(script) << "#!/bin/sh\n"
+                        << "if [ $1 = apply ]; then trap '' TERM; touch " << rule.string()
+                        << "; exec /bin/sleep 60; fi\n"
+                        << "[ -e " << broken.string() << " ] && { echo rule is stuck >&2; exit 1; }\n"
+                        << "rm -f " << rule.string() << "\n";
+  std::filesystem::permissions(script, std::filesystem::perms::owner_all);
+  open(true, script);
+  auto outcome = faults->inject(request(pb::InjectFault::NETWORK_LOSS, 60000));
+  EXPECT_EQ(outcome.state, pb::COMMAND_FAILED);
+  EXPECT_FALSE(std::filesystem::exists(rule));
+  EXPECT_FALSE(faults->active().has_value());
+  EXPECT_FALSE(device->store->get("active_fault").has_value());
+  EXPECT_TRUE(events("fault.injected").empty());
+
+  // The rule cannot be removed: the fault is reported until that has worked.
+  std::ofstream(broken) << "";
+  outcome = faults->inject(request(pb::InjectFault::NETWORK_LOSS, 60000));
+  EXPECT_EQ(outcome.state, pb::COMMAND_FAILED);
+  EXPECT_NE(outcome.message.find("rule is stuck"), std::string::npos) << outcome.message;
+  EXPECT_TRUE(faults->active().has_value());
+  EXPECT_EQ(events("fault.injected").size(), 1U);
+  EXPECT_TRUE(events("fault.cleared").empty());
+  std::filesystem::remove(broken);
+  EXPECT_TRUE(cleared());
+  EXPECT_FALSE(std::filesystem::exists(rule));
+}
+
 TEST_F(FaultTest, LeftoverNetworkFaultIsClearedOnlyWhenTheRuleIsGone) {
   open(true, fake_netfault());
   device->store->set("active_fault",

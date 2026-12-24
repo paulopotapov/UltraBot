@@ -116,6 +116,7 @@ void DeploymentEngine::shut_down() {
   {
     const std::lock_guard lock(mutex_);
     shutting_down_ = true;
+    stop_fetch_.request_stop();
   }
   wake_.notify_all();
 }
@@ -128,6 +129,7 @@ void DeploymentEngine::abort(const std::string& deployment_id) {
       return;
     }
     abort_id_ = deployment_id;
+    stop_fetch_.request_stop();
   }
   wake_.notify_all();
 }
@@ -146,6 +148,7 @@ void DeploymentEngine::finish_active() {
   const std::lock_guard lock(mutex_);
   active_.reset();
   abort_id_.clear();
+  if (!shutting_down_) stop_fetch_ = {};
 }
 
 void DeploymentEngine::pause(Millis duration) {
@@ -306,11 +309,15 @@ void DeploymentEngine::download(const Operation& operation, const Manifest& mani
     auto last_report = TimePoint{};
     int failures = 0;
     std::string violation;
+    const auto stop = [&] {
+      const std::lock_guard lock(mutex_);
+      return stop_fetch_.get_token();
+    }();
     while (offset < total) {
       checkpoint("fetch");
       const auto before = offset;
       const auto outcome = source_.fetch(
-          manifest.artifact_sha256, offset, operation.deployment_id,
+          manifest.artifact_sha256, offset, operation.deployment_id, stop,
           [&](std::uint64_t chunk_offset, std::string_view data) {
             if (chunk_offset != offset || data.size() > total - offset) {
               violation = "the server sent more or other data than the manifest announces";
@@ -323,8 +330,7 @@ void DeploymentEngine::download(const Operation& operation, const Manifest& mani
               last_report = now;
               progress(operation, offset, total);
             }
-            const std::lock_guard lock(mutex_);
-            return !shutting_down_ && abort_id_.empty();
+            return !stop.stop_requested();
           });
       if (!violation.empty()) {
         ::unlink(part.c_str());

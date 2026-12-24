@@ -103,7 +103,7 @@ class Supervisor {
   struct Service;
 
   void run();
-  void iterate();
+  void iterate(bool state_changed);
   int poll_timeout_ms() const;
   void apply(Service& service, const Step& step);
   void spawn(Service& service);

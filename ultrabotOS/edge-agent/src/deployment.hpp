@@ -6,6 +6,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <stop_token>
 #include <string>
 #include <string_view>
 
@@ -31,9 +32,10 @@ struct FetchResult {
 class ArtifactSource {
  public:
   virtual ~ArtifactSource() = default;
-  // Streams the artifact from `offset`. The sink returns false to stop.
+  // Streams the artifact from `offset`. The sink returns false to stop. `stop`
+  // ends the transfer also while no data arrives.
   virtual FetchResult fetch(const std::string& sha256, std::uint64_t offset,
-                            const std::string& deployment_id,
+                            const std::string& deployment_id, const std::stop_token& stop,
                             const std::function<bool(std::uint64_t, std::string_view)>& sink) = 0;
 };
 
@@ -139,6 +141,7 @@ class DeploymentEngine {
   std::condition_variable wake_;
   bool shutting_down_ = false;
   std::string abort_id_;
+  std::stop_source stop_fetch_;  // on shutdown and abort
   std::optional<pb::DeploymentUpdate> active_;
 };
 

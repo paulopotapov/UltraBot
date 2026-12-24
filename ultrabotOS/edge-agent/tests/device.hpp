@@ -7,6 +7,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <thread>
 
 #include "deployment.hpp"
 #include "event_outbox.hpp"
@@ -19,11 +20,14 @@ namespace ubos::test {
 class FakeSource final : public ArtifactSource {
  public:
   FetchResult fetch(const std::string& sha256, std::uint64_t offset, const std::string&,
+                    const std::stop_token& stop,
                     const std::function<bool(std::uint64_t, std::string_view)>& sink) override {
     ++fetches;
     last_offset = offset;
     if (refuse) return {FetchResult::Status::kPermanent, "gone"};
     if (offline) return {FetchResult::Status::kRetry, "not connected"};
+    while (stalled && !stop.stop_requested()) std::this_thread::sleep_for(Millis(5));
+    if (stop.stop_requested()) return {FetchResult::Status::kRetry, "cancelled"};
     auto data = artifacts.at(sha256);
     if (corrupt) data[data.size() / 2] = static_cast<char>(data[data.size() / 2] ^ 1);
     data += extra;
@@ -54,6 +58,7 @@ class FakeSource final : public ArtifactSource {
   std::atomic<bool> corrupt{false};
   std::atomic<bool> refuse{false};
   std::atomic<bool> offline{false};
+  std::atomic<bool> stalled{false};  // connected, but no data arrives
 };
 
 struct SimulatedCrash {

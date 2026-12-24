@@ -191,6 +191,9 @@ bool Supervisor::restart(const std::string& name) {
   call([&] {
     if (auto* service = find(name)) {
       found = true;
+      // Without a process no exit ends the fault, and the operator's new process
+      // has nothing to do with it.
+      if (!service->process) service->fault.reset();
       apply(*service, service->machine.request_restart());
     }
   });
@@ -280,7 +283,7 @@ void Supervisor::run() {
       work.swap(inbox_);
     }
     for (const auto& item : work) item();
-    iterate();
+    iterate(!work.empty());
     refresh_snapshot();
   }
   services_.clear();  // ~ChildProcess kills and reaps
@@ -296,7 +299,7 @@ int Supervisor::poll_timeout_ms() const {
   return static_cast<int>(std::max<std::int64_t>(0, left + 1));
 }
 
-void Supervisor::iterate() {
+void Supervisor::iterate(bool state_changed) {
   std::vector<pollfd> fds;
   const auto watch = [&](int fd) {
     if (fd >= 0) fds.push_back({.fd = fd, .events = POLLIN, .revents = 0});
@@ -310,7 +313,9 @@ void Supervisor::iterate() {
     }
     if (service->probe) watch(service->probe->fd.get());
   }
-  ::poll(fds.data(), fds.size(), poll_timeout_ms());
+  // A request may have made a service ready to start: that has no deadline and
+  // no descriptor, so waiting here would only delay it.
+  ::poll(fds.data(), fds.size(), state_changed ? 0 : poll_timeout_ms());
   std::uint64_t ignored = 0;
   [[maybe_unused]] const auto n = ::read(wake_fd_.get(), &ignored, sizeof ignored);
 

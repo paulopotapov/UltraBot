@@ -246,6 +246,42 @@ TEST_F(SupervisorTest, OperatorRestartKeepsTheBudget) {
   EXPECT_FALSE(supervisor->restart("nope"));
 }
 
+TEST_F(SupervisorTest, StartsAtOnce) {
+  run({spec("svc")});
+  ASSERT_TRUE(reaches("svc", ServiceState::kHealthy));
+  for (int i = 0; i < 3; ++i) {
+    ASSERT_TRUE(supervisor->stop_all(Millis(3000)));
+    // Until the supervisor waits again.
+    std::this_thread::sleep_for(Millis(50));
+    const auto start = std::chrono::steady_clock::now();
+    supervisor->start_all({});
+    ASSERT_TRUE(supervisor->wait_until([](const auto& all) { return all.at(0).pid != 0; },
+                                       Millis(3000)));
+    EXPECT_LT(std::chrono::steady_clock::now() - start, Millis(500));
+  }
+}
+
+TEST_F(SupervisorTest, OperatorRestartDuringBackoffEndsTheFault) {
+  auto slow = spec("svc");
+  slow.policy.backoff_initial = Millis(60000);
+  slow.policy.backoff_max = Millis(60000);
+  run({slow});
+  ASSERT_TRUE(reaches("svc", ServiceState::kHealthy));
+  ASSERT_TRUE(supervisor->inject_signal("svc", SIGKILL, "exp-1").has_value());
+  ASSERT_TRUE(reaches("svc", ServiceState::kBackoff));
+  ASSERT_TRUE(supervisor->restart("svc"));
+  ASSERT_TRUE(reaches("svc", ServiceState::kHealthy));
+  // An unrelated crash later on.
+  ASSERT_TRUE(supervisor->signal_if("svc", supervisor->service("svc")->pid, SIGKILL));
+  ASSERT_TRUE(reaches("svc", ServiceState::kBackoff));
+  std::vector<std::string> blamed;
+  const std::lock_guard lock(mutex);
+  for (const auto& event : events) {
+    if (event.kind == "service.exited") blamed.push_back(event.experiment_id);
+  }
+  EXPECT_EQ(blamed, (std::vector<std::string>{"exp-1", ""}));
+}
+
 TEST_F(SupervisorTest, CapturesOutputAndEnvironment) {
   run({spec("svc")});
   ASSERT_TRUE(reaches("svc", ServiceState::kHealthy));

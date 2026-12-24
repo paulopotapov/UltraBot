@@ -71,7 +71,7 @@ class Session final : public ArtifactSource {
   bool drain(Millis timeout);
 
   FetchResult fetch(const std::string& sha256, std::uint64_t offset,
-                    const std::string& deployment_id,
+                    const std::string& deployment_id, const std::stop_token& stop,
                     const std::function<bool(std::uint64_t, std::string_view)>& sink) override;
 
  private:

@@ -248,8 +248,8 @@ void Agent::stop() {
   log::info("agent", "stopping");
   engine_->shut_down();
   commands_->close();
-  faults_.reset();  // ends an active fault
-  if (telemetry_.joinable()) telemetry_.join();
+  if (telemetry_.joinable()) telemetry_.join();  // it looks at the faults
+  faults_.reset();                               // ends an active fault
   control_.reset();
   // Shorter than the usual 10 s a container runtime grants.
   supervisor_->stop_all(Millis(6000));
