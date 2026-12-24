@@ -299,7 +299,7 @@ func (a *App) Prune(ctx context.Context, now time.Time) error {
 		arg time.Time
 	}{
 		{`DELETE FROM telemetry WHERE at < $1`, telemetry},
-		{`DELETE FROM events WHERE at < $1`, events},
+		{`DELETE FROM events WHERE received_at < $1`, events}, // not at, which a device with a wrong clock sets
 		// The last entry of each subject still describes the present, however old it is.
 		{`DELETE FROM health_log h WHERE at < $1 AND EXISTS (SELECT 1 FROM health_log n WHERE n.device_id=h.device_id AND n.subject=h.subject AND n.at > h.at AND n.at < $1)`, events},
 		// Each holds a manifest or up to 500 log lines. What is still open may need its commands.

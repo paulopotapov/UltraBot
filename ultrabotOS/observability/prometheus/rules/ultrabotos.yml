@@ -23,17 +23,16 @@ groups:
           summary: "{{ $value | humanize }} refused sign-ins in five minutes"
   - name: devices
     rules:
-      # A device removed from the fleet stays at 0, so only one that was online within the hour counts.
+      # The server exports every device that has connected once, until its certificate is revoked. Revoke a device that is
+      # taken out of the fleet, or it counts as missing.
       - alert: DeviceOffline
-        expr: ubos_device_online == 0 and max_over_time(ubos_device_online[1h]) == 1
+        expr: ubos_device_online == 0
         for: 15s
         labels: {severity: warning}
         annotations:
           summary: "{{ $labels.device }} is offline"
       - alert: ManyDevicesOffline
-        expr: |
-          count(ubos_device_online == 0 and max_over_time(ubos_device_online[1h]) == 1)
-            / count(max_over_time(ubos_device_online[1h]) == 1) > 0.3
+        expr: count(ubos_device_online == 0) / count(ubos_device_online) > 0.3
         for: 15s
         labels: {severity: critical}
         annotations:

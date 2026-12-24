@@ -91,6 +91,7 @@ type device struct {
 
 	mu        sync.Mutex
 	online    bool
+	revoked   bool // left out of the metrics of the fleet until it connects again
 	bootID    string
 	bootStart int64
 	seq       uint64
@@ -114,7 +115,7 @@ func NewHub(ctx context.Context, st *store.Store, b *bus.Bus, m *metrics.Metrics
 	}
 	for _, d := range ds {
 		dev := &device{id: d.ID, online: d.Status == "online", bootID: d.BootID, bootStart: d.BootStartedMs,
-			seq: uint64(d.LastSeq), version: d.CurrentVersion, services: d.Services, health: d.Health, rtt: d.RttMs, marks: map[string]mark{}}
+			seq: uint64(d.LastSeq), version: d.CurrentVersion, revoked: d.RevokedAt != nil, services: d.Services, health: d.Health, rtt: d.RttMs, marks: map[string]mark{}}
 		// Every agent has to connect again and may be in its longest pause just now.
 		dev.endedAt.Store(h.started.Add(cfg.Reconnect).UnixNano())
 		if d.LastSeenAt != nil {
@@ -127,7 +128,7 @@ func NewHub(ctx context.Context, st *store.Store, b *bus.Bus, m *metrics.Metrics
 			}
 		}
 		h.devs[d.ID] = dev
-		if d.RevokedAt == nil {
+		if d.RevokedAt == nil && d.LastSeenAt != nil {
 			// setPresence reports changes only; a device that stays online across a restart has none.
 			m.SetOnline(d.ID, dev.online)
 		}
@@ -196,6 +197,18 @@ func (h *Hub) Disconnect(id, reason string) {
 	defer d.mu.Unlock()
 	if s := d.sess.Load(); s != nil {
 		s.close(reason)
+	}
+}
+
+// Revoked ends the session of a revoked device and takes the device out of the metrics: it is no longer missing.
+func (h *Hub) Revoked(id string) {
+	d := h.device(id)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.revoked = true
+	h.met.Remove(id)
+	if s := d.sess.Load(); s != nil {
+		s.close("certificate revoked")
 	}
 }
 
@@ -280,7 +293,9 @@ func (h *Hub) setPresence(ctx context.Context, d *device, online bool, health st
 	}
 	d.online, d.health = online, health
 	d.mark("", at, &online)
-	h.met.SetOnline(d.id, online)
+	if !d.revoked {
+		h.met.SetOnline(d.id, online)
+	}
 	if !online {
 		h.met.Forget(d.id)
 	}

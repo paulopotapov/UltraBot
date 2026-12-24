@@ -104,7 +104,7 @@ func (a *API) revokeDevice(w http.ResponseWriter, r *request) error {
 	if _, err := a.Store.Exec(r.Context(), `UPDATE devices SET revoked_at=now() WHERE id=$1`, d.ID); err != nil {
 		return err
 	}
-	a.Hub.Disconnect(d.ID, "certificate revoked")
+	a.Hub.Revoked(d.ID)
 	a.Hub.PublishDevice(r.Context(), d.ID)
 	return a.getDevice(w, r)
 }

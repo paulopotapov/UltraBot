@@ -221,6 +221,7 @@ func (h *Hub) attach(ctx context.Context, d *device, s *session, m *pb.AgentMess
 	if boot != d.bootID {
 		d.sample = nil // its counters may have started again
 	}
+	d.revoked = false
 	d.bootID, d.bootStart, d.seq = boot, started, m.GetSeq()
 	d.rtt, d.rttFresh = nil, false
 	d.lastSeen.Store(now.UnixNano())

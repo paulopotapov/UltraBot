@@ -14,12 +14,12 @@ tests:
             exp_annotations:
               summary: The fleet server does not answer Prometheus
               description: Devices keep running their current release, but nothing can be deployed or observed.
-  - name: an offline device alerts, one that was removed long ago does not
+  - name: an offline device alerts until it returns or is revoked
     interval: 5s
     input_series:
-      - {series: 'ubos_device_online{device="ubot-001"}', values: "1x20 0x20"}
-      - {series: 'ubos_device_online{device="ubot-002"}', values: "1x40"}
-      - {series: 'ubos_device_online{device="ubot-099"}', values: "0x40"}
+      - {series: 'ubos_device_online{device="ubot-001"}', values: "1x20 0x1000"}
+      - {series: 'ubos_device_online{device="ubot-002"}', values: "1x1020"}
+      - {series: 'ubos_device_online{device="ubot-099"}', values: "1x20 0x200 _x800"}
     alert_rule_test:
       - {eval_time: 100s, alertname: DeviceOffline, exp_alerts: []}
       - eval_time: 150s
@@ -27,11 +27,18 @@ tests:
         exp_alerts:
           - exp_labels: {device: ubot-001, severity: warning}
             exp_annotations: {summary: ubot-001 is offline}
+          - exp_labels: {device: ubot-099, severity: warning}
+            exp_annotations: {summary: ubot-099 is offline}
       - eval_time: 150s
         alertname: ManyDevicesOffline
         exp_alerts:
           - exp_labels: {severity: critical}
-            exp_annotations: {summary: 50% of the fleet is offline}
+            exp_annotations: {summary: 66.67% of the fleet is offline}
+      - eval_time: 80m
+        alertname: DeviceOffline
+        exp_alerts:
+          - exp_labels: {device: ubot-001, severity: warning}
+            exp_annotations: {summary: ubot-001 is offline}
   - name: memory, slow heartbeats and a rolled back rollout
     interval: 5s
     input_series:

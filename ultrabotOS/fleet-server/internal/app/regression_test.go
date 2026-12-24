@@ -530,9 +530,12 @@ func TestGaugesEndWithTheConnection(t *testing.T) {
 	}
 	agents[0].Block(true)
 	e.ok("POST", "/devices/ubot-002/revoke", nil)
-	e.wait(3*time.Second, "both offline", func() bool {
-		return e.metric(`ubos_device_online{device="ubot-001"} 0`) && e.metric(`ubos_device_online{device="ubot-002"} 0`)
+	e.wait(3*time.Second, "one offline and the revoked one gone", func() bool {
+		return e.metric(`ubos_device_online{device="ubot-001"} 0`) && e.count(`SELECT count(*) FROM devices WHERE status='offline'`) == 2
 	})
+	if strings.Contains(e.metrics(), `device="ubot-002"`) {
+		t.Error("a revoked device still counts as missing")
+	}
 	text = e.metrics()
 	for _, n := range names {
 		if strings.Contains(text, "ubos_device_"+n+"{") {

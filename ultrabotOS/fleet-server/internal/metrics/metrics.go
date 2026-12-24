@@ -108,6 +108,12 @@ func (m *Metrics) Forget(device string) {
 	}
 }
 
+// Remove drops everything about a device that left the fleet.
+func (m *Metrics) Remove(device string) {
+	m.online.DeleteLabelValues(device)
+	m.Forget(device)
+}
+
 // Telemetry takes a nil cpu when it was not measured.
 func (m *Metrics) Telemetry(device string, cpu *float64, used, limit int64) {
 	if cpu != nil {

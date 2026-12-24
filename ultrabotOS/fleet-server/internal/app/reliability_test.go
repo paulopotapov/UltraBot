@@ -435,3 +435,60 @@ func TestNoSessionFromAnOldPassword(t *testing.T) {
 		}
 	}
 }
+
+// Whoever has a revoked device may also have a token that was made for it before.
+func TestOldTokenDoesNotUndoARevocation(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	a := e.enroll("ubot-001", true, "")
+	old := e.enrollToken("ubot-001", true, 60)
+	e.ok("POST", "/devices/ubot-001/revoke", nil)
+	if err := a.Enroll(e.ctx, old); err == nil {
+		t.Fatal("a token from before the revocation was accepted")
+	}
+	if n := e.count(`SELECT count(*) FROM devices WHERE revoked_at IS NOT NULL`); n != 1 {
+		t.Fatal("the device is admitted again")
+	}
+	if n := e.count(`SELECT count(*) FROM audit WHERE action='device.enroll' AND outcome='denied' AND detail LIKE '%older than the revocation%'`); n != 1 {
+		t.Errorf("%d audit entries name the reason", n)
+	}
+	must(t, a.Enroll(e.ctx, e.enrollToken("ubot-001", true, 60)))
+	a.Start()
+	t.Cleanup(a.Stop)
+	e.wait(3*time.Second, "the device to return", func() bool { return e.metric(`ubos_device_online{device="ubot-001"} 1`) })
+	e.restart()
+	e.wait(5*time.Second, "the device after a restart", func() bool { return e.metric(`ubos_device_online{device="ubot-001"} 1`) })
+}
+
+func TestCrashLoopWithAWrongDeviceClock(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.release("1.0.0", "")
+	for _, id := range []string{"slow-clock", "was-away", "mixed"} {
+		e.device(id, "1.0.0")
+	}
+	exits := func(device, times string) {
+		if _, err := e.app.Store.Exec(e.ctx, `INSERT INTO events(id,device_id,at,kind,severity,service,source)
+			SELECT gen_random_uuid()::text, $1, x, 'service.exited', 'warning', 'motion-mock', 'device' FROM `+times+` x`, device); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exits("slow-clock", `generate_series(now() - interval '1 day', now() - interval '1 day' + interval '20 s', interval '10 s')`)
+	exits("was-away", `generate_series(now() - interval '3 hours', now(), interval '30 min')`)
+	exits("mixed", `generate_series(now() - interval '3 hours', now() - interval '1 hour', interval '30 min')`)
+	exits("mixed", `generate_series(now() - interval '20 s', now(), interval '10 s')`)
+	loops := func() (out []string) {
+		for _, x := range e.ok("GET", "/alerts", nil)["items"].([]any) {
+			if a := x.(M); a["rule"] == "crash_loop" {
+				out = append(out, a["device_id"].(string))
+			}
+		}
+		slices.Sort(out)
+		return
+	}
+	e.wait(3*time.Second, "two loops", func() bool { return len(loops()) >= 2 })
+	time.Sleep(500 * time.Millisecond)
+	if got := loops(); !slices.Equal(got, []string{"mixed", "slow-clock"}) {
+		t.Errorf("crash loops of %v", got)
+	}
+}

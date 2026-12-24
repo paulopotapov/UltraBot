@@ -83,7 +83,7 @@ A refused device connection or download is recorded at once. Equal ones within t
 | Method and path | Role | Reason |
 | --- | --- | --- |
 | GET, POST /users; PATCH /users/{username} | admin | the role table names users but no route |
-| POST /devices/{id}/revoke | admin | needed to refuse a device's certificate; a new enrollment token readmits it |
+| POST /devices/{id}/revoke | admin | needed to refuse a device's certificate; an enrollment token made after it readmits the device. A revoked device is not in the metrics |
 
 ## Readings of the contract
 
@@ -112,6 +112,8 @@ A refused device connection or download is recorded at once. Equal ones within t
   result of the deploy command replaces it.
 - `cancel` lets devices that already started finish, skips the others, then ends `cancelled`. `retry` runs the failed, rejected, rolled back and skipped targets again.
 - A scheduled deployment reserves its devices when it starts, not when it is created.
+- `crash_loop` and the retention of events go by the time of arrival, because the clock of a device may be wrong. The exits of a loop must also be close
+  together by the device's own times, so a device that was away does not raise it with old news.
 - An enrollment token is consumed even if the reply is lost; create another one then. Enrolling again invalidates the earlier certificate.
 - **Retention**: telemetry 7 days; events, health records and finished commands 90 days; finished deployments and experiments 365 days. The audit log is
   kept. What belongs to an open

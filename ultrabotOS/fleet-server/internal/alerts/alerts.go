@@ -142,8 +142,12 @@ func (e *Engine) Evaluate(ctx context.Context) error {
 		Count             int
 		Since             time.Time
 	}
-	loops, err := store.Many[loop](ctx, e.st, `SELECT device_id, service, count(*)::int AS count, min(at) AS since FROM events
-		WHERE kind='service.exited' AND at > now() - make_interval(secs => $1) GROUP BY 1,2 HAVING count(*) >= $2`, e.cfg.CrashSeconds, e.cfg.CrashCount)
+	// What counts as now is judged by the time of arrival, because the clock of a device may be wrong. Its own times still
+	// have to be close together: a device that was away reports the exits of hours at once.
+	loops, err := store.Many[loop](ctx, e.st, `SELECT device_id, service, count(*)::int AS count, min(received_at) AS since FROM (
+			SELECT device_id, service, received_at, at - lag(at, $2 - 1) OVER (PARTITION BY device_id, service ORDER BY at, seq) AS span
+			FROM events WHERE kind='service.exited' AND received_at > now() - make_interval(secs => $1)) x
+		GROUP BY 1,2 HAVING bool_or(span <= make_interval(secs => $1))`, e.cfg.CrashSeconds, e.cfg.CrashCount)
 	if err != nil {
 		return err
 	}
