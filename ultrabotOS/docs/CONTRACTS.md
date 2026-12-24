@@ -40,7 +40,7 @@ failures the service is UNHEALTHY and the watchdog kills (SIGKILL) and restarts 
 
 ## Device layout
 
-`/etc/ultrabotos/agent.json` config, `/var/lib/ultrabotos/` state: `identity/` (key 0600, cert),
+`/etc/ultrabotos/agent.json` config, `/var/lib/ultrabotos/` state: `identity/` (`device.pem`, key and certificate, 0600),
 `agent.db` (SQLite), `releases/<version>/`, `current` and `previous` symlinks (switched with `rename(2)`),
 `staging/`. Runtime: `/run/ultrabotos/`, including the local control socket `agent.sock`.
 
@@ -62,6 +62,10 @@ trusted_keys_dir, state_dir, run_dir, service_user, log_level`.
 - A `Rollback` is accepted at any time after its deployment succeeded, and repeating it changes nothing.
 - Automatic rollback on the device when a critical service is not HEALTHY within `health_timeout_ms`, or becomes FAILED.
   Healthy means all critical services HEALTHY continuously for 3 s.
+- An enrollment token works once. The agent sends the token in its file when it has no identity, when the server refuses its
+  identity, and at its start in the last 30 days of its certificate, but never a token that the server has already decided on.
+  Each enrollment makes a new key, and the old identity stays until the new one is stored.
+- After the end of a deployment the agent sends an `Inventory` with the installed versions, without `recent_*`.
 - A fault needs `virtual=true` on the device AND on the server's record. Both refuse otherwise. The agent ends every fault
   on its own timer even when disconnected, and clears leftovers at start-up. It sends `fault.cleared` only when the fault
   is known to be over. Until then it keeps trying, and a cancel is answered with `failed`.

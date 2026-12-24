@@ -2,6 +2,7 @@
 
 #include <grpcpp/grpcpp.h>
 
+#include <algorithm>
 #include <ctime>
 
 #include "crypto.hpp"
@@ -18,20 +19,20 @@ IdentityStore::IdentityStore(const std::filesystem::path& state_dir)
   ensure_directory(dir_, 0700);
 }
 
-std::string IdentityStore::key() {
-  const auto file = dir_ / "device.key";
-  if (auto existing = try_read_file(file, kMaxPem)) return *existing;
-  if (std::filesystem::exists(file)) {
-    throw std::runtime_error("the device key exists but cannot be read: " + file.string());
-  }
-  auto pem = generate_device_key_pem();
-  write_file_atomic(file, pem, 0600);
-  return pem;
-}
-
 std::optional<Identity> IdentityStore::load(const std::string& device_id) const {
-  auto key = try_read_file(dir_ / "device.key", kMaxPem);
-  auto certificate = try_read_file(dir_ / "device.crt", kMaxPem);
+  const auto file = dir_ / "device.pem";
+  std::optional<std::string> key;
+  std::optional<std::string> certificate;
+  if (const auto both = try_read_file(file, kMaxPem)) {
+    const auto at = std::min(both->find("-----BEGIN CERTIFICATE-----"), both->size());
+    key = both->substr(0, at);
+    certificate = both->substr(at);
+  } else if (std::filesystem::exists(file)) {
+    throw std::runtime_error("the device identity exists but cannot be read: " + file.string());
+  } else {
+    key = try_read_file(dir_ / "device.key", kMaxPem);
+    certificate = try_read_file(dir_ / "device.crt", kMaxPem);
+  }
   if (!key || !certificate) return std::nullopt;
   try {
     const auto info = check_certificate(*certificate, *key, "");
@@ -47,17 +48,20 @@ std::optional<Identity> IdentityStore::load(const std::string& device_id) const 
   }
 }
 
-void IdentityStore::save_certificate(const std::string& certificate_pem,
-                                     const std::string& ca_pem) {
+void IdentityStore::save(const std::string& key_pem, const std::string& certificate_pem,
+                         const std::string& ca_pem) {
   write_file_atomic(dir_ / "ca.crt", ca_pem, 0600);
-  write_file_atomic(dir_ / "device.crt", certificate_pem, 0600);
+  write_file_atomic(dir_ / "device.pem",
+                    key_pem + (key_pem.ends_with('\n') ? "" : "\n") + certificate_pem, 0600);
+  std::error_code ignored;
+  for (const char* old : {"device.key", "device.crt"}) std::filesystem::remove(dir_ / old, ignored);
 }
 
 EnrollmentResult enroll(const std::string& address, const std::string& server_name,
                         const std::string& ca_pem, const std::string& token,
                         const std::string& device_id, const pb::DeviceInfo& info,
                         IdentityStore& identity) {
-  const auto key = identity.key();
+  const auto key = generate_device_key_pem();
   pb::EnrollRequest request;
   request.set_device_id(device_id);
   request.set_enrollment_token(token);
@@ -91,7 +95,7 @@ EnrollmentResult enroll(const std::string& address, const std::string& server_na
   } catch (const std::runtime_error& error) {
     return {false, true, std::string("the server issued an unusable certificate: ") + error.what()};
   }
-  identity.save_certificate(response.certificate_pem(), response.ca_pem());
+  identity.save(key, response.certificate_pem(), response.ca_pem());
   return {true, false, "enrolled"};
 }
 

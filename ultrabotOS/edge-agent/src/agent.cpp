@@ -6,10 +6,12 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <ctime>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <random>
 
+#include "crypto.hpp"
 #include "fsutil.hpp"
 #include "json_log.hpp"
 #include "ubos/text.hpp"
@@ -17,6 +19,11 @@
 
 namespace ubos {
 namespace {
+
+// Hash of the last enrollment token that the server has decided on.
+constexpr const char* kUsedTokenKey = "enrollment.used_token";
+// From here on a new token renews the certificate.
+constexpr std::int64_t kRenewBeforeS = 30LL * 24 * 3600;
 
 UniqueFd lock_instance(const std::filesystem::path& state_dir) {
   ensure_directory(state_dir, 0755);
@@ -115,7 +122,7 @@ Agent::Agent(AgentOptions options)
                                     {"LANG", "C.UTF-8"}},
                     .checkpoint = nullptr},
       store_, releases_, trust_, *supervisor_, *session_,
-      [this](const pb::DeploymentUpdate& update) { session_->send_deployment_update(update); },
+      [this](const pb::DeploymentUpdate& update) { deployment_update(update); },
       add_event);
   faults_ = std::make_unique<FaultManager>(
       FaultOptions{.is_virtual = config_.is_virtual,
@@ -153,16 +160,35 @@ pb::DeviceInfo Agent::device_info() const {
   return info;
 }
 
-pb::Hello Agent::hello() {
-  pb::Hello hello;
-  *hello.mutable_info() = device_info();
-  auto& inventory = *hello.mutable_inventory();
+pb::Inventory Agent::inventory() const {
+  pb::Inventory inventory;
   inventory.set_current_version(releases_.current());
   inventory.set_previous_version(releases_.previous());
   for (const auto& version : releases_.installed()) inventory.add_installed_versions(version);
   for (const auto& service : supervisor_->snapshot()) {
     *inventory.add_services() = to_proto(service);
   }
+  return inventory;
+}
+
+void Agent::deployment_update(const pb::DeploymentUpdate& update) {
+  session_->send_deployment_update(update);
+  if (update.phase() != pb::DEPLOY_SUCCEEDED && update.phase() != pb::DEPLOY_ROLLED_BACK &&
+      update.phase() != pb::DEPLOY_FAILED) {
+    return;
+  }
+  try {
+    session_->send_inventory(inventory());  // the installed versions have changed
+  } catch (const std::exception& error) {
+    log::warn("agent", "cannot list the installed versions", {{"error", error.what()}});
+  }
+}
+
+pb::Hello Agent::hello() {
+  pb::Hello hello;
+  *hello.mutable_info() = device_info();
+  auto& inventory = *hello.mutable_inventory();
+  inventory = this->inventory();
   for (auto& result : store_.unacknowledged_results(50)) {
     // The full result, with its log lines, follows on the stream.
     result.clear_log_lines();
@@ -237,6 +263,8 @@ void Agent::stop() {
 
 void Agent::network_loop() {
   int failures = 0;
+  bool refused = false;        // the server does not admit the stored identity
+  bool renewal_tried = false;  // once is enough while the certificate still works
   std::mt19937_64 engine{std::random_device{}()};
   const auto pause = [&](Millis ceiling) {
     return wait(Millis(std::uniform_int_distribution<Millis::rep>(0, ceiling.count())(engine)));
@@ -247,16 +275,26 @@ void Agent::network_loop() {
       if (stopping_) return;
     }
     try {
-      if (const auto identity = identity_.load(config_.device_id)) {
-        enrolled_ = true;
-        failures = 0;
-        session_->run(*identity);  // returns on stop or certificate expiry
-        enrolled_ = false;
-        continue;
-      }
+      const auto identity = identity_.load(config_.device_id);
       auto token = try_read_file(config_.enrollment_token_file, 4096).value_or("");
       while (!token.empty() && std::isspace(static_cast<unsigned char>(token.back())) != 0) {
         token.pop_back();
+      }
+      const auto digest = token.empty() ? "" : sha256_hex(token);
+      if (identity) {
+        // A token works once. One that the server has not seen yet readmits a
+        // device that is refused, and renews a certificate that ends soon.
+        const bool unused = !token.empty() && store_.get(kUsedTokenKey) != digest;
+        const bool renew = !renewal_tried && identity->not_after - std::time(nullptr) < kRenewBeforeS;
+        if (!unused || !(refused || renew)) {
+          if (refused && !wait(Millis(5000))) return;
+          enrolled_ = !refused;
+          refused = session_->run(*identity) == Session::End::kRefused;
+          enrolled_ = false;
+          failures = 0;
+          continue;
+        }
+        renewal_tried = true;
       }
       if (token.empty()) {
         log::error("enrollment", "no readable enrollment token",
@@ -267,12 +305,15 @@ void Agent::network_loop() {
       const auto result =
           enroll(config_.enroll_addr, config_.server_name, read_file(config_.ca_file, 1U << 20U),
                  token, config_.device_id, device_info(), identity_);
+      if (result.ok) refused = false;
+      if (result.ok || result.refused) store_.set(kUsedTokenKey, digest);
       if (result.ok) {
         log::info("enrollment", "device certificate received");
         continue;
       }
       log::warn("enrollment", result.refused ? "refused by the server" : "failed",
                 {{"reason", result.message}});
+      if (result.refused && identity) continue;  // with what it has
       // A refused token does not become valid by asking faster.
       const auto ceiling =
           result.refused ? Millis(30000) : Millis(std::min(5000, 250 << std::min(failures, 5)));
@@ -319,7 +360,7 @@ std::string Agent::status_json() {
   status["agent_version"] = kAgentVersion;
   status["boot_id"] = boot_id_;
   status["started_at_ms"] = started_at_ms_;
-  status["enrolled"] = enrolled_.load();
+  status["enrolled"] = enrolled_ || session_->connected();
   status["connected"] = session_->connected();
   status["rtt_us"] = session_->last_rtt_us();
   status["current_version"] = releases_.current();

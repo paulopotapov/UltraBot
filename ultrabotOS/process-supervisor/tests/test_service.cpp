@@ -78,7 +78,7 @@ int main(int argc, char** argv) {
   }
   if (has("--read-file-denied")) {
     // Reports whether the identity directory next to the release is readable.
-    std::ifstream key("../../identity/device.key");
+    std::ifstream key("../../identity/device.pem");
     std::printf("identity %s\n", key.good() ? "READABLE" : "denied");
   }
   if (has("--fork-child") && ::fork() == 0) {

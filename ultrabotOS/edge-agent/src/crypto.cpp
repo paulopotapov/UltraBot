@@ -232,6 +232,7 @@ CertificateInfo check_certificate(const std::string& certificate_pem, const std:
         X509_STORE_CTX_init(context.get(), store.get(), certificate.get(), nullptr) != 1) {
       fail("cannot prepare the certificate check");
     }
+    X509_VERIFY_PARAM_set_flags(X509_STORE_CTX_get0_param(context.get()), X509_V_FLAG_NO_CHECK_TIME);
     if (X509_verify_cert(context.get()) != 1) {
       throw std::runtime_error(
           std::string("certificate check failed: ") +

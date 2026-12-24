@@ -48,6 +48,8 @@ class Agent {
 
  private:
   [[nodiscard]] pb::DeviceInfo device_info() const;
+  [[nodiscard]] pb::Inventory inventory() const;
+  void deployment_update(const pb::DeploymentUpdate& update);
   pb::Hello hello();
   void network_loop();
   void telemetry_loop();

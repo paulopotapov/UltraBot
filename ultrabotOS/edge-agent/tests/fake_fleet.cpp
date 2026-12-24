@@ -35,12 +35,13 @@ void add_extension(X509* certificate, X509* issuer, int nid, const char* value) 
   X509_EXTENSION_free(extension);
 }
 
-X509* new_certificate(const std::string& cn, EVP_PKEY* subject_key, int lifetime_s) {
+X509* new_certificate(const std::string& cn, EVP_PKEY* subject_key, int lifetime_s,
+                      int starts_in_s = -60) {
   static std::atomic<long> serial{1000};
   X509* certificate = X509_new();
   X509_set_version(certificate, X509_VERSION_3);
   ASN1_INTEGER_set(X509_get_serialNumber(certificate), ++serial);
-  X509_gmtime_adj(X509_getm_notBefore(certificate), -60);
+  X509_gmtime_adj(X509_getm_notBefore(certificate), starts_in_s);
   X509_gmtime_adj(X509_getm_notAfter(certificate), lifetime_s);
   X509_set_pubkey(certificate, subject_key);
   X509_NAME_add_entry_by_txt(X509_get_subject_name(certificate), "CN", MBSTRING_ASC,
@@ -71,7 +72,7 @@ TestCa::~TestCa() {
 std::string TestCa::certificate_pem() const { return certificate_text(impl_->certificate); }
 
 std::string TestCa::sign_csr(const std::string& csr_der, const std::string& expected_cn,
-                             int lifetime_s) const {
+                             int lifetime_s, int starts_in_s) const {
   const auto* data = reinterpret_cast<const unsigned char*>(csr_der.data());
   X509_REQ* request = d2i_X509_REQ(nullptr, &data, static_cast<long>(csr_der.size()));
   if (request == nullptr) return "";
@@ -82,7 +83,7 @@ std::string TestCa::sign_csr(const std::string& csr_der, const std::string& expe
   // The proof of possession: the request is signed with the device's key.
   if (key != nullptr && X509_REQ_verify(request, key) == 1 && expected_cn == cn &&
       EVP_PKEY_get_bits(key) == 256) {
-    X509* certificate = new_certificate(cn, key, lifetime_s);
+    X509* certificate = new_certificate(cn, key, lifetime_s, starts_in_s);
     X509_set_issuer_name(certificate, X509_get_subject_name(impl_->certificate));
     add_extension(certificate, impl_->certificate, NID_ext_key_usage, "clientAuth");
     X509_sign(certificate, impl_->key, EVP_sha256());
@@ -167,6 +168,7 @@ grpc::Status FakeFleet::Enroll(grpc::ServerContext*, const pb::EnrollRequest* re
   response->set_certificate_pem(certificate);
   response->set_ca_pem(ca_.certificate_pem());
   ++enrollments;
+  admit = true;
   return grpc::Status::OK;
 }
 
@@ -177,9 +179,17 @@ void FakeFleet::write(Stream* stream, pb::ServerMessage message) {
 }
 
 grpc::Status FakeFleet::Connect(grpc::ServerContext* context, Stream* stream) {
+  if (!admit) {
+    ++refused_sessions;
+    return {grpc::StatusCode::PERMISSION_DENIED, "device is revoked"};
+  }
   pb::AgentMessage message;
   if (!stream->Read(&message) || !message.has_hello()) {
     return {grpc::StatusCode::FAILED_PRECONDITION, "hello expected"};
+  }
+  if (welcome_delay_ms > 0) {
+    ++hellos_waiting;
+    std::this_thread::sleep_for(Millis(welcome_delay_ms.load()));
   }
   pb::ServerMessage welcome;
   welcome.mutable_welcome()->set_heartbeat_interval_ms(200);

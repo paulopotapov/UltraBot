@@ -71,16 +71,17 @@ bool Session::sleep(Millis duration) {
   return !wake_.wait_for(lock, duration, [&] { return stopping_; });
 }
 
-void Session::run(const Identity& identity) {
+Session::End Session::run(const Identity& identity) {
   int failures = 0;
   while (identity.not_after > std::time(nullptr)) {
     {
       const std::lock_guard lock(mutex_);
-      if (stopping_) return;
+      if (stopping_) return End::kStopped;
     }
     ++attempts_;
     std::string problem;
-    const bool had_session = connect_once(identity, problem);
+    bool refused = false;
+    const bool had_session = connect_once(identity, problem, refused);
     if (had_session) {
       failures = 0;
       attempts_ = 0;
@@ -92,16 +93,21 @@ void Session::run(const Identity& identity) {
     const auto delay = full_jitter(ceiling);
     {
       const std::lock_guard lock(mutex_);
-      if (stopping_) return;
+      if (stopping_) return End::kStopped;
+    }
+    if (refused) {
+      log::warn("session", "refused by the server", {{"reason", problem}});
+      return End::kRefused;
     }
     log::warn("session", had_session ? "connection lost" : "connection failed",
               {{"reason", problem}, {"retry_ms", delay.count()}, {"failures", failures}});
-    if (!sleep(delay)) return;
+    if (!sleep(delay)) return End::kStopped;
   }
   log::warn("session", "the device certificate has expired");
+  return End::kExpired;
 }
 
-bool Session::connect_once(const Identity& identity, std::string& problem) {
+bool Session::connect_once(const Identity& identity, std::string& problem, bool& refused) {
   const auto channel = open_channel(options_, identity);
   const auto deadline = std::chrono::steady_clock::now() + options_.connect_timeout;
   while (!channel->WaitForConnected(std::chrono::system_clock::now() + Millis(100))) {
@@ -135,6 +141,7 @@ bool Session::connect_once(const Identity& identity, std::string& problem) {
   const auto stream = stub->Connect(&context);
   std::thread writer;
   bool established = false;
+  bool closed = true;  // by the server or the network, which then says why
   try {
     pb::AgentMessage hello;
     *hello.mutable_hello() = callbacks_.hello();
@@ -152,6 +159,7 @@ bool Session::connect_once(const Identity& identity, std::string& problem) {
         }
         if (!message.has_welcome()) {
           problem = "the server did not start with a welcome";
+          closed = false;
           break;
         }
         begin_session(stub, message);
@@ -162,6 +170,7 @@ bool Session::connect_once(const Identity& identity, std::string& problem) {
     // From a callback, for example a storage error. It ends this connection,
     // not the agent.
     problem = error.what();
+    closed = false;
   }
   {
     const std::lock_guard lock(mutex_);
@@ -170,13 +179,14 @@ bool Session::connect_once(const Identity& identity, std::string& problem) {
     stub_.reset();
   }
   wake_.notify_all();
-  context.TryCancel();
+  if (!closed) context.TryCancel();  // would hide the reason otherwise
   if (writer.joinable()) writer.join();
   const auto status = stream->Finish();
   {
     const std::lock_guard lock(mutex_);
     cancellable_.erase(&context);
   }
+  refused = status.error_code() == grpc::StatusCode::PERMISSION_DENIED;
   if (problem.empty()) {
     problem = status.ok() ? "the server closed the stream" : status.error_message();
   }
@@ -225,6 +235,7 @@ void Session::write_loop(Stream& stream, grpc::ClientContext& context) {
   const auto welcome_deadline = std::chrono::steady_clock::now() + options_.connect_timeout;
   auto next_heartbeat = std::chrono::steady_clock::now();
   auto next_outbox_check = next_heartbeat;
+  bool ok = true;
   std::unique_lock lock(mutex_);
   while (!broken_ && !stopping_) {
     const auto now = std::chrono::steady_clock::now();
@@ -260,8 +271,8 @@ void Session::write_loop(Stream& stream, grpc::ClientContext& context) {
       continue;
     }
     lock.unlock();
-    bool ok = std::all_of(batch.begin(), batch.end(),
-                          [&](auto& message) { return write(stream, message); });
+    ok = std::all_of(batch.begin(), batch.end(),
+                     [&](auto& message) { return write(stream, message); });
     if (ok && outbox) {
       ok = write_outbox(stream);
       next_outbox_check = std::chrono::steady_clock::now() + Millis(1000);
@@ -269,9 +280,11 @@ void Session::write_loop(Stream& stream, grpc::ClientContext& context) {
     lock.lock();
     if (!ok) break;
   }
+  const bool closed = broken_ || !ok;
   lock.unlock();
-  // Ends the blocking Read of the other thread.
-  context.TryCancel();
+  // Ends the blocking Read of the other thread. It returns by itself when the
+  // stream has ended.
+  if (!closed) context.TryCancel();
 }
 
 bool Session::write_outbox(Stream& stream) {
@@ -371,7 +384,9 @@ void Session::handle(const pb::ServerMessage& message) {
 void Session::queue_transient(pb::AgentMessage message) {
   {
     const std::lock_guard lock(mutex_);
-    if (!welcomed_) return;  // the next Hello carries the state
+    // Without a stream the next Hello carries the state. Between Hello and
+    // Welcome it does not: what happens then is kept until the Welcome.
+    if (broken_) return;
     if (transient_.size() >= kMaxTransient) transient_.pop_front();
     transient_.push_back(std::move(message));
   }
@@ -387,6 +402,12 @@ void Session::send_command_update(const pb::CommandUpdate& update) {
 void Session::send_deployment_update(const pb::DeploymentUpdate& update) {
   pb::AgentMessage message;
   *message.mutable_deployment_update() = update;
+  queue_transient(std::move(message));
+}
+
+void Session::send_inventory(pb::Inventory inventory) {
+  pb::AgentMessage message;
+  *message.mutable_inventory() = std::move(inventory);
   queue_transient(std::move(message));
 }
 

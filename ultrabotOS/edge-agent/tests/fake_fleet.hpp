@@ -29,7 +29,7 @@ class TestCa {
   [[nodiscard]] std::string certificate_pem() const;
   // Returns the certificate for the request; empty when it is not acceptable.
   [[nodiscard]] std::string sign_csr(const std::string& csr_der, const std::string& expected_cn,
-                                     int lifetime_s = 3600) const;
+                                     int lifetime_s = 3600, int starts_in_s = -60) const;
   struct Pair {
     std::string certificate_pem;
     std::string key_pem;
@@ -75,6 +75,10 @@ class FakeFleet final : public pb::Enrollment::Service, public pb::Fleet::Servic
   std::atomic<bool> corrupt{false};
   std::atomic<int> chunk_delay_ms{0};
   std::atomic<bool> answer_heartbeats{true};
+  std::atomic<bool> admit{true};  // false refuses every device until one enrolls
+  std::atomic<int> refused_sessions{0};
+  std::atomic<int> welcome_delay_ms{0};
+  std::atomic<int> hellos_waiting{0};  // for the delayed welcome
   std::atomic<std::int64_t> clock_ahead_ms{0};  // of the device
   std::string last_peer_cn();
 

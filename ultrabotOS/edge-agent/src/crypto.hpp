@@ -46,7 +46,8 @@ struct CertificateInfo {
   std::int64_t not_after = 0;  // Unix seconds
 };
 // Checks that the certificate belongs to the key and, when `ca_pem` is not
-// empty, that the CA issued it. Throws std::runtime_error with the reason.
+// empty, that the CA issued it. The dates are not checked: a device clock can be
+// wrong, and the server judges them by its own. Throws std::runtime_error with the reason.
 CertificateInfo check_certificate(const std::string& certificate_pem, const std::string& key_pem,
                                   const std::string& ca_pem);
 

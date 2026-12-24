@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <thread>
 
+#include "crypto.hpp"
 #include "fake_fleet.hpp"
 
 namespace ubos {
@@ -53,6 +54,16 @@ class SessionTest : public ::testing::Test {
   std::thread thread;
 };
 
+TEST(Certificate, NewCertificateIsAcceptedWithASlowClock) {
+  const test::TestCa ca("CA");
+  const auto key = generate_device_key_pem();
+  // Not valid for another ten minutes, as a device with a slow clock sees it.
+  const auto certificate = ca.sign_csr(make_csr_der(key, "ubot-001"), "ubot-001", 3600, 600);
+  EXPECT_EQ(check_certificate(certificate, key, ca.certificate_pem()).common_name, "ubot-001");
+  const test::TestCa other("CA");
+  EXPECT_THROW(check_certificate(certificate, key, other.certificate_pem()), std::runtime_error);
+}
+
 TEST_F(SessionTest, FailingHelloIsAFailedConnection) {
   std::atomic<int> calls{0};
   run({.hello = [&] {
@@ -71,6 +82,35 @@ TEST_F(SessionTest, FailingWelcomeIsAFailedConnection) {
   }});
   EXPECT_TRUE(test::eventually([&] { return calls >= 3 && session->connected(); }));
   EXPECT_EQ(calls, 3);
+}
+
+// What ends between Hello and Welcome is in neither of the two.
+TEST_F(SessionTest, UpdateBeforeTheWelcomeIsNotLost) {
+  fleet.welcome_delay_ms = 500;
+  run({});
+  ASSERT_TRUE(test::eventually([&] { return fleet.hellos_waiting == 1; }));
+  pb::DeploymentUpdate update;
+  update.set_deployment_id("d");
+  update.set_phase(pb::DEPLOY_ROLLED_BACK);
+  session->send_deployment_update(update);
+  EXPECT_FALSE(session->connected());
+  EXPECT_TRUE(fleet.wait_phase("d", pb::DEPLOY_ROLLED_BACK, Millis(5000)));
+}
+
+TEST_F(SessionTest, RefusalEndsTheRun) {
+  fleet.admit = false;
+  auto end = Session::End::kStopped;
+  Session refused({.address = "127.0.0.1:" + std::to_string(fleet.fleet_port()),
+                   .server_name = "server",
+                   .ca_pem = fleet.ca_pem()},
+                  store,
+                  {.hello = [] { return pb::Hello(); },
+                   .command = {},
+                   .welcome = {},
+                   .active_deployment = {},
+                   .reconnected = {}});
+  end = refused.run(identity);
+  EXPECT_EQ(end, Session::End::kRefused);
 }
 
 TEST_F(SessionTest, EveryRoundTripIsReportedOnce) {

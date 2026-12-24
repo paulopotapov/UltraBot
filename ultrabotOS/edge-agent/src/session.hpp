@@ -49,13 +49,17 @@ class Session final : public ArtifactSource {
 
   Session(SessionOptions options, Store& store, Callbacks callbacks);
 
-  // Blocks: keeps a session open until stop(), or until the certificate expires.
-  void run(const Identity& identity);
+  enum class End { kStopped, kExpired, kRefused };
+
+  // Blocks: keeps a session open until stop(), until the certificate expires, or
+  // until the server says that this identity is not admitted (any more).
+  End run(const Identity& identity);
   void stop();
 
   // Thread-safe; all return at once.
   void send_command_update(const pb::CommandUpdate& update);
   void send_deployment_update(const pb::DeploymentUpdate& update);
+  void send_inventory(pb::Inventory inventory);
   void offer_telemetry(pb::Telemetry telemetry);  // only the newest one is kept
   void outbox_changed();
   [[nodiscard]] bool connected() const;
@@ -74,7 +78,7 @@ class Session final : public ArtifactSource {
   using Stream = grpc::ClientReaderWriter<pb::AgentMessage, pb::ServerMessage>;
   struct Link;
 
-  bool connect_once(const Identity& identity, std::string& problem);
+  bool connect_once(const Identity& identity, std::string& problem, bool& refused);
   void begin_session(const std::shared_ptr<pb::Fleet::Stub>& stub,
                      const pb::ServerMessage& message);
   void write_loop(Stream& stream, grpc::ClientContext& context);

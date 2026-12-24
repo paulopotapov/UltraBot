@@ -16,16 +16,17 @@ struct Identity {
   std::int64_t not_after = 0;
 };
 
-// The device key and certificate in <state_dir>/identity (0700, files 0600).
+// The device key and certificate in <state_dir>/identity (0700, files 0600). Both are in one file, so
+// that one always belongs to the other. Agents before 0.2 used device.key and device.crt.
 class IdentityStore {
  public:
   explicit IdentityStore(const std::filesystem::path& state_dir);
 
   // Nothing when the device has to enroll (again); the reason is logged.
   [[nodiscard]] std::optional<Identity> load(const std::string& device_id) const;
-  // Creates the key on first use. It never leaves this folder.
-  std::string key();
-  void save_certificate(const std::string& certificate_pem, const std::string& ca_pem);
+  // Replaces an earlier identity in one step. The key never leaves this folder.
+  void save(const std::string& key_pem, const std::string& certificate_pem,
+            const std::string& ca_pem);
 
  private:
   std::filesystem::path dir_;
@@ -37,8 +38,9 @@ struct EnrollmentResult {
   std::string message;
 };
 
-// One attempt: sends a certificate request for the local key together with the
-// one-time token over server-authenticated TLS and stores the certificate.
+// One attempt: sends a certificate request for a new key together with the
+// one-time token over server-authenticated TLS and stores key and certificate.
+// An earlier identity stays until then.
 EnrollmentResult enroll(const std::string& address, const std::string& server_name,
                         const std::string& ca_pem, const std::string& token,
                         const std::string& device_id, const pb::DeviceInfo& info,

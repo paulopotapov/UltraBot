@@ -232,7 +232,7 @@ case_unregistered_device() {
   audit_refusal
   echo "ok: refused, $(jq -r '"\(.action) \(.outcome)"' <<<"$audit")"
   expect "device record" "$(ctl_json devices | jq -r --arg d "$device" '[.items[] | select(.id == $d and .status != "never")] | length')" 0
-  expect "identity on the device" "$(docker exec "$device" sh -c 'ls /var/lib/ultrabotos/identity/*.crt /var/lib/ultrabotos/identity/*cert* 2>/dev/null | wc -l')" 0
+  expect "identity on the device" "$(docker exec "$device" sh -c 'ls /var/lib/ultrabotos/identity/*.crt /var/lib/ultrabotos/identity/*.pem 2>/dev/null | wc -l')" 0
   # Without a client certificate the fleet port ends the TLS session.
   answer="$(docker run --rm --name "$test_container-tls-$$" --network ubos-net -v "$secrets/dev-ca.crt:/ca.crt:ro" \
     --entrypoint sh ultrabotos-tls-probe:local -c \

@@ -33,7 +33,7 @@ TEST_F(EndToEnd, EnrollsOnceAndReports) {
   struct stat info {};
   ASSERT_EQ(::stat((dir.path() / "state/identity").c_str(), &info), 0);
   EXPECT_EQ(info.st_mode & 0777U, 0700U);
-  ASSERT_EQ(::stat((dir.path() / "state/identity/device.key").c_str(), &info), 0);
+  ASSERT_EQ(::stat((dir.path() / "state/identity/device.pem").c_str(), &info), 0);
   EXPECT_EQ(info.st_mode & 0777U, 0600U);
   const auto log = test::file_content(dir.path() / "agent.log");
   EXPECT_EQ(log.find("token-1"), std::string::npos);
@@ -53,12 +53,89 @@ TEST_F(EndToEnd, RefusedTokenThenNewToken) {
   put_token("wrong");
   start_agent();
   ASSERT_TRUE(test::eventually([&] { return fleet.refused_enrollments > 0; }));
-  EXPECT_FALSE(fs::exists(dir.path() / "state/identity/device.crt"));
+  EXPECT_FALSE(fs::exists(dir.path() / "state/identity/device.pem"));
   EXPECT_EQ(status()["enrolled"], false);
   stop_agent();
   put_token("token-1");
   start_agent();
   EXPECT_TRUE(fleet.wait_session());
+}
+
+TEST_F(EndToEnd, RevokedDeviceReturnsWithANewToken) {
+  start_agent();
+  ASSERT_TRUE(fleet.wait_session());
+  const auto identity = dir.path() / "state/identity/device.pem";
+  const auto before = test::file_content(identity);
+  fleet.admit = false;
+  fleet.stop();
+  fleet.start();
+  ASSERT_TRUE(test::eventually([&] { return fleet.refused_sessions >= 2; }, Millis(20000)));
+  // The token it has used does not help, so it is not sent again and again.
+  EXPECT_LE(fleet.refused_enrollments, 1);
+  EXPECT_EQ(test::file_content(identity), before);
+  EXPECT_EQ(status()["enrolled"], false);
+  fleet.forget_messages();
+  put_token("token-2");
+  fleet.add_token("token-2");
+  EXPECT_TRUE(fleet.wait_for([](const auto& m) { return m.has_hello(); }, Millis(20000)));
+  EXPECT_EQ(fleet.enrollments, 2);
+  EXPECT_NE(test::file_content(identity), before);  // with a key of its own
+  EXPECT_EQ(status()["enrolled"], true);
+}
+
+TEST_F(EndToEnd, RefusedTokenDoesNotCostTheIdentity) {
+  start_agent();
+  ASSERT_TRUE(fleet.wait_session());
+  fleet.admit = false;
+  put_token("wrong");
+  fleet.stop();
+  fleet.start();
+  ASSERT_TRUE(test::eventually([&] { return fleet.refused_enrollments == 1; }, Millis(20000)));
+  fleet.admit = true;  // for example a server that has its database back
+  EXPECT_TRUE(fleet.wait_session(Millis(20000)));
+  EXPECT_EQ(fleet.enrollments, 1);
+}
+
+TEST_F(EndToEnd, IdentityOfAnEarlierAgentStillWorks) {
+  start_agent();
+  ASSERT_TRUE(fleet.wait_session());
+  stop_agent();
+  const auto folder = dir.path() / "state/identity";
+  const auto both = test::file_content(folder / "device.pem");
+  const auto at = both.find("-----BEGIN CERTIFICATE-----");
+  std::ofstream(folder / "device.key") << both.substr(0, at);
+  std::ofstream(folder / "device.crt") << both.substr(at);
+  fs::remove(folder / "device.pem");
+  fleet.forget_messages();
+  start_agent();
+  EXPECT_TRUE(fleet.wait_for([](const auto& m) { return m.has_hello(); }).has_value());
+  EXPECT_EQ(fleet.enrollments, 1);
+}
+
+// The certificates of the fake server are valid for an hour only.
+TEST_F(EndToEnd, NewTokenRenewsACertificateThatEndsSoon) {
+  start_agent();
+  ASSERT_TRUE(fleet.wait_session());
+  stop_agent();
+  put_token("token-2");
+  fleet.add_token("token-2");
+  start_agent();
+  EXPECT_TRUE(test::eventually([&] { return fleet.enrollments == 2; }));
+  EXPECT_TRUE(fleet.wait_session());
+}
+
+TEST_F(EndToEnd, InstalledVersionsAreReportedAfterADeployment) {
+  start_agent();
+  ASSERT_TRUE(fleet.wait_session());
+  deploy_and_expect_success("1.0.0", "a");
+  deploy_and_expect_success("1.1.0", "b");
+  const auto message = fleet.wait_for([](const auto& m) {
+    return m.has_inventory() && m.inventory().current_version() == "1.1.0";
+  });
+  ASSERT_TRUE(message.has_value());
+  EXPECT_EQ(message->inventory().previous_version(), "1.0.0");
+  EXPECT_EQ(message->inventory().installed_versions_size(), 2);
+  EXPECT_EQ(message->inventory().services_size(), 2);
 }
 
 TEST_F(EndToEnd, DoesNotTalkToAServerOfAnotherAuthority) {

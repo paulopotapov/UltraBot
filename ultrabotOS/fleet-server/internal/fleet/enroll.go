@@ -79,8 +79,9 @@ func (e *EnrollService) Enroll(ctx context.Context, req *pb.EnrollRequest) (*pb.
 		var virtual, expired bool
 		var group *string
 		var usedAt *time.Time
-		err := tx.QueryRow(ctx, `SELECT device_id,virtual,group_name,used_at,expires_at <= now() FROM enrollment_tokens WHERE token_hash=$1 FOR UPDATE`,
-			auth.HashToken(req.GetEnrollmentToken())).Scan(&deviceID, &virtual, &group, &usedAt, &expired)
+		var createdAt time.Time
+		err := tx.QueryRow(ctx, `SELECT device_id,virtual,group_name,used_at,created_at,expires_at <= now() FROM enrollment_tokens WHERE token_hash=$1 FOR UPDATE`,
+			auth.HashToken(req.GetEnrollmentToken())).Scan(&deviceID, &virtual, &group, &usedAt, &createdAt, &expired)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			why = "token is unknown"
@@ -100,13 +101,19 @@ func (e *EnrollService) Enroll(ctx context.Context, req *pb.EnrollRequest) (*pb.
 			return err
 		}
 		i := req.GetInfo()
-		_, err = tx.Exec(ctx, `INSERT INTO devices(id,display_name,group_name,profile,virtual,reported_virtual,agent_version,os,kernel,arch,enrolled_at,cert_serial,cert_not_after)
+		// A token from before the revocation may be in the wrong hands with the device, so it does not undo it.
+		tag, err := tx.Exec(ctx, `INSERT INTO devices(id,display_name,group_name,profile,virtual,reported_virtual,agent_version,os,kernel,arch,enrolled_at,cert_serial,cert_not_after)
 			VALUES ($1,$1,$2,$3,$4,$5,$6,$7,$8,$9,now(),$10,$11)
 			ON CONFLICT (id) DO UPDATE SET group_name=COALESCE(EXCLUDED.group_name,devices.group_name), profile=EXCLUDED.profile, virtual=EXCLUDED.virtual,
 			reported_virtual=EXCLUDED.reported_virtual, agent_version=EXCLUDED.agent_version, os=EXCLUDED.os, kernel=EXCLUDED.kernel, arch=EXCLUDED.arch,
-			enrolled_at=now(), cert_serial=EXCLUDED.cert_serial, cert_not_after=EXCLUDED.cert_not_after, revoked_at=NULL`,
+			enrolled_at=now(), cert_serial=EXCLUDED.cert_serial, cert_not_after=EXCLUDED.cert_not_after, revoked_at=NULL
+			WHERE devices.revoked_at IS NULL OR devices.revoked_at < $12`,
 			id, group, store.Clean(i.GetProfile(), 64), virtual, i.GetVirtual(), store.Clean(i.GetAgentVersion(), 32), store.Clean(i.GetOs(), 128),
-			store.Clean(i.GetKernel(), 128), store.Clean(i.GetArch(), 32), issued.Serial, issued.NotAfter)
+			store.Clean(i.GetKernel(), 128), store.Clean(i.GetArch(), 32), issued.Serial, issued.NotAfter, createdAt)
+		if err == nil && tag.RowsAffected() == 0 {
+			why = "token is older than the revocation of the device"
+			return errToken
+		}
 		return err
 	})
 	if errors.Is(err, errToken) {
