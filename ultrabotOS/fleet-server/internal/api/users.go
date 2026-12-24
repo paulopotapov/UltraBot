@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"ultrabotos/fleet-server/internal/apierr"
 	"ultrabotos/fleet-server/internal/auth"
 	"ultrabotos/fleet-server/internal/store"
@@ -34,20 +36,26 @@ func (a *API) login(w http.ResponseWriter, r *request) error {
 	r.actor, r.target = store.Clean(in.Username, 64), "user/"+store.Clean(in.Username, 64)
 	ip := remoteIP(r.Request)
 	key := ip + "|" + in.Username
-	// Every attempt counts before the slow password check, or parallel attempts would all pass. A correct one is refunded.
-	for _, l := range []struct {
-		*auth.Limiter
-		key string
-	}{{a.loginUser, key}, {a.loginIP, ip}} {
-		if !l.Add(l.key) {
-			wait, _ := l.Blocked(l.key)
-			w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-			return apierr.New(http.StatusTooManyRequests, "rate_limited", "too many failed sign-ins, try again later")
-		}
+	limited := func(l *auth.Limiter, key string) error {
+		wait, _ := l.Blocked(key)
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		return apierr.New(http.StatusTooManyRequests, "rate_limited", "too many failed sign-ins, try again later")
 	}
-	u, err := store.One[store.User](r.Context(), a.Store, `SELECT * FROM users WHERE username=$1`, in.Username)
-	if err != nil {
-		return err
+	// Every attempt counts before the slow password check, or parallel attempts would all pass. A correct one is refunded.
+	// The address comes first and a name that cannot exist is not remembered, so one address cannot fill the memory.
+	if !a.loginIP.Add(ip) {
+		return limited(a.loginIP, ip)
+	}
+	var u *store.User
+	if usernameRE.MatchString(in.Username) {
+		if !a.loginUser.Add(key) {
+			a.loginIP.Refund(ip)
+			return limited(a.loginUser, key)
+		}
+		var err error
+		if u, err = store.One[store.User](r.Context(), a.Store, `SELECT * FROM users WHERE username=$1`, in.Username); err != nil {
+			return err
+		}
 	}
 	ok := false
 	if u == nil {
@@ -55,17 +63,24 @@ func (a *API) login(w http.ResponseWriter, r *request) error {
 	} else {
 		ok = auth.CheckPassword(u.PasswordHash, in.Password) && !u.Disabled
 	}
+	token, hash := auth.NewToken("ubos_")
+	expires := time.Now().UTC().Add(a.SessionTTL).Truncate(time.Second)
+	if ok {
+		// The password may have been changed since it was read. Locking the row orders this against updateUser: either the
+		// new password is seen here, or the session is there when updateUser deletes the old ones.
+		tag, err := a.Store.Exec(r.Context(), `INSERT INTO sessions(token_hash,username,kind,expires_at)
+			SELECT $1,username,$3,$4 FROM users WHERE username=$2 AND password_hash=$5 AND NOT disabled FOR SHARE`, hash, u.Username, kind, expires, u.PasswordHash)
+		if err != nil {
+			return err
+		}
+		ok = tag.RowsAffected() == 1
+	}
 	if !ok {
 		a.Metrics.LoginFailure()
 		return apierr.New(http.StatusUnauthorized, "unauthenticated", "user name or password is wrong")
 	}
 	a.loginUser.Reset(key)
 	a.loginIP.Refund(ip)
-	token, hash := auth.NewToken("ubos_")
-	expires := time.Now().UTC().Add(a.SessionTTL).Truncate(time.Second)
-	if _, err := a.Store.Exec(r.Context(), `INSERT INTO sessions(token_hash,username,kind,expires_at) VALUES ($1,$2,$3,$4)`, hash, u.Username, kind, expires); err != nil {
-		return err
-	}
 	if kind == "bearer" {
 		return writeJSON(w, http.StatusOK, map[string]any{"token": token, "username": u.Username, "role": u.Role, "expires_at": expires})
 	}
@@ -170,16 +185,19 @@ func (a *API) updateUser(w http.ResponseWriter, r *request) error {
 	if name == r.user.username && (in.Role != nil || in.Disabled != nil) {
 		return apierr.Conflict("own_account", "you cannot change your own role or disable yourself")
 	}
-	u, err := store.One[store.User](r.Context(), a.Store, `UPDATE users SET role=COALESCE($2,role), disabled=COALESCE($3,disabled), password_hash=COALESCE($4,password_hash)
-		WHERE username=$1 RETURNING *`, name, in.Role, in.Disabled, hash)
-	if err != nil {
+	var u *store.User
+	if err := a.Store.Tx(r.Context(), func(tx pgx.Tx) (err error) {
+		if u, err = store.One[store.User](r.Context(), tx, `UPDATE users SET role=COALESCE($2,role), disabled=COALESCE($3,disabled), password_hash=COALESCE($4,password_hash)
+			WHERE username=$1 RETURNING *`, name, in.Role, in.Disabled, hash); err != nil {
+			return err
+		}
+		if u == nil {
+			return apierr.NotFound("user")
+		}
+		// Old sessions must not outlive a changed password or role.
+		_, err = tx.Exec(r.Context(), `DELETE FROM sessions WHERE username=$1 AND token_hash <> $2`, name, auth.HashToken(r.user.token))
 		return err
-	}
-	if u == nil {
-		return apierr.NotFound("user")
-	}
-	// Old sessions must not outlive a changed password or role.
-	if _, err := a.Store.Exec(r.Context(), `DELETE FROM sessions WHERE username=$1 AND token_hash <> $2`, name, auth.HashToken(r.user.token)); err != nil {
+	}); err != nil {
 		return err
 	}
 	return writeJSON(w, http.StatusOK, u)
