@@ -58,7 +58,11 @@ def check_keystore(keystore):
     enclaves = keystore / 'enclaves/ultrabot'
     if (keystore / 'private').exists():
         found.append(f'{keystore / "private"} can make new rights: take it off the robot')
-    for name in PROCESSES:
+    for name, process in PROCESSES.items():
+        if process.simulation:
+            if (enclaves / name).exists():
+                found.append(f'{enclaves / name} is a key for simulation')
+            continue
         files = [enclaves / name / file for file in ('key.pem', 'cert.pem', 'permissions.p7s', 'governance.p7s')]
         missing = [str(file) for file in files if not file.is_file()]
         found += [f'{file} is missing' for file in missing]
