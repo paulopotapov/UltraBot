@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: UltraBot <noreply@example.invalid>
+Date: Thu, 24 Dec 2026 13:43:56 +0000
+Subject: [PATCH 3/5] fix(build): add CertificationInfo::hash_algorithm
+
+The diagnostics of the supervisor read a field that the struct did not have.
+The text is only shown; certificate validation does not use it.
+---
+ include/certified_params_validator.hpp | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/include/certified_params_validator.hpp b/include/certified_params_validator.hpp
+index a6c7810..6b0e9e5 100644
+--- a/include/certified_params_validator.hpp
++++ b/include/certified_params_validator.hpp
+@@ -44,6 +44,7 @@ public:
+      * @brief Certification metadata
+      */
+     struct CertificationInfo {
++        std::string hash_algorithm{"SHA-256"};  // Shown in /diagnostics only
+         std::string hash;                // SHA-256 of all parameters
+         std::string date;                // Certification date (ISO 8601)
+         std::string certified_by;        // Authority (e.g., "TÜV Rheinland")

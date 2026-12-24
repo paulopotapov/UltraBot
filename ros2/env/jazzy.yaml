@@ -1,0 +1,26 @@
+# What the workspace needs. jazzy.lock pins the exact packages: scripts/lock.sh jazzy
+channels:
+  - conda-forge
+  - robostack-jazzy
+dependencies:
+  - cmake
+  - colcon-common-extensions
+  - compilers
+  - make
+  - ninja
+  - openssl
+  - pkg-config
+  - ros-jazzy-ament-cmake-gtest
+  - ros-jazzy-ament-cmake-pytest
+  - ros-jazzy-ament-lint-auto
+  - ros-jazzy-ament-lint-common
+  - ros-jazzy-cv-bridge
+  - ros-jazzy-diagnostic-msgs
+  - ros-jazzy-image-transport
+  - ros-jazzy-joy
+  - ros-jazzy-launch-testing-ament-cmake
+  - ros-jazzy-ros-base
+  - ros-jazzy-tf2-geometry-msgs
+  - ros-jazzy-vision-msgs
+  - rosdep
+  - yaml-cpp

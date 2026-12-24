@@ -1,0 +1,26 @@
+# What the workspace needs. humble.lock pins the exact packages: scripts/lock.sh humble
+channels:
+  - conda-forge
+  - robostack-humble
+dependencies:
+  - cmake
+  - colcon-common-extensions
+  - compilers
+  - make
+  - ninja
+  - openssl
+  - pkg-config
+  - ros-humble-ament-cmake-gtest
+  - ros-humble-ament-cmake-pytest
+  - ros-humble-ament-lint-auto
+  - ros-humble-ament-lint-common
+  - ros-humble-cv-bridge
+  - ros-humble-diagnostic-msgs
+  - ros-humble-image-transport
+  - ros-humble-joy
+  - ros-humble-launch-testing-ament-cmake
+  - ros-humble-ros-base
+  - ros-humble-tf2-geometry-msgs
+  - ros-humble-vision-msgs
+  - rosdep
+  - yaml-cpp
