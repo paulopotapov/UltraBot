@@ -103,6 +103,9 @@ A refused device connection or download is recorded at once. Equal ones within t
   or `failed` when a target could not be restored or when nothing had been changed (only rejections). A device that returns later and turns out to run the
   withdrawn version is returned to its previous one then, unless another deployment has started on it. The deployment is `rolling_back` again meanwhile.
 - A deploy command that expired before the device saw it says nothing about the release. The target is tried again while it has retries, then `skipped`.
+- Only time in which the server could listen counts against a device: after a start of the server or an outage of the database every deadline and
+  every canary observation starts again. The wait for a device is not part of the time it has for the update.
+- `started_at` is the start of the present run. A rollback or retry of a finished deployment sets it again.
 - `force` also deploys to devices already on that version and skips the server's own compatibility check; the agent still checks. It never bypasses quarantine.
 - A device that is offline when its turn comes is waited for `offline_wait_ms`, then `skipped`. Skipped targets are not failures, but a canary wave without one success stops the rollout.
 - The order of a target's updates counts, not only their device time, so a device clock that is set back does not hide them. If the last update is lost, the

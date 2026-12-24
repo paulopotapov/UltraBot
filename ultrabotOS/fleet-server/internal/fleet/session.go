@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -265,6 +266,8 @@ func (h *Hub) receive(ctx context.Context, d *device, s *session, m *pb.AgentMes
 	}
 	now := time.Now().UTC()
 	d.lastSeen.Store(now.UnixNano())
+	// The time the database took is not silence of the device.
+	defer func() { d.lastSeen.Store(time.Now().UnixNano()) }()
 	stale := m.GetSeq() <= d.seq
 	if stale {
 		h.met.Ignored("sequence")
@@ -474,6 +477,8 @@ func (h *Hub) dispatch(ctx context.Context, d *device, s *session, all bool) err
 	if err != nil {
 		return err
 	}
+	// RETURNING does not keep the order of the inner query, and "stop, start" must not become "start, stop".
+	slices.SortStableFunc(cs, func(a, b store.Command) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	for i := range cs {
 		m := &pb.Command{}
 		if err := proto.Unmarshal(cs[i].Payload, m); err != nil {

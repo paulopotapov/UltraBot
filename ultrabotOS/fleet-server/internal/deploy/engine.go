@@ -21,13 +21,15 @@ import (
 
 type Config struct {
 	Tick          time.Duration
+	Pause         time.Duration // without a pass of the engine for longer than this, devices could not report either
+	CommandTTL    time.Duration // the least time in which a command may reach its device
 	TransferTime  time.Duration // allowance for download and installation, on top of the health checks
 	ResultGrace   time.Duration // between the end of a command and the matching deployment update
 	ScheduleGrace time.Duration // how long a due deployment may wait for busy devices
 }
 
 func DefaultConfig() Config {
-	return Config{Tick: 250 * time.Millisecond, TransferTime: 2 * time.Minute, ResultGrace: 10 * time.Second, ScheduleGrace: time.Hour}
+	return Config{Tick: 250 * time.Millisecond, Pause: 5 * time.Second, CommandTTL: 30 * time.Second, TransferTime: 2 * time.Minute, ResultGrace: 10 * time.Second, ScheduleGrace: time.Hour}
 }
 
 type Engine struct {
@@ -53,6 +55,19 @@ func (e *Engine) Wake() {
 func (e *Engine) Run(ctx context.Context) {
 	t := time.NewTicker(e.cfg.Tick)
 	defer t.Stop()
+	var last time.Time // when the database was last seen to answer
+	alive := func() bool {
+		if time.Since(last) > e.cfg.Pause {
+			if err := e.resume(ctx); err != nil {
+				if ctx.Err() == nil {
+					slog.Error("resume deployments", "error", err)
+				}
+				return false
+			}
+		}
+		last = time.Now()
+		return true
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -68,11 +83,28 @@ func (e *Engine) Run(ctx context.Context) {
 			continue
 		}
 		for _, id := range ids {
+			if !alive() { // before each step, because each may have waited for the database
+				break
+			}
 			if err := e.Step(ctx, id); err != nil && ctx.Err() == nil {
 				slog.Error("deployment step", "deployment", id, "error", err)
 			}
 		}
+		if len(ids) == 0 {
+			last = time.Now()
+		}
 	}
+}
+
+// resume gives every device its full time again after a start of the server or an outage of the database. Nothing was
+// received in between, and that must not count against a device or a release.
+func (e *Engine) resume(ctx context.Context) error {
+	_, err := e.st.Exec(ctx, `UPDATE deployment_targets t SET healthy_since=NULL, unhealthy_since=NULL,
+			waiting_since = CASE WHEN waiting_since IS NOT NULL THEN clock_timestamp() END,
+			deadline_at = CASE WHEN deadline_at IS NOT NULL THEN
+				GREATEST(deadline_at, clock_timestamp() + $1::interval + 2 * (d.config->>'health_timeout_ms')::bigint * interval '1 millisecond') END
+		FROM deployments d WHERE d.id=t.deployment_id AND t.active AND d.state IN ('running','paused','rolling_back')`, e.cfg.TransferTime)
+	return err
 }
 
 // change collects what one transaction did, to announce it only once it is committed.
@@ -105,6 +137,11 @@ func (e *Engine) change(ctx context.Context, id string, fn func(c *change) error
 		if !c.dirty {
 			return nil
 		}
+		for _, ev := range c.events {
+			if _, err := store.AddEvent(ctx, tx, ev); err != nil {
+				return err
+			}
+		}
 		return store.SaveDeployment(ctx, tx, d)
 	})
 	if err != nil {
@@ -114,9 +151,7 @@ func (e *Engine) change(ctx context.Context, id string, fn func(c *change) error
 		e.hub.SetVersion(id, v)
 	}
 	for _, ev := range c.events {
-		if err := e.hub.Record(ctx, ev); err != nil {
-			slog.Error("record deployment event", "error", err)
-		}
+		e.hub.Recorded(ev)
 	}
 	for _, cmd := range c.commands {
 		e.hub.Announce(cmd)
@@ -151,7 +186,7 @@ func (c *change) save(ctx context.Context, t *store.Target, state, message strin
 		case "failed":
 			severity = "critical"
 		}
-		ev := &store.Event{DeviceID: &t.DeviceID, At: c.now, Kind: "deployment.target", Severity: severity, Message: message,
+		ev := &store.Event{DeviceID: &t.DeviceID, At: c.now, Kind: "deployment.target", Source: "server", Severity: severity, Message: message,
 			Attrs: map[string]string{"deployment_id": c.d.ID, "version": c.d.Version, "from_version": t.FromVersion, "state": state, "attempt": strconv.Itoa(t.Attempts)}}
 		if c.d.ExperimentID != nil {
 			ev.ExperimentID = *c.d.ExperimentID
@@ -188,6 +223,12 @@ func (c *change) finish(ctx context.Context, state, reason string) error {
 	}
 	_, err := c.tx.Exec(ctx, `UPDATE deployment_targets SET active=false WHERE deployment_id=$1`, c.d.ID)
 	return err
+}
+
+// reopen continues a finished deployment. Its start is that of the present run; created_at keeps the first one.
+func (c *change) reopen(state, reason string) {
+	c.dirty = true
+	c.d.State, c.d.StateReason, c.d.StartedAt, c.d.FinishedAt = state, reason, &c.now, nil
 }
 
 // Step advances one deployment as far as the stored state allows.
@@ -255,7 +296,7 @@ func (c *change) runs(ctx context.Context, device, version, previous string) err
 }
 
 // confirmed is runs for a device that reported the result of its command, but not the matching deployment update.
-func (c *change) confirmed(ctx context.Context, t *store.Target, state, version, previous string) error {
+func (c *change) confirmed(ctx context.Context, env *environment, t *store.Target, state, version, previous string) error {
 	if version != "" {
 		if err := c.runs(ctx, t.DeviceID, version, previous); err != nil {
 			return err
@@ -264,6 +305,7 @@ func (c *change) confirmed(ctx context.Context, t *store.Target, state, version,
 			c.versions = map[string]string{}
 		}
 		c.versions[t.DeviceID] = version
+		env.devices[t.DeviceID].CurrentVersion = version // the rest of this step must see it
 	}
 	return c.save(ctx, t, state, "confirmed by the result of the command")
 }
@@ -283,7 +325,7 @@ func (c *change) checkInflight(ctx context.Context, env *environment, t *store.T
 	if t.RollbackCommandID != nil && t.State == "rolling_back" {
 		switch cmd := env.commands[*t.RollbackCommandID]; {
 		case cmd != nil && cmd.State == "succeeded":
-			return c.confirmed(ctx, t, "rolled_back", t.FromVersion, "")
+			return c.confirmed(ctx, env, t, "rolled_back", t.FromVersion, "")
 		case cmd != nil && cmd.Finished():
 			return c.save(ctx, t, "failed", "rollback "+cmd.State+": "+cmd.Message)
 		case expired:
@@ -301,13 +343,13 @@ func (c *change) checkInflight(ctx context.Context, env *environment, t *store.T
 		if cmd := env.commands[*t.CommandID]; cmd != nil && cmd.Finished() {
 			switch {
 			case cmd.State == "expired" && cmd.SentAt == nil:
-				return c.save(ctx, t, "skipped", "the device went offline before the deployment reached it")
+				return c.undelivered(ctx, t, "the device went offline before the deployment reached it")
 			case cmd.State == "rejected" && t.State == "dispatched" && cmd.Message == command.Expired:
 				return c.undelivered(ctx, t, "the device did not get the command in time or its clock is wrong")
 			case cmd.State == "rejected" && t.State == "dispatched":
 				return c.save(ctx, t, "rejected", cmd.Message)
 			case cmd.State == "succeeded" && c.now.Sub(*cmd.FinishedAt) > c.e.cfg.ResultGrace:
-				return c.confirmed(ctx, t, "succeeded", c.d.Version, t.FromVersion)
+				return c.confirmed(ctx, env, t, "succeeded", c.d.Version, t.FromVersion)
 			case cmd.State != "expired" && c.now.Sub(*cmd.FinishedAt) > c.e.cfg.ResultGrace:
 				return settle("the command ended as " + cmd.State + " without a deployment result: " + cmd.Message)
 			}
@@ -315,7 +357,7 @@ func (c *change) checkInflight(ctx context.Context, env *environment, t *store.T
 	}
 	if expired {
 		if t.State == "dispatched" && t.CommandID != nil && dev.CurrentVersion != c.d.Version {
-			if cmd := env.commands[*t.CommandID]; cmd != nil && cmd.State == "expired" {
+			if cmd := env.commands[*t.CommandID]; cmd != nil && cmd.State == "expired" && cmd.AcceptedAt == nil {
 				return c.undelivered(ctx, t, "the device did not answer the command")
 			}
 		}
@@ -453,6 +495,12 @@ func (c *change) finishRollout(ctx context.Context, failures int) error {
 	return c.finish(ctx, "succeeded", reason)
 }
 
+// work is how long a device may take from its first report to the result.
+func (c *change) work() time.Duration {
+	// The second health check is the device's own rollback.
+	return c.e.cfg.TransferTime + 2*time.Duration(c.d.Config.HealthTimeoutMS)*time.Millisecond
+}
+
 const alreadyCurrent = "already runs this version"
 
 // start sends the deployment to one device, or waits a bounded time for a device that is offline.
@@ -485,10 +533,11 @@ func (c *change) start(ctx context.Context, dev *store.Device, t *store.Target) 
 	if err != nil {
 		return false, err
 	}
-	health := time.Duration(d.Config.HealthTimeoutMS) * time.Millisecond
-	deadline := c.now.Add(c.e.cfg.TransferTime + 2*health) // the second health check is the device's own rollback
-	cmd := command.Deploy(t.DeviceID, d.CreatedBy, d.ID, d.Version, manifest, sig, keyID, d.Config.HealthTimeoutMS,
-		max(30*time.Second, time.Duration(d.Config.OfflineWaitMS)*time.Millisecond))
+	// The time to reach the device comes on top of the time to do the work. ApplyUpdate takes the rest of it back once
+	// the device has begun, so waiting for a device is never held against the release.
+	delivery := max(c.e.cfg.CommandTTL, time.Duration(d.Config.OfflineWaitMS)*time.Millisecond)
+	deadline := c.now.Add(delivery + c.work())
+	cmd := command.Deploy(t.DeviceID, d.CreatedBy, d.ID, d.Version, manifest, sig, keyID, d.Config.HealthTimeoutMS, delivery)
 	cmd.ExperimentID = d.ExperimentID
 	if err := store.AddCommand(ctx, c.tx, cmd); err != nil {
 		return false, err
@@ -519,6 +568,9 @@ func (c *change) checkSoak(ctx context.Context, env *environment) error {
 			continue
 		}
 		dev := env.devices[t.DeviceID]
+		if dev.Status == "online" && !c.e.hub.Heard(dev.ID) {
+			continue // stored by an earlier process of the server; the device may be gone
+		}
 		healthy := dev.Status == "online" && dev.Health == "healthy" && dev.CurrentVersion == c.d.Version
 		if dev.Status != "online" {
 			timeout = max(timeout, time.Duration(c.d.Config.OfflineWaitMS)*time.Millisecond)
@@ -590,6 +642,11 @@ func (c *change) stepRollback(ctx context.Context, env *environment) error {
 			continue
 		}
 		dev := env.devices[t.DeviceID]
+		if t.RollbackCommandID != nil && dev.Status == "online" {
+			if cmd := env.commands[*t.RollbackCommandID]; cmd != nil && cmd.State == "expired" && cmd.SentAt == nil {
+				t.RollbackCommandID = nil // it never left the server, and the device is back
+			}
+		}
 		updated := t.State == "succeeded" || t.State == "failed" && dev.CurrentVersion == c.d.Version
 		if !updated || t.RollbackCommandID != nil || t.FromVersion == c.d.Version {
 			continue
@@ -605,7 +662,7 @@ func (c *change) stepRollback(ctx context.Context, env *environment) error {
 			}
 			continue
 		}
-		wait := time.Duration(c.d.Config.OfflineWaitMS+c.d.Config.HealthTimeoutMS)*time.Millisecond + time.Minute
+		wait := time.Duration(c.d.Config.OfflineWaitMS+c.d.Config.HealthTimeoutMS)*time.Millisecond + 2*c.e.cfg.CommandTTL
 		cmd := command.Rollback(t.DeviceID, c.d.CreatedBy, c.d.ID, c.d.StateReason, wait)
 		cmd.ExperimentID = c.d.ExperimentID
 		if err := store.AddCommand(ctx, c.tx, cmd); err != nil {
@@ -656,11 +713,17 @@ func news(t *store.Target, u fleet.Update) bool {
 	return u.State != t.State && t.State != "dispatched" // else it repeats the end of the attempt before
 }
 
-// cameBack reopens a deployment that was rolled back while a device was away, when that device returns on the withdrawn
-// version. The rollback then sends it the command that the other devices got.
+// cameBack returns a device that was away while its deployment was rolled back and now reports the withdrawn version. The
+// deployment is opened again if needed, and the rollback sends the command that the other devices got. A device that
+// answered that command is not asked again.
 func (c *change) cameBack(ctx context.Context, t *store.Target, u fleet.Update) error {
-	if !c.d.Withdrawn || u.State != "succeeded" || t.RollbackCommandID != nil || t.CommandID == nil || t.State != "failed" && t.State != "skipped" {
+	if !c.d.Withdrawn || u.State != "succeeded" || t.CommandID == nil || t.State != "failed" && t.State != "skipped" {
 		return nil
+	}
+	if t.RollbackCommandID != nil {
+		if cmd, err := store.GetCommand(ctx, c.tx, *t.RollbackCommandID); err != nil || cmd == nil || cmd.State != "expired" {
+			return err
+		}
 	}
 	var elsewhere, running bool
 	if err := c.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deployment_targets t JOIN deployments d ON d.id=t.deployment_id
@@ -671,9 +734,11 @@ func (c *change) cameBack(ctx context.Context, t *store.Target, u fleet.Update) 
 	if elsewhere || u.Replayed && !running {
 		return nil
 	}
-	c.d.State, c.d.StateReason, c.d.FinishedAt = "rolling_back", t.DeviceID+" finished the update after the rollout had been stopped", nil
-	t.Active, t.LastUpdateMs = true, u.AtMs
-	return c.save(ctx, t, "succeeded", "finished while the server had given it up")
+	if c.d.Finished() {
+		c.reopen("rolling_back", t.DeviceID+" returned with the withdrawn version")
+	}
+	t.Active, t.RollbackCommandID, t.LastUpdateMs = true, nil, u.AtMs
+	return c.save(ctx, t, "succeeded", "returned with the withdrawn version")
 }
 
 // ApplyUpdate records progress reported by a device.
@@ -689,8 +754,8 @@ func (e *Engine) ApplyUpdate(ctx context.Context, device string, u fleet.Update)
 		if t == nil || t.State == "pending" || !news(t, u) {
 			return nil
 		}
-		if c.d.Finished() {
-			if err := c.cameBack(ctx, t, u); err != nil || c.d.Finished() {
+		if c.d.Finished() || c.d.State == "rolling_back" && t.State == "failed" && t.RollbackCommandID != nil {
+			if err := c.cameBack(ctx, t, u); err != nil || t.State != "succeeded" {
 				return err
 			}
 			version = c.d.Version
@@ -715,6 +780,11 @@ func (e *Engine) ApplyUpdate(ctx context.Context, device string, u fleet.Update)
 		}
 		if t.RollbackCommandID != nil && u.State != "rolling_back" && u.State != "rolled_back" && u.State != "failed" {
 			return nil // left over from before the rollback was ordered
+		}
+		if t.State == "dispatched" && inflight(u.State) {
+			if deadline := c.now.Add(c.work()); t.DeadlineAt != nil && deadline.Before(*t.DeadlineAt) {
+				t.DeadlineAt = &deadline
+			}
 		}
 		t.LastUpdateMs = u.AtMs
 		if u.BytesTotal > 0 {

@@ -22,6 +22,7 @@ import (
 	"ultrabotos/fleet-server/internal/deploy"
 	"ultrabotos/fleet-server/internal/fleet"
 	"ultrabotos/fleet-server/internal/metrics"
+	"ultrabotos/fleet-server/internal/release"
 	"ultrabotos/fleet-server/internal/store"
 )
 
@@ -206,11 +207,12 @@ func (l *Lab) OnTelemetry(ctx context.Context, device string, m fleet.Measuremen
 	}
 }
 
-// CorruptStream answers from the database, because the device can fetch before Create has returned.
+// CorruptStream answers from the database, because the device can fetch before Create has returned. The end of the
+// experiment changes nothing: a device that fetches after an abort must not install the release after all.
 func (l *Lab) CorruptStream(ctx context.Context, device, deploymentID string) (string, bool) {
 	var id string
 	err := l.st.QueryRow(ctx, `SELECT x.id::text FROM deployments d JOIN experiments x ON x.id=d.experiment_id
-		WHERE d.id=$1 AND x.device_id=$2 AND x.kind='corrupted_artifact' AND x.state='running'`, deploymentID, device).Scan(&id)
+		WHERE d.id=$1 AND x.device_id=$2 AND x.kind='corrupted_artifact'`, deploymentID, device).Scan(&id)
 	return id, err == nil
 }
 
@@ -440,11 +442,22 @@ func (l *Lab) prepare(ctx context.Context, tx pgx.Tx, x *store.Experiment, dev *
 	switch x.Kind {
 	case "corrupted_artifact":
 		// Prefer a release the device does not hold, which it must download, and one that has worked before.
-		err = tx.QueryRow(ctx, `SELECT r.version FROM releases r WHERE r.status='available' AND r.signature_valid AND r.version <> $1 AND r.notes NOT LIKE 'lab:%'
-			AND convert_from(r.manifest,'UTF8')::jsonb->>'arch' = $3 AND convert_from(r.manifest,'UTF8')::jsonb->'profiles' ? $4
+		var rs []store.Release
+		rs, err = store.Many[store.Release](ctx, tx, `SELECT r.version, r.manifest FROM releases r WHERE r.status='available' AND r.signature_valid
+			AND r.version <> $1 AND r.notes NOT LIKE 'lab:%'
 			ORDER BY $2::jsonb ? r.version, (SELECT count(*) FROM deployment_targets t JOIN deployments d ON d.id=t.deployment_id
-				WHERE d.version=r.version AND t.state='succeeded') = 0, string_to_array(r.version,'.')::int[] DESC LIMIT 1`,
-			dev.CurrentVersion, dev.InstalledVersions, dev.Arch, dev.Profile).Scan(&b.Release)
+				WHERE d.version=r.version AND t.state='succeeded') = 0, string_to_array(r.version,'.')::int[] DESC`, dev.CurrentVersion, dev.InstalledVersions)
+		if err != nil {
+			return err
+		}
+		err = pgx.ErrNoRows
+		for _, r := range rs {
+			var m release.Manifest
+			if json.Unmarshal(r.Manifest, &m) == nil && m.Arch == dev.Arch && slices.Contains(m.Profiles, dev.Profile) {
+				b.Release, err = r.Version, nil
+				break
+			}
+		}
 	case "failed_startup":
 		err = tx.QueryRow(ctx, `SELECT version FROM releases WHERE notes=$1 AND signature_valid AND version <> $2 ORDER BY string_to_array(version,'.')::int[] DESC LIMIT 1`,
 			FailedStartupNotes, dev.CurrentVersion).Scan(&b.Release)
@@ -564,7 +577,7 @@ func (l *Lab) step(ctx context.Context, x *store.Experiment) error {
 			return err
 		}
 	}
-	f, err := l.evaluate(ctx, x)
+	f, err := evaluate(ctx, l.st, x)
 	if err != nil {
 		return err
 	}
@@ -598,12 +611,12 @@ func (l *Lab) step(ctx context.Context, x *store.Experiment) error {
 
 func same(a, b *time.Time) bool { return a == nil && b == nil || a != nil && b != nil && a.Equal(*b) }
 
-func (l *Lab) evaluate(ctx context.Context, x *store.Experiment) (Finding, error) {
+func evaluate(ctx context.Context, q store.Q, x *store.Experiment) (Finding, error) {
 	device := x.Device()
 	if x.Kind == "server_interruption" {
 		device = ""
 	}
-	evs, err := store.EventsForExperiment(ctx, l.st, device, x.StartedAt)
+	evs, err := store.EventsForExperiment(ctx, q, device, x.StartedAt)
 	if err != nil {
 		return Finding{}, err
 	}
@@ -642,7 +655,9 @@ func (l *Lab) end(ctx context.Context, id, state, outcome, actor string) (*store
 		if x.State != "running" {
 			return apierr.Conflict("wrong_state", "the experiment has already ended: %s", x.State)
 		}
-		f, err := l.evaluate(ctx, x)
+		// Everything here uses the connection of the transaction. Asking the pool for a second one while many wait for the
+		// same row would leave none for the one that holds it.
+		f, err := evaluate(ctx, tx, x)
 		if err != nil {
 			return err
 		}
@@ -654,7 +669,7 @@ func (l *Lab) end(ctx context.Context, id, state, outcome, actor string) (*store
 			if x.RecoveredAt != nil {
 				until = *x.RecoveredAt
 			}
-			if x.AvailabilityPct, err = l.availability(ctx, x, *x.InjectedAt, until); err != nil {
+			if x.AvailabilityPct, err = availability(ctx, tx, x, *x.InjectedAt, until); err != nil {
 				return err
 			}
 		}
@@ -694,13 +709,13 @@ func (l *Lab) end(ctx context.Context, id, state, outcome, actor string) (*store
 
 // availability is the measured share of the window in which the device was connected and its critical services healthy.
 // Time without a measurement counts as unavailable, because the window is about what the fleet could rely on.
-func (l *Lab) availability(ctx context.Context, x *store.Experiment, from, to time.Time) (*float64, error) {
+func availability(ctx context.Context, q store.Q, x *store.Experiment, from, to time.Time) (*float64, error) {
 	devices := []string{x.Device()}
 	critical := x.Baseline.Critical
 	if x.Kind == "server_interruption" {
 		devices = x.Baseline.OnlineDevices
 	}
-	log, err := store.HealthLog(ctx, l.st, devices, from)
+	log, err := store.HealthLog(ctx, q, devices, from)
 	if err != nil {
 		return nil, err
 	}

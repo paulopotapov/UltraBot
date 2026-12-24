@@ -219,9 +219,12 @@ func TestDeviceThatNeverReturns(t *testing.T) {
 	e.release("1.1.0", "")
 	a := e.device("ubot-001", "1.0.0")
 	a.Misbehave(fakeagent.Behaviour{IgnoreCommands: 1000})
-	d := e.settled("deployments", e.deploy("1.1.0", nil))
-	if d["state"] != "failed" || targets(d)["ubot-001"]["state"] != "failed" {
+	d := e.settled("deployments", e.deploy("1.1.0", M{"offline_wait_ms": 500}))
+	if d["state"] != "failed" || targets(d)["ubot-001"]["state"] != "skipped" {
 		t.Errorf("deployment: %v", d)
+	}
+	if s := e.ok("GET", "/releases/1.1.0", nil)["status"]; s != "available" {
+		t.Errorf("a device that never answered made the release %v", s)
 	}
 }
 

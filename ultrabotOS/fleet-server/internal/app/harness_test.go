@@ -149,6 +149,7 @@ func newEnv(t *testing.T, adjust ...func(*app.Config)) *env {
 	c.Fleet.StreamGrace, c.Fleet.SweepInterval, c.Fleet.EnrollPerIP = 400*time.Millisecond, 50*time.Millisecond, 1000
 	c.Fleet.Reconnect = 100 * time.Millisecond
 	c.Deploy.Tick, c.Deploy.TransferTime, c.Deploy.ResultGrace = 50*time.Millisecond, 4*time.Second, 500*time.Millisecond
+	c.Deploy.CommandTTL, c.Deploy.Pause = time.Second, time.Second
 	c.Lab.Tick, c.Lab.CommandTTL, c.Lab.RecoveryDeadline, c.Lab.DeployDeadline = 50*time.Millisecond, 2*time.Second, 2*time.Second, 6*time.Second
 	c.Lab.HealthTimeout, c.Lab.MinSustained = time.Second, 500*time.Millisecond
 	c.Alerts.Tick = 100 * time.Millisecond

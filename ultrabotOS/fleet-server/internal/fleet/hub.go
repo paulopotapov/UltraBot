@@ -199,6 +199,10 @@ func (h *Hub) Disconnect(id, reason string) {
 	}
 }
 
+// Heard tells whether the device has sent anything since this server started. Until then its state is what an earlier
+// server process saw.
+func (h *Hub) Heard(id string) bool { return h.device(id).lastSeen.Load() >= h.started.UnixNano() }
+
 // SetVersion records a change of version that the deployment engine found out by itself.
 func (h *Hub) SetVersion(id, version string) {
 	d := h.device(id)
@@ -227,6 +231,9 @@ func (h *Hub) Record(ctx context.Context, e *store.Event) error {
 	}
 	return err
 }
+
+// Recorded announces an event that was stored as part of a transaction, once that is committed.
+func (h *Hub) Recorded(e *store.Event) { h.recorded(e) }
 
 func (h *Hub) recorded(e *store.Event) {
 	h.met.Event(e.Kind)
@@ -362,10 +369,10 @@ func (h *Hub) markOnline(ctx context.Context, d *device, now time.Time) error {
 	return nil
 }
 
-// expireCommands ends commands nobody took in time, and accepted ones whose result never came.
+// expireCommands ends commands nobody took in time, and accepted ones whose result never came. A result that comes later
+// still replaces this state, see commandUpdate.
 func (h *Hub) expireCommands(ctx context.Context) error {
-	done, err := store.Many[store.Command](ctx, h.st, `UPDATE commands SET finished_at=now(),
-		state = CASE WHEN state='accepted' THEN 'failed' ELSE 'expired' END,
+	done, err := store.Many[store.Command](ctx, h.st, `UPDATE commands SET finished_at=now(), state='expired',
 		message = CASE WHEN state='accepted' THEN 'the device never reported a result' WHEN state='sent' THEN 'the device did not answer in time'
 			ELSE 'the device was not connected in time' END
 		WHERE state IN ('pending','sent') AND expires_at < now() OR state='accepted' AND expires_at < now() - interval '15 minutes' RETURNING *`)
@@ -405,7 +412,7 @@ func (h *Hub) commandUpdate(ctx context.Context, d *device, u *pb.CommandUpdate)
 		return nil
 	}
 	var changed *store.Command
-	first := false
+	first, late := false, false
 	err := h.st.Tx(ctx, func(tx pgx.Tx) error {
 		// The device id in the condition keeps one device from answering for another.
 		c, err := store.One[store.Command](ctx, tx, `SELECT * FROM commands WHERE id=$1 AND device_id=$2 FOR UPDATE`, u.GetCommandId(), d.id)
@@ -422,6 +429,7 @@ func (h *Hub) commandUpdate(ctx context.Context, d *device, u *pb.CommandUpdate)
 			return nil
 		}
 		now := time.Now().UTC().Truncate(time.Microsecond)
+		late = c.Finished()
 		c.State, c.Message = state, store.Clean(u.GetMessage(), 2048)
 		if c.AcceptedAt == nil && state != "rejected" {
 			c.AcceptedAt = &now
@@ -435,10 +443,13 @@ func (h *Hub) commandUpdate(ctx context.Context, d *device, u *pb.CommandUpdate)
 		return err
 	})
 	if err == nil && changed != nil {
-		if first {
+		if first && !late {
 			h.finished(changed)
 		} else {
-			h.bus.Publish("command", changed)
+			h.bus.Publish("command", changed) // a late result was counted when the command expired
+		}
+		if late {
+			h.Dep.Wake()
 		}
 	}
 	return err

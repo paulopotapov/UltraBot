@@ -397,8 +397,9 @@ func (e *Engine) Rollback(ctx context.Context, id, actor string) (*store.Deploym
 		}
 		if c.d.Finished() {
 			c.d.AutoRollback = false
+			c.reopen("rolling_back", "")
 		}
-		c.d.State, c.d.StateReason, c.d.FinishedAt, c.d.CancelRequested = "rolling_back", "rollback requested by "+actor, nil, false
+		c.d.State, c.d.StateReason, c.d.CancelRequested = "rolling_back", "rollback requested by "+actor, false
 		c.d.Withdrawn = true
 		for i := range c.d.Targets {
 			t := &c.d.Targets[i]
@@ -462,7 +463,10 @@ func (e *Engine) Retry(ctx context.Context, id string) (*store.Deployment, error
 		if again == 0 {
 			return apierr.Conflict("nothing_to_do", "no target needs a retry")
 		}
-		c.d.State, c.d.StateReason, c.d.FinishedAt, c.d.CancelRequested, c.d.AutoRollback, c.d.Withdrawn = "running", "retry", nil, false, false, false
+		if c.d.Finished() {
+			c.reopen("running", "retry")
+		}
+		c.d.State, c.d.StateReason, c.d.CancelRequested, c.d.AutoRollback, c.d.Withdrawn = "running", "retry", false, false, false
 		return nil
 	})
 }
