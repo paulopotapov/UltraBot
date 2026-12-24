@@ -49,6 +49,8 @@ jobs:
           libarchive-dev nlohmann-json3-dev libgtest-dev libgmock-dev
       - run: cmake -S edge-agent -B build/agent -G Ninja -DUBOS_BUILD_TESTS=ON "-DUBOS_SANITIZE=${{ matrix.sanitizer }}" && cmake --build build/agent
       - run: ctest --test-dir build/agent --output-on-failure
+      - if: matrix.sanitizer == ''
+        run: edge-agent/tests/container_check.sh build/agent
 
   server:
     runs-on: ubuntu-24.04

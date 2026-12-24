@@ -116,6 +116,8 @@ Experiment kinds: `process_kill, process_hang, network_loss, network_delay, cpu_
 failed_startup, server_interruption`. Object: `id, kind, device_id, service, duration_ms, magnitude, state(running/passed/failed/aborted), expected,
 started_at, injected_at, detected_at, cleared_at, recovered_at, detection_ms, recovery_ms, availability_pct, outcome, evidence[event ids]`.
 `passed` requires observed evidence of the fault AND recovery; absence of evidence is `failed`.
+- `recovery_ms` runs from detection to recovery. For faults that last until a timer ends it runs from the end of the fault. A time that cannot be proven is
+  null, never 0. MTTR is always given with the number of runs behind it and the number of runs that never recovered; aborted runs are left out.
 - `corrupted_artifact`: the server flips bytes in this deployment's download stream only; expected: device REJECTED and version unchanged.
 - `failed_startup`: deploys a signed release whose critical service exits at start-up; expected ROLLED_BACK.
 - `server_interruption`: the server persists the experiment, exits, its container restarts it, it stays closed until `duration_ms` has passed,
