@@ -5,6 +5,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 
@@ -108,7 +109,12 @@ class DeploymentEngine {
   void install(const Operation& operation, const Manifest& manifest, const pb::Deploy& request);
   void switch_over(const Operation& operation, const Manifest& manifest);
   void roll_back(Operation& operation, Millis health_timeout);
-  void run_release(const std::string& version, const Manifest& manifest);
+  void stop_services();
+  void run_release(const std::string& version, const Manifest& manifest,
+                   const std::set<std::string>& except);
+  // Starts every service for this step, also those an operator had stopped.
+  void run_all(const Operation& operation, const std::string& version, const Manifest& manifest);
+  [[nodiscard]] bool in_place(const Operation& operation, const std::string& version) const;
   Gate health_gate(const Manifest& manifest, Millis timeout, std::string& reason,
                    const std::string& deployment_id);
   void checkpoint(std::string_view point) const;
@@ -124,7 +130,8 @@ class DeploymentEngine {
   ArtifactSource& source_;
   UpdateSink on_update_;
   EventSink on_event_;
-  std::string running_version_;  // loaded into the supervisor
+  std::string running_version_;  // loaded into the supervisor; empty while services stop
+  std::string started_for_;      // the operation that started it
   std::int64_t stamp_ = 0;          // of the latest update
   std::int64_t stored_stamp_ = 0;  // no update so far was later than this
 

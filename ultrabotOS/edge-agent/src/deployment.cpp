@@ -397,16 +397,43 @@ void DeploymentEngine::install(const Operation& operation, const Manifest& manif
   ::unlink(part.c_str());
 }
 
-void DeploymentEngine::run_release(const std::string& version, const Manifest& manifest) {
+void DeploymentEngine::stop_services() {
+  running_version_.clear();
+  started_for_.clear();
+  supervisor_.stop_all(options_.stop_timeout);
+}
+
+void DeploymentEngine::run_release(const std::string& version, const Manifest& manifest,
+                                   const std::set<std::string>& except) {
   auto env = options_.service_env;
   env["UBOS_VERSION"] = version;
   supervisor_.load(manifest.services, releases_.release_dir(version), env);
   running_version_ = version;
-  supervisor_.start_all(operator_stopped(store_));
+  supervisor_.start_all(except);
+}
+
+void DeploymentEngine::run_all(const Operation& operation, const std::string& version,
+                               const Manifest& manifest) {
+  try {
+    store_.erase(kStoppedKey);
+  } catch (const StoreError& error) {
+    // Running services come first. It is tried again before the operation ends.
+    log::warn("deploy", "cannot forget which services were stopped", {{"error", error.what()}});
+  }
+  run_release(version, manifest, {});
+  started_for_ = operation.op_id;
+}
+
+// A step is repeated when its end could not be stored, for example on a full
+// disk. What already runs must then be left alone.
+bool DeploymentEngine::in_place(const Operation& operation, const std::string& version) const {
+  return started_for_ == operation.op_id && running_version_ == version &&
+         releases_.current() == version;
 }
 
 void DeploymentEngine::switch_over(const Operation& operation, const Manifest& manifest) {
-  supervisor_.stop_all(options_.stop_timeout);
+  if (in_place(operation, operation.version)) return;
+  stop_services();
   checkpoint("stopped");
   if (operation.from_version != operation.version) {
     releases_.set_previous(operation.from_version);
@@ -414,8 +441,7 @@ void DeploymentEngine::switch_over(const Operation& operation, const Manifest& m
     releases_.set_current(operation.version);
   }
   checkpoint("switched");
-  store_.erase(kStoppedKey);
-  run_release(operation.version, manifest);
+  run_all(operation, operation.version, manifest);
 }
 
 DeploymentEngine::Gate DeploymentEngine::health_gate(const Manifest& manifest, Millis timeout,
@@ -473,9 +499,8 @@ void DeploymentEngine::roll_back(Operation& operation, Millis health_timeout) {
   const auto cause = operation.message;
   const auto target = operation.from_version;
   if (target.empty()) {
-    supervisor_.stop_all(options_.stop_timeout);
+    stop_services();
     releases_.set_current("");
-    running_version_.clear();
     advance(operation, pb::DEPLOY_FAILED,
             cause + "; there is no previous version, services are stopped");
     return;
@@ -487,21 +512,23 @@ void DeploymentEngine::roll_back(Operation& operation, Millis health_timeout) {
   }
   std::string reason;
   try {
-    supervisor_.stop_all(options_.stop_timeout);
-    checkpoint("rollback_stopped");
-    releases_.set_current(target);
-    checkpoint("rollback_switched");
-    try {
-      releases_.set_previous(operation.prev_version == target ? "" : operation.prev_version);
-    } catch (const std::exception& error) {
-      // Matters for a later rollback only; the services come first.
-      log::warn("deploy", "cannot restore `previous`", {{"error", error.what()}});
-    }
-    store_.erase(kStoppedKey);
     const auto manifest = releases_.load(target, trust_);
-    run_release(target, manifest);
+    if (!in_place(operation, target)) {
+      stop_services();
+      checkpoint("rollback_stopped");
+      releases_.set_current(target);
+      checkpoint("rollback_switched");
+      try {
+        releases_.set_previous(operation.prev_version == target ? "" : operation.prev_version);
+      } catch (const std::exception& error) {
+        // Matters for a later rollback only; the services come first.
+        log::warn("deploy", "cannot restore `previous`", {{"error", error.what()}});
+      }
+      run_all(operation, target, manifest);
+    }
     // The abort request that led here must not end this check too.
     if (health_gate(manifest, health_timeout, reason, "") == Gate::kHealthy) {
+      store_.erase(kStoppedKey);
       if (!operation.rollback) prune();
       advance(operation, pb::DEPLOY_ROLLED_BACK, cause + "; version " + target + " is running");
       return;
@@ -585,12 +612,13 @@ void DeploymentEngine::install_release(Operation& operation, const pb::Deploy& r
           break;
         case pb::DEPLOY_HEALTH_CHECK: {
           if (running_version_ != operation.version) {
-            supervisor_.stop_all(options_.stop_timeout);
-            run_release(operation.version, manifest);
+            stop_services();
+            run_all(operation, operation.version, manifest);
           }
           std::string reason;
           if (health_gate(manifest, health_timeout, reason, operation.deployment_id) ==
               Gate::kHealthy) {
+            store_.erase(kStoppedKey);
             prune();
             advance(operation, pb::DEPLOY_SUCCEEDED, "version " + operation.version + " is running");
           } else {
@@ -703,7 +731,7 @@ void DeploymentEngine::boot() {
     log::info("deploy", "no release is installed");
     return;
   }
-  run_release(version, releases_.load(version, trust_));
+  run_release(version, releases_.load(version, trust_), operator_stopped(store_));
 }
 
 }  // namespace ubos

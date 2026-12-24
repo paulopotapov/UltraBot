@@ -402,6 +402,62 @@ TEST_F(DeploymentTest, StorageFaultDuringTheSwitchEndsTheOperation) {
   EXPECT_TRUE(test::eventually([&] { return device->running_version() == "1.0.0"; }));
 }
 
+TEST_F(DeploymentTest, FullDiskDuringTheRollbackLeavesServicesAlone) {
+  std::unique_ptr<test::DatabaseLock> full;  // no write succeeds, as on a full disk
+  const auto database = dir.path() / "state/agent.db";
+  bool armed = false;
+  open([&](std::string_view point) {
+    if (!armed) return;
+    if (point == "health_check") device->engine->abort("dep-b");
+    if (point == "rollback_switched") full = std::make_unique<test::DatabaseLock>(database);
+  });
+  ASSERT_EQ(deploy(release("1.0.0"), "a").state(), pb::COMMAND_SUCCEEDED);
+  armed = true;
+  const auto command = test::deploy_command(release("2.0.0"), "b", "dep-b");
+  EXPECT_THROW(device->engine->deploy(command), StoreError);
+  ASSERT_TRUE(full);
+  EXPECT_EQ(device->running_version(), "1.0.0");
+  const auto pid = device->supervisor->service("svc")->pid;
+  // The command processor repeats it until the end can be stored.
+  for (int i = 0; i < 2; ++i) EXPECT_THROW(device->engine->deploy(command), StoreError);
+  EXPECT_EQ(device->supervisor->service("svc")->pid, pid);
+  full.reset();
+  EXPECT_EQ(device->engine->deploy(command).state(), pb::COMMAND_FAILED);
+  EXPECT_EQ(device->store->operation("b")->phase, pb::DEPLOY_ROLLED_BACK);
+  EXPECT_EQ(device->supervisor->service("svc")->pid, pid);
+}
+
+TEST_F(DeploymentTest, FullDiskDuringTheSwitchDoesNotKeepServicesDown) {
+  std::unique_ptr<test::DatabaseLock> full;  // no write succeeds, as on a full disk
+  const auto database = dir.path() / "state/agent.db";
+  bool armed = false;
+  open([&](std::string_view point) {
+    if (armed && point == "switched") full = std::make_unique<test::DatabaseLock>(database);
+  });
+  const auto with_aux = [&](const std::string& version) {
+    auto made = make_release(
+        key, version,
+        json::array({test_service_entry("svc"), test_service_entry("aux", {}, {}, false)}));
+    source.add(made);
+    return made;
+  };
+  ASSERT_EQ(deploy(with_aux("1.0.0"), "a").state(), pb::COMMAND_SUCCEEDED);
+  set_operator_stopped(*device->store, "aux", true);
+  armed = true;
+  const auto command = test::deploy_command(with_aux("2.0.0"), "b", "dep-b");
+  EXPECT_THROW(device->engine->deploy(command), StoreError);
+  ASSERT_TRUE(full);
+  EXPECT_TRUE(test::eventually([&] { return device->healthy() && device->healthy("aux"); }));
+  EXPECT_EQ(device->running_version(), "2.0.0");
+  const auto pid = device->supervisor->service("svc")->pid;
+  EXPECT_THROW(device->engine->deploy(command), StoreError);
+  EXPECT_EQ(device->supervisor->service("svc")->pid, pid);
+  full.reset();
+  EXPECT_EQ(device->engine->deploy(command).state(), pb::COMMAND_SUCCEEDED);
+  EXPECT_EQ(device->supervisor->service("svc")->pid, pid);
+  EXPECT_TRUE(operator_stopped(*device->store).empty());
+}
+
 // For example a process that does not even end after SIGKILL.
 TEST_F(DeploymentTest, ErrorInTheRollbackStillEndsTheOperation) {
   open();
