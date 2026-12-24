@@ -1,0 +1,4024 @@
+{
+  "command": "scripts/run-experiments.sh --repeat 10",
+  "started_at": "2026-12-24T04:48:52Z",
+  "commit": "cd376ab2d597a1cc1db67093c5124fb2c442610e",
+  "uncommitted_files": 1,
+  "machine": {
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cpus": 4,
+    "mem_total_mb": 15993,
+    "kernel": "6.8.0-1073-azure",
+    "docker": "29.9.2-2"
+  },
+  "images": {
+    "server": "sha256:f4e90b37af993dbb10171d417a15f0bdac61744ab4b4fdeb574697fbc7016855",
+    "device": "sha256:6bdfb3a48e7df713c2f8455b9fcf9c514f51eb7a0dc963f39d270e8de0a6fcbf"
+  },
+  "devices": 10,
+  "parallel": 4,
+  "summary": [
+    {
+      "kind": "corrupted_artifact",
+      "runs": 10,
+      "passed": 10,
+      "detection_p50_ms": 71,
+      "detection_max_ms": 89,
+      "recovery_p50_ms": 1036,
+      "recovery_max_ms": 1954
+    },
+    {
+      "kind": "cpu_stress",
+      "runs": 10,
+      "passed": 10,
+      "detection_p50_ms": 1236,
+      "detection_max_ms": 2191,
+      "recovery_p50_ms": 2247,
+      "recovery_max_ms": 3206
+    },
+    {
+      "kind": "failed_startup",
+      "runs": 10,
+      "passed": 10,
+      "detection_p50_ms": 1119,
+      "detection_max_ms": 1123,
+      "recovery_p50_ms": 5584,
+      "recovery_max_ms": 5889
+    },
+    {
+      "kind": "memory_pressure",
+      "runs": 10,
+      "passed": 10,
+      "detection_p50_ms": 1116,
+      "detection_max_ms": 1622,
+      "recovery_p50_ms": 1107,
+      "recovery_max_ms": 1609
+    },
+    {
+      "kind": "network_delay",
+      "runs": 10,
+      "passed": 10,
+      "detection_p50_ms": 2047,
+      "detection_max_ms": 2198,
+      "recovery_p50_ms": 1643,
+      "recovery_max_ms": 1793
+    },
+    {
+      "kind": "network_loss",
+      "runs": 10,
+      "passed": 10,
+      "detection_p50_ms": 3290,
+      "detection_max_ms": 6236,
+      "recovery_p50_ms": 997,
+      "recovery_max_ms": 1783
+    },
+    {
+      "kind": "process_hang",
+      "runs": 10,
+      "passed": 10,
+      "detection_p50_ms": 3215,
+      "detection_max_ms": 3473,
+      "recovery_p50_ms": 263,
+      "recovery_max_ms": 330
+    },
+    {
+      "kind": "process_kill",
+      "runs": 10,
+      "passed": 10,
+      "detection_p50_ms": 1,
+      "detection_max_ms": 2,
+      "recovery_p50_ms": 443,
+      "recovery_max_ms": 535
+    },
+    {
+      "kind": "sensor_disconnect",
+      "runs": 10,
+      "passed": 10,
+      "detection_p50_ms": 131,
+      "detection_max_ms": 193,
+      "recovery_p50_ms": 137,
+      "recovery_max_ms": 200
+    },
+    {
+      "kind": "server_interruption",
+      "runs": 10,
+      "passed": 10,
+      "detection_p50_ms": null,
+      "detection_max_ms": null,
+      "recovery_p50_ms": 4234,
+      "recovery_max_ms": 4715
+    }
+  ],
+  "passed": true,
+  "experiments": [
+    {
+      "id": "69adebc2-dd25-4230-9159-69b4f6e75565",
+      "kind": "process_kill",
+      "device_id": "ubot-001",
+      "service": "nav-core",
+      "duration_ms": 1000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the supervisor sees the exit and restarts the service until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:48:52.819199Z",
+      "deadline_at": "2026-12-24T04:50:08.819199Z",
+      "injected_at": "2026-12-24T04:48:52.845Z",
+      "detected_at": "2026-12-24T04:48:52.847Z",
+      "cleared_at": "2026-12-24T04:48:52.847Z",
+      "recovered_at": "2026-12-24T04:48:53.188Z",
+      "finished_at": "2026-12-24T04:48:53.198303Z",
+      "detection_ms": 2,
+      "recovery_ms": 341,
+      "availability_pct": 0.5830903790087464,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "cf84e90c-05b6-4342-b69d-97a06cb65e23",
+        "223f32a1-4918-4781-bf33-e21e37754dfa",
+        "71aebaac-3fd5-47ba-8bb1-bb5ea4f7dfad",
+        "40a7ea5e-1067-4da0-ab1c-b84980aef2af"
+      ],
+      "command_id": "d2fc5492-6133-45ed-b1db-5bfbe6aa9ecd",
+      "deployment_id": null
+    },
+    {
+      "id": "128c970e-210d-425b-8b45-daf9aa2a3a4d",
+      "kind": "process_hang",
+      "device_id": "ubot-002",
+      "service": "nav-core",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the watchdog finds the service unresponsive, kills it and restarts it until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:48:52.784383Z",
+      "deadline_at": "2026-12-24T04:50:17.784383Z",
+      "injected_at": "2026-12-24T04:48:52.801Z",
+      "detected_at": "2026-12-24T04:48:55.886Z",
+      "cleared_at": "2026-12-24T04:48:55.906Z",
+      "recovered_at": "2026-12-24T04:48:56.211Z",
+      "finished_at": "2026-12-24T04:48:56.218824Z",
+      "detection_ms": 3085,
+      "recovery_ms": 325,
+      "availability_pct": 90.4692082111437,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "b7c69f29-f3f2-4eac-a875-d3a1e9dd3ab9",
+        "8b2feb63-025f-4f0b-a7db-a90a58190051",
+        "116e2e9f-2949-465d-bcf7-0a5d9d4deea1",
+        "7e379d19-eaf9-4748-8e5e-4d40c364d34c"
+      ],
+      "command_id": "4290635a-f193-461b-8c24-bbdbf9d1836a",
+      "deployment_id": null
+    },
+    {
+      "id": "079e875c-1681-47a2-99d2-41623b08dd9d",
+      "kind": "network_loss",
+      "device_id": "ubot-003",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the server marks the device offline, and the device reconnects by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:48:52.80168Z",
+      "deadline_at": "2026-12-24T04:50:17.80168Z",
+      "injected_at": "2026-12-24T04:48:52.826Z",
+      "detected_at": "2026-12-24T04:48:56.116894Z",
+      "cleared_at": "2026-12-24T04:49:02.83Z",
+      "recovered_at": "2026-12-24T04:49:03.122926Z",
+      "finished_at": "2026-12-24T04:49:03.136235Z",
+      "detection_ms": 3290,
+      "recovery_ms": 292,
+      "availability_pct": 0.09178467437757637,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "c3d8cc96-419d-4050-b8df-0229774779d8",
+        "f0d18c7c-094c-4a7d-8af1-370ae8c6160d",
+        "889ede23-9d48-4af0-b593-66622066062c",
+        "eee0a3dc-eeb5-41d3-8263-616dc97ece03"
+      ],
+      "command_id": "bf062486-71fa-4ed8-81fb-433d767cfe15",
+      "deployment_id": null
+    },
+    {
+      "id": "da60eb96-98c9-4196-adf6-b90c199dbd2d",
+      "kind": "network_delay",
+      "device_id": "ubot-004",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 400,
+      "state": "passed",
+      "expected": "the measured round trip rises by the injected delay and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 0.43453333333333327,
+        "threshold": 200.43453333333332
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:48:52.793435Z",
+      "deadline_at": "2026-12-24T04:50:17.793435Z",
+      "injected_at": "2026-12-24T04:48:52.81Z",
+      "detected_at": "2026-12-24T04:48:54.406386Z",
+      "cleared_at": "2026-12-24T04:49:02.814Z",
+      "recovered_at": "2026-12-24T04:49:04.00726Z",
+      "finished_at": "2026-12-24T04:49:04.013435Z",
+      "detection_ms": 1596,
+      "recovery_ms": 1193,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "8f755bf1-5bcb-4c32-bbb1-42ca863a7002",
+        "5b90dbe7-c37a-429b-816c-9ea496d156a6",
+        "9ac2d211-5806-4eba-a26d-e075e1815d7b",
+        "ffb11e1c-89a4-475f-b20c-5b899653e264"
+      ],
+      "command_id": "a84c7133-1b16-4785-9591-d428e694ec73",
+      "deployment_id": null
+    },
+    {
+      "id": "b99917f1-fe9c-433c-9eea-9ec502e6d810",
+      "kind": "cpu_stress",
+      "device_id": "ubot-005",
+      "service": "",
+      "duration_ms": 15000,
+      "magnitude": 100,
+      "state": "passed",
+      "expected": "the measured CPU use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 0.4940889888915224,
+        "threshold": 30.494088988891523
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:48:53.469404Z",
+      "deadline_at": "2026-12-24T04:50:23.469404Z",
+      "injected_at": "2026-12-24T04:48:53.48Z",
+      "detected_at": "2026-12-24T04:48:54.453468Z",
+      "cleared_at": "2026-12-24T04:49:08.48Z",
+      "recovered_at": "2026-12-24T04:49:10.469852Z",
+      "finished_at": "2026-12-24T04:49:10.472717Z",
+      "detection_ms": 973,
+      "recovery_ms": 1989,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "ed327ebd-5510-4359-a429-610e0f4552c8",
+        "64dce937-2f9a-45fe-987f-029df445f39a",
+        "a41fa0df-feaa-4746-b551-3a6417da5fd9",
+        "f41b45ac-7473-4e6b-afff-b07801b83220"
+      ],
+      "command_id": "6b00562c-d843-47b4-a15d-3d8c22940f4d",
+      "deployment_id": null
+    },
+    {
+      "id": "c5b1ea7a-e406-46a9-a6cf-e75db397fc0c",
+      "kind": "memory_pressure",
+      "device_id": "ubot-006",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 256,
+      "state": "passed",
+      "expected": "the measured memory use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 9.871354166666666,
+        "threshold": 137.87135416666666
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:48:56.607591Z",
+      "deadline_at": "2026-12-24T04:50:21.607591Z",
+      "injected_at": "2026-12-24T04:48:56.618Z",
+      "detected_at": "2026-12-24T04:48:57.137499Z",
+      "cleared_at": "2026-12-24T04:49:06.643Z",
+      "recovered_at": "2026-12-24T04:49:07.145962Z",
+      "finished_at": "2026-12-24T04:49:07.149022Z",
+      "detection_ms": 519,
+      "recovery_ms": 502,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "d7746e28-0b85-4efc-b4f1-30a12a056b87",
+        "adf6fd2b-7247-4e53-a36b-3a3d95a32bc1",
+        "76a81ccb-f74f-416f-988a-6f5cceb5676d",
+        "379cf09c-1413-498c-a1b4-fcedb2b998d2"
+      ],
+      "command_id": "2b69fc9a-d8be-44c1-9e99-7ef03dddc559",
+      "deployment_id": null
+    },
+    {
+      "id": "e24ae23a-04c5-4f70-948c-6fbdf279d25d",
+      "kind": "sensor_disconnect",
+      "device_id": "ubot-007",
+      "service": "",
+      "duration_ms": 6000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the sensor loss is reported and the sensor reconnects",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:03.529292Z",
+      "deadline_at": "2026-12-24T04:50:24.529292Z",
+      "injected_at": "2026-12-24T04:49:03.538Z",
+      "detected_at": "2026-12-24T04:49:03.682Z",
+      "cleared_at": "2026-12-24T04:49:09.539Z",
+      "recovered_at": "2026-12-24T04:49:09.694Z",
+      "finished_at": "2026-12-24T04:49:09.704253Z",
+      "detection_ms": 144,
+      "recovery_ms": 155,
+      "availability_pct": 39.05133203378817,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "77bf768d-3719-431b-9745-838ad3449785",
+        "be2601c7-f627-4940-9d4d-dd09c9c3e15a",
+        "5e68ecdb-f536-48ea-ade7-c1f53d9f60e9",
+        "63785fe4-226c-4164-a83a-676609348115"
+      ],
+      "command_id": "c9ddc5a0-8ceb-4ee4-9351-44b8c4310c90",
+      "deployment_id": null
+    },
+    {
+      "id": "c0507efc-b66b-4aa9-bb37-d4ccf65e0bb6",
+      "kind": "corrupted_artifact",
+      "device_id": "ubot-008",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rejects the artifact and its version does not change",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.0.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:04.57863Z",
+      "deadline_at": "2026-12-24T04:51:04.57863Z",
+      "injected_at": "2026-12-24T04:49:04.618491Z",
+      "detected_at": "2026-12-24T04:49:04.707928Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:49:05.793675Z",
+      "finished_at": "2026-12-24T04:49:05.797478Z",
+      "detection_ms": 89,
+      "recovery_ms": 1085,
+      "availability_pct": 100,
+      "outcome": "the device rejected the corrupted artifact and still runs 1.1.0",
+      "evidence": [
+        "21a50684-b1cd-415d-a03b-8a376d01f2e6",
+        "6985ec7b-3a44-4d1d-a1b3-284115b894dd",
+        "cba5f0d6-ea57-457c-bb83-446eb9efb09e"
+      ],
+      "command_id": null,
+      "deployment_id": "702603a0-b59f-438d-9fbc-5c61dfc7b7a8"
+    },
+    {
+      "id": "31934ab3-f5e6-4c72-afdc-f10f996bfaf3",
+      "kind": "failed_startup",
+      "device_id": "ubot-009",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rolls back to the previous version by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.9.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:10.69401Z",
+      "deadline_at": "2026-12-24T04:51:10.69401Z",
+      "injected_at": "2026-12-24T04:49:10.939829Z",
+      "detected_at": "2026-12-24T04:49:12.058Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:49:17.451777Z",
+      "finished_at": "2026-12-24T04:49:17.459319Z",
+      "detection_ms": 1118,
+      "recovery_ms": 5393,
+      "availability_pct": 47.020461465601386,
+      "outcome": "the device rolled back to 1.1.0",
+      "evidence": [
+        "a4f0a7f4-35fa-44a3-b8dd-3269214b1e1c",
+        "f6f0967e-984f-42ed-a908-a41582e82784",
+        "8641cc49-73b7-4300-8526-a6dec7851fa5"
+      ],
+      "command_id": null,
+      "deployment_id": "dc370d0c-78a2-446f-828c-a1adb249b585"
+    },
+    {
+      "id": "3a079ccd-c184-4bb7-9b48-ba75a04e7f80",
+      "kind": "server_interruption",
+      "device_id": "ubot-001",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "every device that was online reconnects after the server returns",
+      "baseline": {
+        "online_devices": [
+          "ubot-001",
+          "ubot-002",
+          "ubot-003",
+          "ubot-004",
+          "ubot-005",
+          "ubot-006",
+          "ubot-007",
+          "ubot-008",
+          "ubot-009",
+          "ubot-010"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:59.060864Z",
+      "deadline_at": "2026-12-24T04:53:24.060864Z",
+      "injected_at": "2026-12-24T04:51:59.063266Z",
+      "detected_at": null,
+      "cleared_at": "2026-12-24T04:52:09.093735Z",
+      "recovered_at": "2026-12-24T04:52:13.33475Z",
+      "finished_at": "2026-12-24T04:52:13.349419Z",
+      "detection_ms": null,
+      "recovery_ms": 4241,
+      "availability_pct": 13.948679758881417,
+      "outcome": "all 10 devices reconnected",
+      "evidence": [
+        "73d0c586-e4d7-4e10-b008-cd46deafb3f4",
+        "a5ab5aa0-2f3f-494e-9f90-1e786b0db5b2",
+        "addc98ff-0c72-44e0-9e24-bf006a536d20",
+        "ec0fca87-f92c-4884-b856-cfc8bd2cf45e",
+        "b7cf87fd-f9c5-4d70-821a-fd73960ed5ab",
+        "ebbaa017-51e2-49dc-a3db-30213bccf170",
+        "27514dd5-210b-447f-a8bb-5b9c179d6413",
+        "7e3afed4-4ba3-4281-af4a-5680adfde8cd",
+        "2f1bdcfd-7886-4369-8bf6-160b929c1530",
+        "f3900e89-c2b8-4e7f-9301-1a0605039c13",
+        "28d7ba11-6535-4fd6-a127-3d714c5d90e2",
+        "1bd66c97-7631-4cfc-8066-8ed40275f059"
+      ],
+      "command_id": null,
+      "deployment_id": null
+    },
+    {
+      "id": "6a201425-70e6-48f3-ac6b-5a7cbd84fb7a",
+      "kind": "process_kill",
+      "device_id": "ubot-010",
+      "service": "nav-core",
+      "duration_ms": 1000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the supervisor sees the exit and restarts the service until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:07.468093Z",
+      "deadline_at": "2026-12-24T04:50:23.468093Z",
+      "injected_at": "2026-12-24T04:49:07.48Z",
+      "detected_at": "2026-12-24T04:49:07.482Z",
+      "cleared_at": "2026-12-24T04:49:07.482Z",
+      "recovered_at": "2026-12-24T04:49:07.787Z",
+      "finished_at": "2026-12-24T04:49:07.796702Z",
+      "detection_ms": 2,
+      "recovery_ms": 305,
+      "availability_pct": 0.6514657980456026,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "8287685a-0e52-4894-af97-2e3c76fc8bef",
+        "5e0680b6-5ea6-4780-b63a-f8098dbb961a",
+        "c3ddac99-359c-41ef-a10d-2c5a97017f25",
+        "2f401687-39de-4eca-ba26-07ef664c224b"
+      ],
+      "command_id": "9333402f-5c14-4853-9948-af55cd347ef4",
+      "deployment_id": null
+    },
+    {
+      "id": "78dbac07-9c43-40c0-b0a2-d1670685d497",
+      "kind": "process_hang",
+      "device_id": "ubot-003",
+      "service": "nav-core",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the watchdog finds the service unresponsive, kills it and restarts it until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:10.109024Z",
+      "deadline_at": "2026-12-24T04:50:35.109024Z",
+      "injected_at": "2026-12-24T04:49:10.122Z",
+      "detected_at": "2026-12-24T04:49:13.423Z",
+      "cleared_at": "2026-12-24T04:49:13.43Z",
+      "recovered_at": "2026-12-24T04:49:13.686Z",
+      "finished_at": "2026-12-24T04:49:13.694382Z",
+      "detection_ms": 3301,
+      "recovery_ms": 263,
+      "availability_pct": 92.62065095398428,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "35191931-a6ee-40b9-b471-388e620af92d",
+        "900bb32a-8f0c-43c0-8f9f-df4af650f896",
+        "950fd299-7a20-44c3-bbc1-eb14a2f4468a",
+        "b13895f8-fc5d-4225-a497-a8cf688a2ef6"
+      ],
+      "command_id": "faf77a02-702c-4400-85ce-acd2cd68facb",
+      "deployment_id": null
+    },
+    {
+      "id": "c4cdacb0-4021-41d3-90cf-857a1035d68f",
+      "kind": "network_loss",
+      "device_id": "ubot-004",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the server marks the device offline, and the device reconnects by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:06.323058Z",
+      "deadline_at": "2026-12-24T04:50:31.323058Z",
+      "injected_at": "2026-12-24T04:49:06.338Z",
+      "detected_at": "2026-12-24T04:49:09.611375Z",
+      "cleared_at": "2026-12-24T04:49:16.342Z",
+      "recovered_at": "2026-12-24T04:49:16.478262Z",
+      "finished_at": "2026-12-24T04:49:16.495821Z",
+      "detection_ms": 3273,
+      "recovery_ms": 136,
+      "availability_pct": 0.10248255912914282,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "094f7cc2-26b4-4906-a922-c3aec4564dd1",
+        "9ea464f0-786c-4d20-92c4-699b93cd9fb4",
+        "aeacd8cd-ac9a-4255-9841-b6c9a85ac914",
+        "bdad33e6-3c2b-409a-85e1-89d4dcedb7d5"
+      ],
+      "command_id": "29197b2b-ec9e-449d-a7f3-ce1fbb85ab0f",
+      "deployment_id": null
+    },
+    {
+      "id": "33134e9b-ed8b-42ad-9f83-8a62e81dd7bc",
+      "kind": "network_delay",
+      "device_id": "ubot-001",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 400,
+      "state": "passed",
+      "expected": "the measured round trip rises by the injected delay and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 0.5353999999999999,
+        "threshold": 200.5354
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:17.660139Z",
+      "deadline_at": "2026-12-24T04:50:42.660139Z",
+      "injected_at": "2026-12-24T04:49:17.674Z",
+      "detected_at": "2026-12-24T04:49:19.753966Z",
+      "cleared_at": "2026-12-24T04:49:27.679Z",
+      "recovered_at": "2026-12-24T04:49:29.354669Z",
+      "finished_at": "2026-12-24T04:49:29.36026Z",
+      "detection_ms": 2079,
+      "recovery_ms": 1675,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "3e9b8830-497e-4ac9-b1ea-c4e0055888c9",
+        "971dc73f-8a3f-4dde-ad91-5c485f3b1b5a",
+        "82a26fb5-4126-45e8-b56b-43675c3eab22",
+        "f877b6b4-39e0-4982-b51f-5af77fa8790e"
+      ],
+      "command_id": "48ced556-c662-443b-9c95-729df8514dfa",
+      "deployment_id": null
+    },
+    {
+      "id": "8a3710d9-c65b-48bb-8ecd-5fb95034fdfb",
+      "kind": "cpu_stress",
+      "device_id": "ubot-002",
+      "service": "",
+      "duration_ms": 15000,
+      "magnitude": 100,
+      "state": "passed",
+      "expected": "the measured CPU use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 0.5325681768663405,
+        "threshold": 30.53256817686634
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:08.102358Z",
+      "deadline_at": "2026-12-24T04:50:38.102358Z",
+      "injected_at": "2026-12-24T04:49:08.114Z",
+      "detected_at": "2026-12-24T04:49:10.305713Z",
+      "cleared_at": "2026-12-24T04:49:23.115Z",
+      "recovered_at": "2026-12-24T04:49:26.321898Z",
+      "finished_at": "2026-12-24T04:49:26.327503Z",
+      "detection_ms": 2191,
+      "recovery_ms": 3206,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "6f37c755-286b-49cc-8854-71344dc0a7b4",
+        "2ef893f7-ff6a-46b6-a44c-584a02116a09",
+        "9d7b96bb-b98b-4d03-8085-2fcb88397a5b",
+        "ba562baf-d6d4-4dd6-a28f-f6199be1ee68"
+      ],
+      "command_id": "b49924bd-8cfa-443f-b2c9-a0dc48937634",
+      "deployment_id": null
+    },
+    {
+      "id": "be4f55a2-cf8a-4e5c-918e-bafaafe5a967",
+      "kind": "memory_pressure",
+      "device_id": "ubot-007",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 256,
+      "state": "passed",
+      "expected": "the measured memory use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 9.67734375,
+        "threshold": 137.67734375
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:13.914009Z",
+      "deadline_at": "2026-12-24T04:50:38.914009Z",
+      "injected_at": "2026-12-24T04:49:13.931Z",
+      "detected_at": "2026-12-24T04:49:15.301815Z",
+      "cleared_at": "2026-12-24T04:49:23.96Z",
+      "recovered_at": "2026-12-24T04:49:25.310379Z",
+      "finished_at": "2026-12-24T04:49:25.313237Z",
+      "detection_ms": 1370,
+      "recovery_ms": 1350,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "7663d76f-830c-45eb-a3a2-425db3d2e06d",
+        "3e090483-9aaa-4a76-bedc-da86aa7b1c59",
+        "173b438d-2416-4b07-b542-b6a7f8474de7",
+        "8f85d8ef-eebd-471a-a1c3-78aaa51a3099"
+      ],
+      "command_id": "239aa7fa-e917-4d17-bd36-e6d2502255a1",
+      "deployment_id": null
+    },
+    {
+      "id": "10a0ddd1-3778-4cc1-a0d5-08d8bf3bdd1c",
+      "kind": "sensor_disconnect",
+      "device_id": "ubot-008",
+      "service": "",
+      "duration_ms": 6000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the sensor loss is reported and the sensor reconnects",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:16.983307Z",
+      "deadline_at": "2026-12-24T04:50:37.983307Z",
+      "injected_at": "2026-12-24T04:49:16.997Z",
+      "detected_at": "2026-12-24T04:49:17.004Z",
+      "cleared_at": "2026-12-24T04:49:22.997Z",
+      "recovered_at": "2026-12-24T04:49:23.01Z",
+      "finished_at": "2026-12-24T04:49:23.017378Z",
+      "detection_ms": 7,
+      "recovery_ms": 13,
+      "availability_pct": 48.09579244969233,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "b30fa4f3-e03f-4735-bd49-2046a724eceb",
+        "8cf5ec9f-f36d-4baf-9ba7-40bdb91ff49c",
+        "b8dd972f-c6df-48cc-abcc-6c604b91ba7c",
+        "7d37e2e9-eb71-4906-9209-3c10d1e07591"
+      ],
+      "command_id": "5b40f5d9-218b-405b-bc5b-769e76407dca",
+      "deployment_id": null
+    },
+    {
+      "id": "ca79e4c6-281f-415f-adf1-e497b4200a7a",
+      "kind": "corrupted_artifact",
+      "device_id": "ubot-005",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rejects the artifact and its version does not change",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.0.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:29.942275Z",
+      "deadline_at": "2026-12-24T04:51:29.942275Z",
+      "injected_at": "2026-12-24T04:49:29.980686Z",
+      "detected_at": "2026-12-24T04:49:30.056993Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:49:30.484538Z",
+      "finished_at": "2026-12-24T04:49:30.49023Z",
+      "detection_ms": 76,
+      "recovery_ms": 427,
+      "availability_pct": 100,
+      "outcome": "the device rejected the corrupted artifact and still runs 1.1.0",
+      "evidence": [
+        "a0a24cc6-a3cc-4815-bcfe-4e07002d8ea5",
+        "c54532aa-f3af-4b8f-a2ac-e64022fccfcb",
+        "2fad6f2e-dc0c-46a7-80c3-7ca5bbbf7245"
+      ],
+      "command_id": null,
+      "deployment_id": "a0d5ce79-3faa-441f-8c9b-28c3c0da57c1"
+    },
+    {
+      "id": "e61f17b9-d5f3-4863-b682-133053a15757",
+      "kind": "failed_startup",
+      "device_id": "ubot-006",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rolls back to the previous version by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.9.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:26.656085Z",
+      "deadline_at": "2026-12-24T04:51:26.656085Z",
+      "injected_at": "2026-12-24T04:49:26.936453Z",
+      "detected_at": "2026-12-24T04:49:28.06Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:49:33.450696Z",
+      "finished_at": "2026-12-24T04:49:33.460659Z",
+      "detection_ms": 1123,
+      "recovery_ms": 5390,
+      "availability_pct": 47.03912641883332,
+      "outcome": "the device rolled back to 1.1.0",
+      "evidence": [
+        "bdb25a34-5f89-491b-be79-6dce083ad223",
+        "21390959-ded0-4e9d-9ba3-79611aa3117a",
+        "44132264-10d3-4485-92c2-b0701f0fb7ee"
+      ],
+      "command_id": null,
+      "deployment_id": "e7d3826a-6fc1-4a5f-9712-09f46bf1edaa"
+    },
+    {
+      "id": "4f31ffa4-e7ae-4dc1-97dc-899c227e3cb3",
+      "kind": "server_interruption",
+      "device_id": "ubot-001",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "every device that was online reconnects after the server returns",
+      "baseline": {
+        "online_devices": [
+          "ubot-001",
+          "ubot-002",
+          "ubot-003",
+          "ubot-004",
+          "ubot-005",
+          "ubot-006",
+          "ubot-007",
+          "ubot-008",
+          "ubot-009",
+          "ubot-010"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:52:13.746683Z",
+      "deadline_at": "2026-12-24T04:53:38.746683Z",
+      "injected_at": "2026-12-24T04:52:13.750205Z",
+      "detected_at": null,
+      "cleared_at": "2026-12-24T04:52:23.803583Z",
+      "recovered_at": "2026-12-24T04:52:28.518792Z",
+      "finished_at": "2026-12-24T04:52:28.558474Z",
+      "detection_ms": null,
+      "recovery_ms": 4715,
+      "availability_pct": 16.70272721418779,
+      "outcome": "all 10 devices reconnected",
+      "evidence": [
+        "45903ec4-df4e-488d-a201-9665c9b0e411",
+        "7c6ecf3d-7998-4e7b-af63-a5a1f59e043f",
+        "51b753b0-ae1b-4332-bffd-150c0892563b",
+        "3a593570-db76-4a82-af6d-b5911a25f8d3",
+        "223bf283-55a4-4b10-b57c-b7465a11e37a",
+        "1013f2cb-4410-4f17-9bc7-af0936bf8f73",
+        "1d41b1cc-0909-45e2-b80a-62436db377ba",
+        "0306d520-bc95-4a8f-84f9-2ca37546e893",
+        "a93d9872-7fcf-44d5-ad3b-0da967bea599",
+        "85ee199c-83ea-4729-8dd8-7d1ed78bbb42",
+        "2e402796-80f1-4243-865f-c1210c62a598",
+        "87bf4153-3fc1-43c1-bc11-31dbcce52162"
+      ],
+      "command_id": null,
+      "deployment_id": null
+    },
+    {
+      "id": "ee8a16fa-e947-4cef-9674-b452b2eb4b20",
+      "kind": "process_kill",
+      "device_id": "ubot-003",
+      "service": "nav-core",
+      "duration_ms": 1000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the supervisor sees the exit and restarts the service until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:25.67107Z",
+      "deadline_at": "2026-12-24T04:50:41.67107Z",
+      "injected_at": "2026-12-24T04:49:25.686Z",
+      "detected_at": "2026-12-24T04:49:25.687Z",
+      "cleared_at": "2026-12-24T04:49:25.686Z",
+      "recovered_at": "2026-12-24T04:49:26.097Z",
+      "finished_at": "2026-12-24T04:49:26.104733Z",
+      "detection_ms": 1,
+      "recovery_ms": 410,
+      "availability_pct": 0.24330900243309003,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "8af30efe-4128-4b80-84c8-3d4bdb88671a",
+        "11aa80eb-60b7-442a-88d4-37629575b0fc",
+        "63447935-1193-4eab-95dc-e3435f893a03",
+        "ebd7a4b3-3433-4b5b-9d24-dcbb64303b31"
+      ],
+      "command_id": "acdfce95-59ec-468a-91c7-f1b10c1d2311",
+      "deployment_id": null
+    },
+    {
+      "id": "c67f819b-ac1f-4393-b0f0-ad9d0d568fa4",
+      "kind": "process_hang",
+      "device_id": "ubot-004",
+      "service": "nav-core",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the watchdog finds the service unresponsive, kills it and restarts it until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:23.38533Z",
+      "deadline_at": "2026-12-24T04:50:48.38533Z",
+      "injected_at": "2026-12-24T04:49:23.396Z",
+      "detected_at": "2026-12-24T04:49:26.463Z",
+      "cleared_at": "2026-12-24T04:49:26.501Z",
+      "recovered_at": "2026-12-24T04:49:26.775Z",
+      "finished_at": "2026-12-24T04:49:26.799611Z",
+      "detection_ms": 3067,
+      "recovery_ms": 312,
+      "availability_pct": 90.76649896419059,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "a2c7cbd4-29c5-420c-8965-9ec5af07c88c",
+        "651e4b90-ecb4-47a3-9113-b2cad962aceb",
+        "90157e3e-c00a-4a8d-ae1d-81b10b776421",
+        "0b9a28eb-8802-4e87-b7d4-a980cee57b43"
+      ],
+      "command_id": "dd4221b4-1c29-46ba-b57b-4f8c1fb3b55a",
+      "deployment_id": null
+    },
+    {
+      "id": "f49c0c7a-00eb-40f2-99fa-6bd808f07568",
+      "kind": "network_loss",
+      "device_id": "ubot-009",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the server marks the device offline, and the device reconnects by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:30.610986Z",
+      "deadline_at": "2026-12-24T04:50:55.610986Z",
+      "injected_at": "2026-12-24T04:49:30.622Z",
+      "detected_at": "2026-12-24T04:49:34.111956Z",
+      "cleared_at": "2026-12-24T04:49:40.63Z",
+      "recovered_at": "2026-12-24T04:49:41.747762Z",
+      "finished_at": "2026-12-24T04:49:41.766017Z",
+      "detection_ms": 3489,
+      "recovery_ms": 1117,
+      "availability_pct": 0.11103059727504506,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "48de2d46-f8c1-4514-a1bc-5b3ab0444be3",
+        "b6a5c8b3-aa81-4967-bd1b-9ecad8bf854a",
+        "73767812-6b75-46bd-81c8-8412d6249fa2",
+        "009bdb2f-9e6d-4b61-be2e-53ecae4eef8d"
+      ],
+      "command_id": "f1fd1348-2551-4478-8a2e-1c88e2e8a4d7",
+      "deployment_id": null
+    },
+    {
+      "id": "2369c42c-1300-407f-9d1b-d1379de8c670",
+      "kind": "network_delay",
+      "device_id": "ubot-010",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 400,
+      "state": "passed",
+      "expected": "the measured round trip rises by the injected delay and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 0.4883333333333334,
+        "threshold": 200.48833333333334
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:33.698137Z",
+      "deadline_at": "2026-12-24T04:50:58.698137Z",
+      "injected_at": "2026-12-24T04:49:33.71Z",
+      "detected_at": "2026-12-24T04:49:35.436032Z",
+      "cleared_at": "2026-12-24T04:49:43.714Z",
+      "recovered_at": "2026-12-24T04:49:45.039413Z",
+      "finished_at": "2026-12-24T04:49:45.04326Z",
+      "detection_ms": 1726,
+      "recovery_ms": 1325,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "4a7f9e42-972f-48a2-8ba8-18a7d6d6ad94",
+        "d5995f53-b8e5-4b58-9e26-80760db34e22",
+        "15dd5ec2-86db-48bf-b2d3-06105bd5b1a1",
+        "da97613e-8b33-4950-895e-6a61f88582f0"
+      ],
+      "command_id": "c1175be2-a68b-4ea8-b823-a0ae88d50b98",
+      "deployment_id": null
+    },
+    {
+      "id": "aa393dc5-6383-4c09-852d-b60d856e3eec",
+      "kind": "cpu_stress",
+      "device_id": "ubot-007",
+      "service": "",
+      "duration_ms": 15000,
+      "magnitude": 100,
+      "state": "passed",
+      "expected": "the measured CPU use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 1.4113183324236627,
+        "threshold": 31.41131833242366
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:26.292949Z",
+      "deadline_at": "2026-12-24T04:50:56.292949Z",
+      "injected_at": "2026-12-24T04:49:26.306Z",
+      "detected_at": "2026-12-24T04:49:27.313783Z",
+      "cleared_at": "2026-12-24T04:49:41.306Z",
+      "recovered_at": "2026-12-24T04:49:43.329247Z",
+      "finished_at": "2026-12-24T04:49:43.332796Z",
+      "detection_ms": 1007,
+      "recovery_ms": 2023,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "86ffda89-6063-4621-a162-7319efff7714",
+        "79bf307c-23dc-4abe-9254-9866f0a124ab",
+        "25156a98-2b8d-4972-ab72-90fa7b76c440",
+        "3b6a0ca4-76e5-4e69-91c9-a53ad1afe8d3"
+      ],
+      "command_id": "0910b357-5a98-43aa-b5f0-dfb90b4f3237",
+      "deployment_id": null
+    },
+    {
+      "id": "62b6dcbb-02ff-40f2-a1d5-b63257043cc3",
+      "kind": "memory_pressure",
+      "device_id": "ubot-008",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 256,
+      "state": "passed",
+      "expected": "the measured memory use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 8.957552083333333,
+        "threshold": 136.95755208333333
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:27.168471Z",
+      "deadline_at": "2026-12-24T04:50:52.168471Z",
+      "injected_at": "2026-12-24T04:49:27.186Z",
+      "detected_at": "2026-12-24T04:49:27.8182Z",
+      "cleared_at": "2026-12-24T04:49:37.216Z",
+      "recovered_at": "2026-12-24T04:49:37.826445Z",
+      "finished_at": "2026-12-24T04:49:37.829068Z",
+      "detection_ms": 632,
+      "recovery_ms": 610,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "e184aa3e-1ba9-46c6-a5ee-3b2508ebfe61",
+        "9654ecd0-58a6-4a86-a544-35d7760a7fab",
+        "c86fd155-fe23-41cd-8a8c-b88dc8b31859",
+        "20ea8e0f-7db1-4e1e-8f99-a2ce9c2ec853"
+      ],
+      "command_id": "9c1f6f06-af54-4ca8-80fe-682c0a5fce8b",
+      "deployment_id": null
+    },
+    {
+      "id": "9cdb29ec-f3e6-4dbf-9aa5-59a428c4db5a",
+      "kind": "sensor_disconnect",
+      "device_id": "ubot-001",
+      "service": "",
+      "duration_ms": 6000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the sensor loss is reported and the sensor reconnects",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:42.333842Z",
+      "deadline_at": "2026-12-24T04:51:03.333842Z",
+      "injected_at": "2026-12-24T04:49:42.356Z",
+      "detected_at": "2026-12-24T04:49:42.406Z",
+      "cleared_at": "2026-12-24T04:49:48.357Z",
+      "recovered_at": "2026-12-24T04:49:48.415Z",
+      "finished_at": "2026-12-24T04:49:48.421588Z",
+      "detection_ms": 50,
+      "recovery_ms": 58,
+      "availability_pct": 41.72305661000165,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "91afaf6b-01dd-4071-89b3-5df9e4982da3",
+        "7634890a-2476-4c85-a82d-466aeeefb589",
+        "e20c322f-c84e-4da8-a303-773a6b5ce06e",
+        "1752d8be-d4fb-4260-9bd3-99f8e4414894"
+      ],
+      "command_id": "77863195-55f1-4c2a-bab4-21b35577f3f8",
+      "deployment_id": null
+    },
+    {
+      "id": "8b492778-00b4-4559-b424-851459b72f77",
+      "kind": "corrupted_artifact",
+      "device_id": "ubot-002",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rejects the artifact and its version does not change",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.0.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:45.498373Z",
+      "deadline_at": "2026-12-24T04:51:45.498373Z",
+      "injected_at": "2026-12-24T04:49:45.541218Z",
+      "detected_at": "2026-12-24T04:49:45.621577Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:49:46.333194Z",
+      "finished_at": "2026-12-24T04:49:46.337038Z",
+      "detection_ms": 80,
+      "recovery_ms": 711,
+      "availability_pct": 100,
+      "outcome": "the device rejected the corrupted artifact and still runs 1.1.0",
+      "evidence": [
+        "db8eec9d-121b-40bc-9b90-b461e78c76ed",
+        "471d2c90-1872-4e00-909b-989a46068b1d",
+        "2831f3a0-a7f2-4132-a6dc-731407d0ade4"
+      ],
+      "command_id": null,
+      "deployment_id": "467ac4e8-e07a-42f3-9745-a3eea18c33d9"
+    },
+    {
+      "id": "121df2ee-1622-4122-aa5c-e9b0eda0ce44",
+      "kind": "failed_startup",
+      "device_id": "ubot-003",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rolls back to the previous version by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.9.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:43.884914Z",
+      "deadline_at": "2026-12-24T04:51:43.884914Z",
+      "injected_at": "2026-12-24T04:49:44.127311Z",
+      "detected_at": "2026-12-24T04:49:45.247Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:49:50.586218Z",
+      "finished_at": "2026-12-24T04:49:50.596656Z",
+      "detection_ms": 1119,
+      "recovery_ms": 5339,
+      "availability_pct": 47.46789201330813,
+      "outcome": "the device rolled back to 1.1.0",
+      "evidence": [
+        "5c2c2401-a874-457f-9c15-14b1bc0541bc",
+        "e16a550d-e101-45d7-82fe-4d00ef4360e9",
+        "6e8a62c1-2106-499d-9090-057e48997708"
+      ],
+      "command_id": null,
+      "deployment_id": "896dbfed-db33-4884-ab79-e01705928332"
+    },
+    {
+      "id": "79344193-0184-41ac-a2d7-f0a1982ae922",
+      "kind": "server_interruption",
+      "device_id": "ubot-001",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "every device that was online reconnects after the server returns",
+      "baseline": {
+        "online_devices": [
+          "ubot-001",
+          "ubot-002",
+          "ubot-003",
+          "ubot-004",
+          "ubot-005",
+          "ubot-006",
+          "ubot-007",
+          "ubot-008",
+          "ubot-009",
+          "ubot-010"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:52:28.966971Z",
+      "deadline_at": "2026-12-24T04:53:53.966971Z",
+      "injected_at": "2026-12-24T04:52:28.97026Z",
+      "detected_at": null,
+      "cleared_at": "2026-12-24T04:52:39.010616Z",
+      "recovered_at": "2026-12-24T04:52:43.36958Z",
+      "finished_at": "2026-12-24T04:52:43.51583Z",
+      "detection_ms": null,
+      "recovery_ms": 4358,
+      "availability_pct": 13.171165027237397,
+      "outcome": "all 10 devices reconnected",
+      "evidence": [
+        "48657d5a-02c8-41f2-8313-1e5b09a58c2d",
+        "c216a0bf-88b1-4b40-b3dc-ec93298930c4",
+        "3acd3439-20ca-4242-be8d-858f5aff2f35",
+        "d32e061e-55c3-4c94-8d86-62bd0baadef2",
+        "f829b658-27c1-4e16-be67-be81679345b4",
+        "0bd1b1f0-e6a7-4228-8c4c-809f7efcdd82",
+        "451ff75c-00a9-4299-97c5-24442590d281",
+        "498da2e0-8950-4afd-8c46-117251f5686e",
+        "49de5162-e797-40a1-bde4-bf8c8cbaec28",
+        "f7f1907b-3c29-4683-a102-c0f8b0ea17b5",
+        "ae118706-41b0-4331-b4e1-46f537990544",
+        "29b185a6-956c-4d68-9d44-81b7fc0f657f"
+      ],
+      "command_id": null,
+      "deployment_id": null
+    },
+    {
+      "id": "012d12a2-7252-464a-a0ea-8236410031cb",
+      "kind": "process_kill",
+      "device_id": "ubot-004",
+      "service": "nav-core",
+      "duration_ms": 1000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the supervisor sees the exit and restarts the service until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:38.412811Z",
+      "deadline_at": "2026-12-24T04:50:54.412811Z",
+      "injected_at": "2026-12-24T04:49:38.426Z",
+      "detected_at": "2026-12-24T04:49:38.427Z",
+      "cleared_at": "2026-12-24T04:49:38.427Z",
+      "recovered_at": "2026-12-24T04:49:38.878Z",
+      "finished_at": "2026-12-24T04:49:38.886932Z",
+      "detection_ms": 1,
+      "recovery_ms": 451,
+      "availability_pct": 0.22123893805309736,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "25ca6dc7-ede5-4436-ae69-dfe8fea993d7",
+        "d8be0f99-ff4a-43c6-93ee-b591421ee576",
+        "1cd4a8fe-587d-48a6-a738-f2d6ee905c75",
+        "50f68beb-049e-499d-999b-0e309133f2c0"
+      ],
+      "command_id": "e71d860d-16ee-4ef9-9c38-bd87da9eea92",
+      "deployment_id": null
+    },
+    {
+      "id": "ed18a5e6-267b-4bfd-82a5-aef9dad8a4a8",
+      "kind": "process_hang",
+      "device_id": "ubot-005",
+      "service": "nav-core",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the watchdog finds the service unresponsive, kills it and restarts it until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:48.812541Z",
+      "deadline_at": "2026-12-24T04:51:13.812541Z",
+      "injected_at": "2026-12-24T04:49:48.827Z",
+      "detected_at": "2026-12-24T04:49:52.042Z",
+      "cleared_at": "2026-12-24T04:49:52.09Z",
+      "recovered_at": "2026-12-24T04:49:52.271Z",
+      "finished_at": "2026-12-24T04:49:52.278725Z",
+      "detection_ms": 3215,
+      "recovery_ms": 229,
+      "availability_pct": 93.3507549361208,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "3762a616-9dec-4438-8ccd-06f2ae4a9ffa",
+        "c97d00bb-cf73-4e5f-a0d2-d8e8a835e61a",
+        "39f3f04c-1906-435d-8c2b-d1765687384a",
+        "62637051-f6e1-4e3a-97db-4832e93628f2"
+      ],
+      "command_id": "2f572150-6cb8-4a05-a60d-82c4900f62a7",
+      "deployment_id": null
+    },
+    {
+      "id": "8d7c3d41-26bc-4790-9e22-e36626394d1d",
+      "kind": "network_loss",
+      "device_id": "ubot-006",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the server marks the device offline, and the device reconnects by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:46.682373Z",
+      "deadline_at": "2026-12-24T04:51:11.682373Z",
+      "injected_at": "2026-12-24T04:49:46.697Z",
+      "detected_at": "2026-12-24T04:49:52.362671Z",
+      "cleared_at": "2026-12-24T04:49:56.701Z",
+      "recovered_at": "2026-12-24T04:49:58.000256Z",
+      "finished_at": "2026-12-24T04:49:58.015136Z",
+      "detection_ms": 5665,
+      "recovery_ms": 1299,
+      "availability_pct": 0.1187445458193639,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "6f2041f7-a5aa-468f-a1ef-d66a6bd2efc1",
+        "82715d76-39d1-4b5a-bd22-bf5c33944507",
+        "17405eab-68c0-4cc8-a60a-172207f29590",
+        "96523658-4a36-4d31-bb05-bf114cb83467"
+      ],
+      "command_id": "f0318359-3993-4404-b8b7-5d81f5d51b46",
+      "deployment_id": null
+    },
+    {
+      "id": "a2578f32-3940-4590-80d6-f6b6de06ff1a",
+      "kind": "network_delay",
+      "device_id": "ubot-007",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 400,
+      "state": "passed",
+      "expected": "the measured round trip rises by the injected delay and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 0.4126,
+        "threshold": 200.4126
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:50.857189Z",
+      "deadline_at": "2026-12-24T04:51:15.857189Z",
+      "injected_at": "2026-12-24T04:49:50.872Z",
+      "detected_at": "2026-12-24T04:49:53.07007Z",
+      "cleared_at": "2026-12-24T04:50:00.877Z",
+      "recovered_at": "2026-12-24T04:50:02.670709Z",
+      "finished_at": "2026-12-24T04:50:02.673277Z",
+      "detection_ms": 2198,
+      "recovery_ms": 1793,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "a0880194-956a-4ecf-9179-ff51c2997ac0",
+        "751b7c3f-838a-4ba7-a1d2-7df4c50b5e69",
+        "f12c60e2-bf84-43aa-8ff1-6bb64122354f",
+        "29fb8436-6ec8-4e06-b5f1-8f9ce70595bf"
+      ],
+      "command_id": "26c9b854-ab54-4cc5-adc8-a2a5e0d43ef5",
+      "deployment_id": null
+    },
+    {
+      "id": "a4c00a11-f653-4c87-9a5d-3dbcbc640aba",
+      "kind": "cpu_stress",
+      "device_id": "ubot-008",
+      "service": "",
+      "duration_ms": 15000,
+      "magnitude": 100,
+      "state": "passed",
+      "expected": "the measured CPU use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 1.3798282284090093,
+        "threshold": 31.37982822840901
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:39.072397Z",
+      "deadline_at": "2026-12-24T04:51:09.072397Z",
+      "injected_at": "2026-12-24T04:49:39.09Z",
+      "detected_at": "2026-12-24T04:49:39.827859Z",
+      "cleared_at": "2026-12-24T04:49:54.091Z",
+      "recovered_at": "2026-12-24T04:49:55.842948Z",
+      "finished_at": "2026-12-24T04:49:55.845465Z",
+      "detection_ms": 737,
+      "recovery_ms": 1751,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "7e812c03-d214-4504-b490-40d4a4b9947c",
+        "d45f1b48-105c-4f61-877d-c0a516231dc6",
+        "8540607d-b0c6-45a5-bdd8-e1e9dfb654a7",
+        "2498bfc4-3914-4ac4-b94c-e6e399561c6a"
+      ],
+      "command_id": "6c311412-5abd-4d9c-a12c-3759a07dc789",
+      "deployment_id": null
+    },
+    {
+      "id": "e212b96b-b2ed-4bc6-85df-1541fbb0ad5b",
+      "kind": "memory_pressure",
+      "device_id": "ubot-009",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 256,
+      "state": "passed",
+      "expected": "the measured memory use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 9.518229166666666,
+        "threshold": 137.51822916666666
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:52.602559Z",
+      "deadline_at": "2026-12-24T04:51:17.602559Z",
+      "injected_at": "2026-12-24T04:49:52.616Z",
+      "detected_at": "2026-12-24T04:49:53.496988Z",
+      "cleared_at": "2026-12-24T04:50:02.638Z",
+      "recovered_at": "2026-12-24T04:50:03.504538Z",
+      "finished_at": "2026-12-24T04:50:03.506901Z",
+      "detection_ms": 880,
+      "recovery_ms": 866,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "24b356ba-cf17-4e89-93ed-77c1e89cd186",
+        "ca834ccc-c755-4d24-aef1-2bcd16ae9478",
+        "3bd4f3c7-ef28-4cd9-a217-f1a33b434cb9",
+        "3a722b4c-b2c9-42ba-97ab-1ec0dbde4fbd"
+      ],
+      "command_id": "c2b1d22b-5d09-464d-aabd-943471c146c3",
+      "deployment_id": null
+    },
+    {
+      "id": "954c02b5-0097-482f-a11d-c00df1af3255",
+      "kind": "sensor_disconnect",
+      "device_id": "ubot-010",
+      "service": "",
+      "duration_ms": 6000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the sensor loss is reported and the sensor reconnects",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:58.334997Z",
+      "deadline_at": "2026-12-24T04:51:19.334997Z",
+      "injected_at": "2026-12-24T04:49:58.345Z",
+      "detected_at": "2026-12-24T04:49:58.476Z",
+      "cleared_at": "2026-12-24T04:50:04.346Z",
+      "recovered_at": "2026-12-24T04:50:04.483Z",
+      "finished_at": "2026-12-24T04:50:04.491964Z",
+      "detection_ms": 131,
+      "recovery_ms": 137,
+      "availability_pct": 42.99446073639622,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "3c2654e5-f2db-4ab7-bfba-f8df28a44de8",
+        "5497f92e-2402-447a-9356-198208fdcd7a",
+        "a36ef86e-a485-4d95-9797-cf520e58d893",
+        "ef45319b-c0ad-4445-888f-0b21beca93e6"
+      ],
+      "command_id": "fc54c081-c92c-4b55-ab33-4e2657074dd8",
+      "deployment_id": null
+    },
+    {
+      "id": "569821d3-7b8d-47eb-8b4d-f157a26d76cd",
+      "kind": "corrupted_artifact",
+      "device_id": "ubot-003",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rejects the artifact and its version does not change",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.0.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:03.055322Z",
+      "deadline_at": "2026-12-24T04:52:03.055322Z",
+      "injected_at": "2026-12-24T04:50:03.089079Z",
+      "detected_at": "2026-12-24T04:50:03.155734Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:50:04.191775Z",
+      "finished_at": "2026-12-24T04:50:04.195272Z",
+      "detection_ms": 66,
+      "recovery_ms": 1036,
+      "availability_pct": 100,
+      "outcome": "the device rejected the corrupted artifact and still runs 1.1.0",
+      "evidence": [
+        "86c0b12e-7f79-4852-b794-a6c1cfa65933",
+        "8bc51be4-e3db-4c25-bf8c-15e8c5db7ae4",
+        "8e338d1f-6cc2-4732-bacb-74fadbe6011c"
+      ],
+      "command_id": null,
+      "deployment_id": "06d80fcd-63dc-446e-9123-c15b24e26063"
+    },
+    {
+      "id": "72daea54-96b8-4386-b97f-9c86801ed1b9",
+      "kind": "failed_startup",
+      "device_id": "ubot-004",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rolls back to the previous version by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.9.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:49:56.047248Z",
+      "deadline_at": "2026-12-24T04:51:56.047248Z",
+      "injected_at": "2026-12-24T04:49:56.292768Z",
+      "detected_at": "2026-12-24T04:49:57.412Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:50:02.80146Z",
+      "finished_at": "2026-12-24T04:50:02.809052Z",
+      "detection_ms": 1119,
+      "recovery_ms": 5389,
+      "availability_pct": 47.040050443314875,
+      "outcome": "the device rolled back to 1.1.0",
+      "evidence": [
+        "3f249c55-8cfc-486b-bac7-4d510651f256",
+        "a3af6ac6-bc1e-4894-89dc-cee2e50eac9b",
+        "95db497f-a07a-42d8-b1db-ef0bbb2e56f8"
+      ],
+      "command_id": null,
+      "deployment_id": "9c5b1519-af16-4309-ad47-9747acc1370e"
+    },
+    {
+      "id": "68008922-2263-40a7-b358-126bfe215180",
+      "kind": "server_interruption",
+      "device_id": "ubot-001",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "every device that was online reconnects after the server returns",
+      "baseline": {
+        "online_devices": [
+          "ubot-001",
+          "ubot-002",
+          "ubot-003",
+          "ubot-004",
+          "ubot-005",
+          "ubot-006",
+          "ubot-007",
+          "ubot-008",
+          "ubot-009",
+          "ubot-010"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:52:43.655428Z",
+      "deadline_at": "2026-12-24T04:54:08.655428Z",
+      "injected_at": "2026-12-24T04:52:43.658635Z",
+      "detected_at": null,
+      "cleared_at": "2026-12-24T04:52:53.699659Z",
+      "recovered_at": "2026-12-24T04:52:58.336674Z",
+      "finished_at": "2026-12-24T04:52:58.454738Z",
+      "detection_ms": null,
+      "recovery_ms": 4637,
+      "availability_pct": 21.453867917914646,
+      "outcome": "all 10 devices reconnected",
+      "evidence": [
+        "c64fb020-1338-4405-9713-4c5de08a306b",
+        "9d9ea79d-ccb7-4190-b9d7-6a4c71092e1f",
+        "bd9daa91-ffc4-456c-9884-09789e7ebe2e",
+        "4c8968f1-6d66-4248-afb0-dae32f89e085",
+        "87515a17-eab6-42a7-bd9e-c8df888d689e",
+        "ad050c99-294f-4d27-817c-9f7d1b58cc25",
+        "db41a43b-1919-4a3b-b8f5-2a8ad0167a8c",
+        "2ab12507-5e70-443c-97f2-6690764db15d",
+        "6d17f93b-d0ef-4f59-986d-dc69681769ee",
+        "16fc41e4-1372-4c5d-b531-a4c0c62cb022",
+        "f3599d93-ee0d-4681-8982-9c7ebd7ecafd",
+        "599c70d6-b932-4ffb-acf5-1be40d1afcac"
+      ],
+      "command_id": null,
+      "deployment_id": null
+    },
+    {
+      "id": "b1d270ea-2f8f-4ed4-b6c2-f0cf83407096",
+      "kind": "process_kill",
+      "device_id": "ubot-001",
+      "service": "nav-core",
+      "duration_ms": 1000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the supervisor sees the exit and restarts the service until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:03.712733Z",
+      "deadline_at": "2026-12-24T04:51:19.712733Z",
+      "injected_at": "2026-12-24T04:50:03.722Z",
+      "detected_at": "2026-12-24T04:50:03.723Z",
+      "cleared_at": "2026-12-24T04:50:03.722Z",
+      "recovered_at": "2026-12-24T04:50:04.194Z",
+      "finished_at": "2026-12-24T04:50:04.201156Z",
+      "detection_ms": 1,
+      "recovery_ms": 471,
+      "availability_pct": 0.211864406779661,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "835c8d27-ed35-4c31-89f7-e2f773c1fee2",
+        "6d321587-b531-49e9-8424-bcdb673a89e4",
+        "e1a59c1e-20f6-4d8e-858d-6a601be44757",
+        "6926c66c-2dd1-4228-a3c8-800758edd826"
+      ],
+      "command_id": "8ec2432a-494e-40fa-9a84-bc497ddd4265",
+      "deployment_id": null
+    },
+    {
+      "id": "288d9836-8872-47d0-8d8a-712d6a541bcf",
+      "kind": "process_hang",
+      "device_id": "ubot-002",
+      "service": "nav-core",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the watchdog finds the service unresponsive, kills it and restarts it until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:04.745843Z",
+      "deadline_at": "2026-12-24T04:51:29.745843Z",
+      "injected_at": "2026-12-24T04:50:04.758Z",
+      "detected_at": "2026-12-24T04:50:07.942Z",
+      "cleared_at": "2026-12-24T04:50:07.965Z",
+      "recovered_at": "2026-12-24T04:50:08.272Z",
+      "finished_at": "2026-12-24T04:50:08.279995Z",
+      "detection_ms": 3184,
+      "recovery_ms": 330,
+      "availability_pct": 90.60899260102447,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "6eb73d4e-53d9-4cba-8216-990f31f641de",
+        "e09ae41e-2d24-4670-be63-ebede0da3fce",
+        "7e9d82d7-6ce3-4864-ba83-15571f56748a",
+        "25bd21d0-fd82-47ca-b991-8f4ba9550e69"
+      ],
+      "command_id": "b572d829-492f-4e01-bc64-a5b48bc4f4af",
+      "deployment_id": null
+    },
+    {
+      "id": "fea40318-6d9d-4b6e-8cad-7ad3cfa97966",
+      "kind": "network_loss",
+      "device_id": "ubot-007",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the server marks the device offline, and the device reconnects by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:04.789545Z",
+      "deadline_at": "2026-12-24T04:51:29.789545Z",
+      "injected_at": "2026-12-24T04:50:04.802Z",
+      "detected_at": "2026-12-24T04:50:08.111419Z",
+      "cleared_at": "2026-12-24T04:50:14.806Z",
+      "recovered_at": "2026-12-24T04:50:15.862449Z",
+      "finished_at": "2026-12-24T04:50:15.874936Z",
+      "detection_ms": 3309,
+      "recovery_ms": 1056,
+      "availability_pct": 0.1448223304496951,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "e7593232-dea6-44fc-b904-10c877a7752b",
+        "166506d4-e75f-4cb2-a71b-6e4cbc3dbd83",
+        "430008d3-9e16-4c2d-9221-f6f72ac1c7eb",
+        "c75223fb-59a4-4bd1-a1bd-58474cd01670"
+      ],
+      "command_id": "ba8a3d7e-5ee8-4371-a62b-807d01a4c046",
+      "deployment_id": null
+    },
+    {
+      "id": "aa84f314-cd11-4adb-a3ec-6092491461f7",
+      "kind": "network_delay",
+      "device_id": "ubot-008",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 400,
+      "state": "passed",
+      "expected": "the measured round trip rises by the injected delay and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 0.8401333333333333,
+        "threshold": 200.84013333333334
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:02.962497Z",
+      "deadline_at": "2026-12-24T04:51:27.962497Z",
+      "injected_at": "2026-12-24T04:50:02.995Z",
+      "detected_at": "2026-12-24T04:50:04.600723Z",
+      "cleared_at": "2026-12-24T04:50:12.999Z",
+      "recovered_at": "2026-12-24T04:50:14.201338Z",
+      "finished_at": "2026-12-24T04:50:14.206056Z",
+      "detection_ms": 1605,
+      "recovery_ms": 1202,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "25e80c68-3552-4f3a-8354-988f11ea6f1d",
+        "b713898e-d776-4313-8064-1203a7c6b11f",
+        "26d73e94-4edd-4cd1-a2cf-1f9f0586fbc6",
+        "d63606e4-741e-4256-8f70-aba57085e39a"
+      ],
+      "command_id": "de7dc750-a4cd-4397-9336-a2f6f1c7912e",
+      "deployment_id": null
+    },
+    {
+      "id": "297c4cc7-0727-449e-81f9-0b4ab55f004d",
+      "kind": "cpu_stress",
+      "device_id": "ubot-005",
+      "service": "",
+      "duration_ms": 15000,
+      "magnitude": 100,
+      "state": "passed",
+      "expected": "the measured CPU use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 0.5376378678519937,
+        "threshold": 30.537637867851995
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:04.334654Z",
+      "deadline_at": "2026-12-24T04:51:34.334654Z",
+      "injected_at": "2026-12-24T04:50:04.345Z",
+      "detected_at": "2026-12-24T04:50:06.513675Z",
+      "cleared_at": "2026-12-24T04:50:19.345Z",
+      "recovered_at": "2026-12-24T04:50:22.52721Z",
+      "finished_at": "2026-12-24T04:50:22.530453Z",
+      "detection_ms": 2168,
+      "recovery_ms": 3182,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "49b6fcec-15c1-48fc-9333-edf2c17a1ae3",
+        "57ef57b4-f38f-4ed3-be54-2716089eff13",
+        "a8e49b06-39b3-450b-95dc-8cb3cdb7c624",
+        "adf34664-21d4-4206-9e58-3c1e2de4b1a1"
+      ],
+      "command_id": "0368bb0c-ddab-4cc7-b601-7e7b51e9bc72",
+      "deployment_id": null
+    },
+    {
+      "id": "9bac81eb-7cf3-49d8-9b18-4fd2fe223f69",
+      "kind": "memory_pressure",
+      "device_id": "ubot-006",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 256,
+      "state": "passed",
+      "expected": "the measured memory use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 8.31640625,
+        "threshold": 136.31640625
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:08.537984Z",
+      "deadline_at": "2026-12-24T04:51:33.537984Z",
+      "injected_at": "2026-12-24T04:50:08.549Z",
+      "detected_at": "2026-12-24T04:50:09.206762Z",
+      "cleared_at": "2026-12-24T04:50:18.577Z",
+      "recovered_at": "2026-12-24T04:50:19.215544Z",
+      "finished_at": "2026-12-24T04:50:19.218408Z",
+      "detection_ms": 657,
+      "recovery_ms": 638,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "efe1b492-c360-40a4-b587-15377395cd99",
+        "d5bfa307-7bbb-48b4-a057-35340306ae10",
+        "8d8534b1-90cb-477d-828f-113e02d56ade",
+        "76671ec8-34a9-4a31-a28c-a784be414623"
+      ],
+      "command_id": "71b81ea9-d11c-4d3e-a904-5972ca670afc",
+      "deployment_id": null
+    },
+    {
+      "id": "396658ec-a000-4b43-a8c5-0332e6a0dea1",
+      "kind": "sensor_disconnect",
+      "device_id": "ubot-003",
+      "service": "",
+      "duration_ms": 6000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the sensor loss is reported and the sensor reconnects",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:16.444659Z",
+      "deadline_at": "2026-12-24T04:51:37.444659Z",
+      "injected_at": "2026-12-24T04:50:16.454Z",
+      "detected_at": "2026-12-24T04:50:16.598Z",
+      "cleared_at": "2026-12-24T04:50:22.454Z",
+      "recovered_at": "2026-12-24T04:50:22.607Z",
+      "finished_at": "2026-12-24T04:50:22.613337Z",
+      "detection_ms": 144,
+      "recovery_ms": 153,
+      "availability_pct": 44.254835039817976,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "f32a7496-92e5-4680-aed5-af2dc2f1da6f",
+        "d6823d59-0d85-454c-a217-924dc1d8fb41",
+        "461e1f7c-5087-4716-ad0c-6c386ca00695",
+        "d2e19684-4367-482a-930a-90c0472e74d8"
+      ],
+      "command_id": "69ab4cbe-887a-4987-af27-3bf4cab3a92b",
+      "deployment_id": null
+    },
+    {
+      "id": "ba8f5b53-366d-4016-bc27-44ebe5a629a1",
+      "kind": "corrupted_artifact",
+      "device_id": "ubot-004",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rejects the artifact and its version does not change",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.0.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:14.62193Z",
+      "deadline_at": "2026-12-24T04:52:14.62193Z",
+      "injected_at": "2026-12-24T04:50:14.671356Z",
+      "detected_at": "2026-12-24T04:50:14.743291Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:50:16.698101Z",
+      "finished_at": "2026-12-24T04:50:16.701399Z",
+      "detection_ms": 71,
+      "recovery_ms": 1954,
+      "availability_pct": 100,
+      "outcome": "the device rejected the corrupted artifact and still runs 1.1.0",
+      "evidence": [
+        "a2946421-1507-4c0a-83bb-93ca3a5475fc",
+        "f5428061-d596-4e54-b2cd-0ccdea24ce0c",
+        "7b9b0498-6acd-42df-8672-7aebbae49a06"
+      ],
+      "command_id": null,
+      "deployment_id": "abf046ac-84fe-435e-87dc-45485fc50789"
+    },
+    {
+      "id": "1ce3fc29-b362-4ed9-ae68-a8899b7c2329",
+      "kind": "failed_startup",
+      "device_id": "ubot-009",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rolls back to the previous version by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.9.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:22.943783Z",
+      "deadline_at": "2026-12-24T04:52:22.943783Z",
+      "injected_at": "2026-12-24T04:50:23.438739Z",
+      "detected_at": "2026-12-24T04:50:24.558Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:50:30.14872Z",
+      "finished_at": "2026-12-24T04:50:30.155794Z",
+      "detection_ms": 1119,
+      "recovery_ms": 5590,
+      "availability_pct": 45.66303540948924,
+      "outcome": "the device rolled back to 1.1.0",
+      "evidence": [
+        "37dc5b52-0e2d-4a63-ad9f-4803a9b04573",
+        "2e9f20d6-de47-455c-859b-b6dc72c340be",
+        "a33631d2-8e2e-4996-b0cf-1e9689c4cc92"
+      ],
+      "command_id": null,
+      "deployment_id": "426faca3-5c83-4abd-bbf0-6d32e4cf78cb"
+    },
+    {
+      "id": "b2996479-0dd3-4731-a26c-cd7caa175771",
+      "kind": "server_interruption",
+      "device_id": "ubot-001",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "every device that was online reconnects after the server returns",
+      "baseline": {
+        "online_devices": [
+          "ubot-001",
+          "ubot-002",
+          "ubot-003",
+          "ubot-004",
+          "ubot-005",
+          "ubot-006",
+          "ubot-007",
+          "ubot-008",
+          "ubot-009",
+          "ubot-010"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:52:58.895302Z",
+      "deadline_at": "2026-12-24T04:54:23.895302Z",
+      "injected_at": "2026-12-24T04:52:58.898917Z",
+      "detected_at": null,
+      "cleared_at": "2026-12-24T04:53:08.938229Z",
+      "recovered_at": "2026-12-24T04:53:11.914018Z",
+      "finished_at": "2026-12-24T04:53:11.943999Z",
+      "detection_ms": null,
+      "recovery_ms": 2975,
+      "availability_pct": 14.554348829102441,
+      "outcome": "all 10 devices reconnected",
+      "evidence": [
+        "0eb2166b-b54d-4a45-bbcd-e48fcc70cfdd",
+        "513b6bc0-3a21-45ea-9495-68591e8ea2d3",
+        "2998e4ee-8064-4bab-bd30-23fc715c16d4",
+        "1c84dd3d-5a85-4257-bf06-634bd2a5c5e1",
+        "17107679-eae7-43de-bf6d-21d632fd36f7",
+        "226c4ca9-3bee-40aa-ab81-9dc423574fad",
+        "8353ec0a-1c44-404a-bb10-99c71280ce19",
+        "bf03e5c2-aadd-48c5-9fce-a4420973329c",
+        "2b664e70-a7e4-4e8f-8682-ce6b538f4e25",
+        "95aa9df6-c478-4db1-84d3-75f6bde202ba",
+        "43122921-20fd-41a8-bf16-5a1e9f67ed7c",
+        "acef5269-faab-4403-b3f3-a786956e3b60"
+      ],
+      "command_id": null,
+      "deployment_id": null
+    },
+    {
+      "id": "5986e14a-9c9b-4b96-8e5e-6db0135f3217",
+      "kind": "process_kill",
+      "device_id": "ubot-010",
+      "service": "nav-core",
+      "duration_ms": 1000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the supervisor sees the exit and restarts the service until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:19.765235Z",
+      "deadline_at": "2026-12-24T04:51:35.765235Z",
+      "injected_at": "2026-12-24T04:50:19.78Z",
+      "detected_at": "2026-12-24T04:50:19.781Z",
+      "cleared_at": "2026-12-24T04:50:19.781Z",
+      "recovered_at": "2026-12-24T04:50:20.224Z",
+      "finished_at": "2026-12-24T04:50:20.237215Z",
+      "detection_ms": 1,
+      "recovery_ms": 443,
+      "availability_pct": 0.22522522522522523,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "0a266fb6-abfc-4a6f-b445-f4a649d12a31",
+        "20e51513-29cc-49b9-a62c-661436d254c2",
+        "a68f1308-6a54-4d04-bca9-fcc489ab9097",
+        "d4cbfb21-e439-49d7-afae-93e272c7b75e"
+      ],
+      "command_id": "b6ae20fa-c077-4354-95da-ac2b3c5521c5",
+      "deployment_id": null
+    },
+    {
+      "id": "7eff9c96-27c7-4a36-bf67-308ad2b32758",
+      "kind": "process_hang",
+      "device_id": "ubot-007",
+      "service": "nav-core",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the watchdog finds the service unresponsive, kills it and restarts it until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:22.844297Z",
+      "deadline_at": "2026-12-24T04:51:47.844297Z",
+      "injected_at": "2026-12-24T04:50:22.859Z",
+      "detected_at": "2026-12-24T04:50:26.263Z",
+      "cleared_at": "2026-12-24T04:50:26.27Z",
+      "recovered_at": "2026-12-24T04:50:26.5Z",
+      "finished_at": "2026-12-24T04:50:26.507921Z",
+      "detection_ms": 3404,
+      "recovery_ms": 237,
+      "availability_pct": 93.4907992309805,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "d50b907c-71b7-4bb3-b210-13283106ebc5",
+        "127298d2-1f20-47f8-b4fb-79b58422126a",
+        "f0de78ba-121b-4cee-bb80-8d0855d4f352",
+        "38a49bdb-f808-47cc-bf20-08c4aa8106b5"
+      ],
+      "command_id": "629361e5-47e8-49ad-8023-ed11b803b268",
+      "deployment_id": null
+    },
+    {
+      "id": "e24e3fff-1dea-4820-a307-f90dd21fe9f3",
+      "kind": "network_loss",
+      "device_id": "ubot-008",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the server marks the device offline, and the device reconnects by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:16.841327Z",
+      "deadline_at": "2026-12-24T04:51:41.841327Z",
+      "injected_at": "2026-12-24T04:50:16.851Z",
+      "detected_at": "2026-12-24T04:50:20.111976Z",
+      "cleared_at": "2026-12-24T04:50:26.858Z",
+      "recovered_at": "2026-12-24T04:50:28.641411Z",
+      "finished_at": "2026-12-24T04:50:28.659069Z",
+      "detection_ms": 3260,
+      "recovery_ms": 1783,
+      "availability_pct": 0.0859257578043717,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "200a17f5-9315-41e9-8861-ac033ae21382",
+        "3a8e6a0c-f82f-45e1-adab-5e3533bc7ab4",
+        "fbbc6712-598a-40be-84b0-82cc6ed1154f",
+        "22ef8a2b-6d9b-47bc-9e98-f29051897466"
+      ],
+      "command_id": "6458cb04-c636-4951-bd63-4854a7bcb938",
+      "deployment_id": null
+    },
+    {
+      "id": "a56629b3-bcc1-48dd-bf22-8fd681105481",
+      "kind": "network_delay",
+      "device_id": "ubot-001",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 400,
+      "state": "passed",
+      "expected": "the measured round trip rises by the injected delay and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 0.4812666666666667,
+        "threshold": 200.48126666666667
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:30.708519Z",
+      "deadline_at": "2026-12-24T04:51:55.708519Z",
+      "injected_at": "2026-12-24T04:50:30.717Z",
+      "detected_at": "2026-12-24T04:50:32.764046Z",
+      "cleared_at": "2026-12-24T04:50:40.722Z",
+      "recovered_at": "2026-12-24T04:50:42.365079Z",
+      "finished_at": "2026-12-24T04:50:42.367558Z",
+      "detection_ms": 2047,
+      "recovery_ms": 1643,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "5d4b5ab4-c07d-48cd-b0f7-79b6105b94e0",
+        "0a68df9d-ae83-4442-85dc-ef68f4c59ca2",
+        "ade04ddd-3559-47bf-b202-9a1697e86e62",
+        "10a080bb-6116-4bf2-8342-7ea58975b02b"
+      ],
+      "command_id": "01d37cd0-8f41-4913-9c81-f14a1fe17935",
+      "deployment_id": null
+    },
+    {
+      "id": "65696292-39b1-4ab5-b6da-caed31351187",
+      "kind": "cpu_stress",
+      "device_id": "ubot-002",
+      "service": "",
+      "duration_ms": 15000,
+      "magnitude": 100,
+      "state": "passed",
+      "expected": "the measured CPU use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 0.5335915174643853,
+        "threshold": 30.533591517464384
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:20.391424Z",
+      "deadline_at": "2026-12-24T04:51:50.391424Z",
+      "injected_at": "2026-12-24T04:50:20.407Z",
+      "detected_at": "2026-12-24T04:50:22.361973Z",
+      "cleared_at": "2026-12-24T04:50:35.407Z",
+      "recovered_at": "2026-12-24T04:50:38.374974Z",
+      "finished_at": "2026-12-24T04:50:38.37794Z",
+      "detection_ms": 1954,
+      "recovery_ms": 2967,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "a26fa2a6-456d-43b8-932d-e90f109a11da",
+        "0221e866-1977-462e-91e4-ed836b57cc83",
+        "4f24b2f1-4b24-4d65-bf4e-94386ed29434",
+        "00ed40bb-e60c-4d75-a420-d6b8332956a9"
+      ],
+      "command_id": "9cbce59e-c53a-4611-bd81-9bae13bc1071",
+      "deployment_id": null
+    },
+    {
+      "id": "7fd2b830-346e-4415-ba1e-f781853d2b21",
+      "kind": "memory_pressure",
+      "device_id": "ubot-003",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 256,
+      "state": "passed",
+      "expected": "the measured memory use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 9.026302083333333,
+        "threshold": 137.02630208333332
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:26.658477Z",
+      "deadline_at": "2026-12-24T04:51:51.658477Z",
+      "injected_at": "2026-12-24T04:50:26.671Z",
+      "detected_at": "2026-12-24T04:50:28.218697Z",
+      "cleared_at": "2026-12-24T04:50:36.699Z",
+      "recovered_at": "2026-12-24T04:50:38.225975Z",
+      "finished_at": "2026-12-24T04:50:38.229001Z",
+      "detection_ms": 1547,
+      "recovery_ms": 1526,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "cb325b6c-fd89-40a8-832e-3fcea6158130",
+        "df9abfaf-98d9-4c7e-87b0-26736dc53c5d",
+        "c8510e47-d7ae-424d-9ab2-cca2a17ba946",
+        "6a71c1c8-4589-4738-8047-58cddb957f69"
+      ],
+      "command_id": "0e7dfda8-1fa6-4096-933f-29b092a2a840",
+      "deployment_id": null
+    },
+    {
+      "id": "77b270d5-11f7-4e33-818f-2130efc75668",
+      "kind": "sensor_disconnect",
+      "device_id": "ubot-004",
+      "service": "",
+      "duration_ms": 6000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the sensor loss is reported and the sensor reconnects",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:29.029984Z",
+      "deadline_at": "2026-12-24T04:51:50.029984Z",
+      "injected_at": "2026-12-24T04:50:29.042Z",
+      "detected_at": "2026-12-24T04:50:29.104Z",
+      "cleared_at": "2026-12-24T04:50:35.042Z",
+      "recovered_at": "2026-12-24T04:50:35.112Z",
+      "finished_at": "2026-12-24T04:50:35.122915Z",
+      "detection_ms": 62,
+      "recovery_ms": 70,
+      "availability_pct": 38.83031301482702,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "3298feb5-2db7-4cb7-a1fa-09ff42db46e8",
+        "3d9a95a2-4c55-446b-bb40-8a007cd70dce",
+        "88ca7d9b-010d-49f3-8e14-5dae5e64f521",
+        "56f4f3cf-e1c2-4e15-b281-48c78f9536a4"
+      ],
+      "command_id": "ccba6e86-1219-424b-9149-dc1e6c9aa9a3",
+      "deployment_id": null
+    },
+    {
+      "id": "578f3716-5e85-4ed1-b97c-5036cc301e09",
+      "kind": "corrupted_artifact",
+      "device_id": "ubot-005",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rejects the artifact and its version does not change",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.0.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:42.872527Z",
+      "deadline_at": "2026-12-24T04:52:42.872527Z",
+      "injected_at": "2026-12-24T04:50:42.915223Z",
+      "detected_at": "2026-12-24T04:50:42.987088Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:50:44.544459Z",
+      "finished_at": "2026-12-24T04:50:44.548493Z",
+      "detection_ms": 71,
+      "recovery_ms": 1557,
+      "availability_pct": 100,
+      "outcome": "the device rejected the corrupted artifact and still runs 1.1.0",
+      "evidence": [
+        "fbe26a94-49b0-46cc-92d8-703fc077a588",
+        "ac7b6ba4-a87f-4dd8-b40e-cf1c5a9ac5c3",
+        "ac14afed-f4b2-4a5c-8f02-c966b4e49a48"
+      ],
+      "command_id": null,
+      "deployment_id": "bcb8332a-2caf-4545-b8a6-1fdd779a6a8b"
+    },
+    {
+      "id": "69a9dbdd-41b9-4ffd-ad40-59b1cadaa251",
+      "kind": "failed_startup",
+      "device_id": "ubot-006",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rolls back to the previous version by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.9.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:38.875783Z",
+      "deadline_at": "2026-12-24T04:52:38.875783Z",
+      "injected_at": "2026-12-24T04:50:39.122419Z",
+      "detected_at": "2026-12-24T04:50:40.243Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:50:45.844894Z",
+      "finished_at": "2026-12-24T04:50:45.852414Z",
+      "detection_ms": 1120,
+      "recovery_ms": 5601,
+      "availability_pct": 45.63014365988717,
+      "outcome": "the device rolled back to 1.1.0",
+      "evidence": [
+        "865ff6e9-ea57-43f7-a8d8-d1597967aa8a",
+        "6e0d8be8-7e89-440a-bb6e-fb9581d6c99c",
+        "6703cee5-ff92-4524-b359-d98f3fa9f5da"
+      ],
+      "command_id": null,
+      "deployment_id": "100a4eb3-5c3f-42f0-9f23-110671eb87c5"
+    },
+    {
+      "id": "ecaa5034-e2a3-4247-a269-aebc9b4b5827",
+      "kind": "server_interruption",
+      "device_id": "ubot-001",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "every device that was online reconnects after the server returns",
+      "baseline": {
+        "online_devices": [
+          "ubot-001",
+          "ubot-002",
+          "ubot-003",
+          "ubot-004",
+          "ubot-005",
+          "ubot-006",
+          "ubot-007",
+          "ubot-008",
+          "ubot-009",
+          "ubot-010"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:53:12.538412Z",
+      "deadline_at": "2026-12-24T04:54:37.538412Z",
+      "injected_at": "2026-12-24T04:53:12.541888Z",
+      "detected_at": null,
+      "cleared_at": "2026-12-24T04:53:22.576456Z",
+      "recovered_at": "2026-12-24T04:53:27.063131Z",
+      "finished_at": "2026-12-24T04:53:27.081568Z",
+      "detection_ms": null,
+      "recovery_ms": 4486,
+      "availability_pct": 13.28838516096728,
+      "outcome": "all 10 devices reconnected",
+      "evidence": [
+        "13c7aaf6-bd85-4a17-a673-f9c6091eec8c",
+        "1593a37d-d598-4dd7-8e32-6b2abf72cfa2",
+        "bc551706-4333-419f-a232-404e4e090a7e",
+        "8dc62951-9050-4a18-b7d8-d149dc6c325f",
+        "5e21ea03-1a9a-407e-91ff-40164b2ee0ee",
+        "f6d9580a-3a4d-4bab-adde-65f00edfeb9d",
+        "c0e940c2-7dba-4cf9-9389-2c19be65e5f8",
+        "a61a7d9a-896a-4a6b-a1d1-56cf0a1c15e7",
+        "c9379171-a660-4933-b09e-0b4c074c7f14",
+        "7bf8b1d1-5b25-43b0-80d2-fb004866defb",
+        "5c890ff0-a916-4702-82d6-a674f3f69496",
+        "d3b14e78-a22d-4e02-a069-df3e8894673f"
+      ],
+      "command_id": null,
+      "deployment_id": null
+    },
+    {
+      "id": "01b037e4-c03e-4db1-9503-1024f0f8293b",
+      "kind": "process_kill",
+      "device_id": "ubot-007",
+      "service": "nav-core",
+      "duration_ms": 1000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the supervisor sees the exit and restarts the service until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:38.308279Z",
+      "deadline_at": "2026-12-24T04:51:54.308279Z",
+      "injected_at": "2026-12-24T04:50:38.318Z",
+      "detected_at": "2026-12-24T04:50:38.318Z",
+      "cleared_at": "2026-12-24T04:50:38.319Z",
+      "recovered_at": "2026-12-24T04:50:38.801Z",
+      "finished_at": "2026-12-24T04:50:38.80963Z",
+      "detection_ms": 0,
+      "recovery_ms": 483,
+      "availability_pct": 0,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "216112fb-4e84-4713-b3a4-8ad1c4ddd686",
+        "6fcd9a03-175b-4a43-9887-0d0a97abdc5a",
+        "b559ac05-5787-4a28-9221-e67c113cc5bd",
+        "9cc15d8c-8939-41cd-b92f-d650a23cd1c6"
+      ],
+      "command_id": "11634470-44b7-486e-ba8c-ff9a8732a8b5",
+      "deployment_id": null
+    },
+    {
+      "id": "c225ab88-4721-45cd-b9d6-599490b581c8",
+      "kind": "process_hang",
+      "device_id": "ubot-008",
+      "service": "nav-core",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the watchdog finds the service unresponsive, kills it and restarts it until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:35.47379Z",
+      "deadline_at": "2026-12-24T04:52:00.47379Z",
+      "injected_at": "2026-12-24T04:50:35.492Z",
+      "detected_at": "2026-12-24T04:50:38.727Z",
+      "cleared_at": "2026-12-24T04:50:38.749Z",
+      "recovered_at": "2026-12-24T04:50:39.038Z",
+      "finished_at": "2026-12-24T04:50:39.086004Z",
+      "detection_ms": 3235,
+      "recovery_ms": 311,
+      "availability_pct": 91.22955442752396,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "232de112-fbac-4417-bd42-e8fd58badee9",
+        "acd1ee16-decf-4eb2-aa72-331904c5e10d",
+        "6d1144e6-95b3-48e1-b679-16ce4dffc81e",
+        "1be76648-fc20-459b-a143-a38b00d2b6f8"
+      ],
+      "command_id": "1aee6d5c-3293-49ee-8348-73f3726ef46d",
+      "deployment_id": null
+    },
+    {
+      "id": "322d21bf-601c-4cca-a752-27e8f14f2f11",
+      "kind": "network_loss",
+      "device_id": "ubot-009",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the server marks the device offline, and the device reconnects by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:45.109284Z",
+      "deadline_at": "2026-12-24T04:52:10.109284Z",
+      "injected_at": "2026-12-24T04:50:45.124Z",
+      "detected_at": "2026-12-24T04:50:48.6115Z",
+      "cleared_at": "2026-12-24T04:50:55.129Z",
+      "recovered_at": "2026-12-24T04:50:56.041961Z",
+      "finished_at": "2026-12-24T04:50:56.054008Z",
+      "detection_ms": 3487,
+      "recovery_ms": 912,
+      "availability_pct": 0.10173144967269987,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "a3aff1e9-5195-44d1-b6de-f832ef507dd8",
+        "88e54383-7a1d-4478-ab1d-c361e67872ea",
+        "231dd7a0-457e-4689-86d9-9dcf1e627d90",
+        "d269ffa1-0c5c-4374-af28-3a43bf76ff29"
+      ],
+      "command_id": "994dd51d-e50c-4a23-bca4-bd7d64c0a81c",
+      "deployment_id": null
+    },
+    {
+      "id": "5d6afcfa-78b2-431f-8e14-9ce7a01fbf4b",
+      "kind": "network_delay",
+      "device_id": "ubot-010",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 400,
+      "state": "passed",
+      "expected": "the measured round trip rises by the injected delay and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 0.5316,
+        "threshold": 200.5316
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:46.366576Z",
+      "deadline_at": "2026-12-24T04:52:11.366576Z",
+      "injected_at": "2026-12-24T04:50:46.38Z",
+      "detected_at": "2026-12-24T04:50:48.44488Z",
+      "cleared_at": "2026-12-24T04:50:56.386Z",
+      "recovered_at": "2026-12-24T04:50:58.045609Z",
+      "finished_at": "2026-12-24T04:50:58.049579Z",
+      "detection_ms": 2064,
+      "recovery_ms": 1659,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "b65fe08c-6b4d-4b2d-bdc4-4a4976a89d59",
+        "91ad3832-cc0d-4b5d-a449-fe9ec9266f3b",
+        "8f4178cc-fc6b-4af5-902d-014b083f55f8",
+        "bf2056a2-2590-41f3-8499-191905cd72b2"
+      ],
+      "command_id": "b800e8c3-477d-4c14-ab3f-92071443aaff",
+      "deployment_id": null
+    },
+    {
+      "id": "65f66537-30b5-4aaa-9eda-90ee1c09ad05",
+      "kind": "cpu_stress",
+      "device_id": "ubot-003",
+      "service": "",
+      "duration_ms": 15000,
+      "magnitude": 100,
+      "state": "passed",
+      "expected": "the measured CPU use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 1.3897462151634015,
+        "threshold": 31.389746215163402
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:38.974306Z",
+      "deadline_at": "2026-12-24T04:52:08.974306Z",
+      "injected_at": "2026-12-24T04:50:38.991Z",
+      "detected_at": "2026-12-24T04:50:40.22767Z",
+      "cleared_at": "2026-12-24T04:50:53.993Z",
+      "recovered_at": "2026-12-24T04:50:56.240819Z",
+      "finished_at": "2026-12-24T04:50:56.244231Z",
+      "detection_ms": 1236,
+      "recovery_ms": 2247,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "d4f92f1e-df1d-4e01-8201-b8218b9c401a",
+        "0cd8ed73-03eb-4433-b802-5b6ddf49678d",
+        "fdfbfcfa-b09c-4ac8-b71d-b761b7333bce",
+        "00bc3c81-a93b-4d69-849b-185f254dd038"
+      ],
+      "command_id": "7f3b572b-8176-4b3e-bec9-c631a404791f",
+      "deployment_id": null
+    },
+    {
+      "id": "80a6bd63-5f3a-4bcf-bfdf-8c3be628ba89",
+      "kind": "memory_pressure",
+      "device_id": "ubot-004",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 256,
+      "state": "passed",
+      "expected": "the measured memory use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 10.731770833333334,
+        "threshold": 138.73177083333334
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:39.247052Z",
+      "deadline_at": "2026-12-24T04:52:04.247052Z",
+      "injected_at": "2026-12-24T04:50:39.258Z",
+      "detected_at": "2026-12-24T04:50:40.72138Z",
+      "cleared_at": "2026-12-24T04:50:49.289Z",
+      "recovered_at": "2026-12-24T04:50:50.728932Z",
+      "finished_at": "2026-12-24T04:50:50.731859Z",
+      "detection_ms": 1463,
+      "recovery_ms": 1439,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "f0730dea-2d95-40a0-a80f-abc8f8bb8b87",
+        "fefe8701-2f97-4258-be1c-d6d292ec1225",
+        "62897fd6-4bc4-4960-9112-c63f811a7cd4",
+        "68ad14f1-1b05-4197-85bb-4da9cd603123"
+      ],
+      "command_id": "a186254f-3ff6-4f69-8164-9e195b504dcc",
+      "deployment_id": null
+    },
+    {
+      "id": "16b4987f-cd08-443b-9c4f-509fecc27b60",
+      "kind": "sensor_disconnect",
+      "device_id": "ubot-001",
+      "service": "",
+      "duration_ms": 6000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the sensor loss is reported and the sensor reconnects",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:56.262452Z",
+      "deadline_at": "2026-12-24T04:52:17.262452Z",
+      "injected_at": "2026-12-24T04:50:56.272Z",
+      "detected_at": "2026-12-24T04:50:56.465Z",
+      "cleared_at": "2026-12-24T04:51:02.272Z",
+      "recovered_at": "2026-12-24T04:51:02.472Z",
+      "finished_at": "2026-12-24T04:51:02.479601Z",
+      "detection_ms": 193,
+      "recovery_ms": 200,
+      "availability_pct": 43.58064516129032,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "29cc14ce-f75e-4ebd-951b-b5b61eb6d7ff",
+        "4e8fd9eb-1ed0-4754-881a-5e99f5a043e9",
+        "6914e2f2-eacb-4f15-b300-92e51c9f690a",
+        "2f5015b1-6bd3-4f4b-b3c6-725b2f17f96d"
+      ],
+      "command_id": "cff0cacf-bd33-42c5-a261-65bfd42a618e",
+      "deployment_id": null
+    },
+    {
+      "id": "5e873307-2c90-499d-9920-9df28660149d",
+      "kind": "corrupted_artifact",
+      "device_id": "ubot-002",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rejects the artifact and its version does not change",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.0.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:58.200384Z",
+      "deadline_at": "2026-12-24T04:52:58.200384Z",
+      "injected_at": "2026-12-24T04:50:58.23369Z",
+      "detected_at": "2026-12-24T04:50:58.304837Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:50:58.400951Z",
+      "finished_at": "2026-12-24T04:50:58.406484Z",
+      "detection_ms": 71,
+      "recovery_ms": 96,
+      "availability_pct": 100,
+      "outcome": "the device rejected the corrupted artifact and still runs 1.1.0",
+      "evidence": [
+        "8b54fa87-e5b9-4fa9-93c7-acc77325f7d4",
+        "c7be5945-1a86-4780-afee-d860afd11e6b",
+        "01a9a6a4-c89f-40f8-92f4-a60c73029dc6"
+      ],
+      "command_id": null,
+      "deployment_id": "37008024-6bff-494c-92a6-0fbb75dcdd82"
+    },
+    {
+      "id": "f0a2f3fb-9d00-4752-95da-d54c889487de",
+      "kind": "failed_startup",
+      "device_id": "ubot-007",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rolls back to the previous version by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.9.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:56.444131Z",
+      "deadline_at": "2026-12-24T04:52:56.444131Z",
+      "injected_at": "2026-12-24T04:50:56.699389Z",
+      "detected_at": "2026-12-24T04:50:57.817Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:51:03.573226Z",
+      "finished_at": "2026-12-24T04:51:03.585432Z",
+      "detection_ms": 1117,
+      "recovery_ms": 5756,
+      "availability_pct": 44.57244185452754,
+      "outcome": "the device rolled back to 1.1.0",
+      "evidence": [
+        "2b636450-1ff1-428e-92fb-1ad02c89f78e",
+        "00428dbb-1ef8-4438-8906-421ab329b7ed",
+        "add2e21f-f83c-47a0-940c-7aac20fe4347"
+      ],
+      "command_id": null,
+      "deployment_id": "ca9a58ba-5da2-4229-8e72-2572a226992e"
+    },
+    {
+      "id": "1c1dd460-c70c-40d7-a0a9-e3bfb082bbb8",
+      "kind": "server_interruption",
+      "device_id": "ubot-001",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "every device that was online reconnects after the server returns",
+      "baseline": {
+        "online_devices": [
+          "ubot-001",
+          "ubot-002",
+          "ubot-003",
+          "ubot-004",
+          "ubot-005",
+          "ubot-006",
+          "ubot-007",
+          "ubot-008",
+          "ubot-009",
+          "ubot-010"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:53:27.240329Z",
+      "deadline_at": "2026-12-24T04:54:52.240329Z",
+      "injected_at": "2026-12-24T04:53:27.244372Z",
+      "detected_at": null,
+      "cleared_at": "2026-12-24T04:53:37.290282Z",
+      "recovered_at": "2026-12-24T04:53:40.542271Z",
+      "finished_at": "2026-12-24T04:53:40.545612Z",
+      "detection_ms": null,
+      "recovery_ms": 3251,
+      "availability_pct": 13.90795493333195,
+      "outcome": "all 10 devices reconnected",
+      "evidence": [
+        "a58cde2d-bcc8-43ad-b0f6-fd095bd5766b",
+        "79c56008-4c21-47d9-93d9-2297a778c752",
+        "fed1ce47-01a6-497c-b050-4f0fcb07909a",
+        "1104ca64-5da7-479b-b7d4-25724e669799",
+        "c6854313-5ede-492c-ba19-f1035ee62fd9",
+        "21e748c5-4d3d-4c3b-adf3-592415c8c67a",
+        "ea8ec178-e2a7-4a37-a4ff-980cc2fb4259",
+        "0a161f2c-3217-4a43-8b35-28c305c94a13",
+        "164ebb86-47e4-4fb4-9861-f474eb3b8155",
+        "963ebe8b-c68d-437f-8816-fd85fde93b02",
+        "9fd2f3bd-e654-4981-838b-6ed2f91c8014",
+        "5c17adae-ce05-49cc-9fc9-af4c8c4b4470"
+      ],
+      "command_id": null,
+      "deployment_id": null
+    },
+    {
+      "id": "668e08e3-a4ce-4106-b709-a2b6ff4f5b08",
+      "kind": "process_kill",
+      "device_id": "ubot-008",
+      "service": "nav-core",
+      "duration_ms": 1000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the supervisor sees the exit and restarts the service until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:50.963925Z",
+      "deadline_at": "2026-12-24T04:52:06.963925Z",
+      "injected_at": "2026-12-24T04:50:50.978Z",
+      "detected_at": "2026-12-24T04:50:50.979Z",
+      "cleared_at": "2026-12-24T04:50:50.979Z",
+      "recovered_at": "2026-12-24T04:50:51.514Z",
+      "finished_at": "2026-12-24T04:50:51.529106Z",
+      "detection_ms": 1,
+      "recovery_ms": 535,
+      "availability_pct": 0.1865671641791045,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "09d84629-8dcf-4360-b7d4-0abaf21db591",
+        "906603ca-54a4-47f5-9d1e-39f38df28dbe",
+        "acc8d478-7000-41e7-80fb-1cef9687e5f8",
+        "67a2a630-feee-4471-be11-5b3447f809a9"
+      ],
+      "command_id": "e80adc08-4955-4c7d-bb1c-eef37530b478",
+      "deployment_id": null
+    },
+    {
+      "id": "6327773e-f07b-4ae1-a749-0d0dbc2fef41",
+      "kind": "process_hang",
+      "device_id": "ubot-005",
+      "service": "nav-core",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the watchdog finds the service unresponsive, kills it and restarts it until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:02.653323Z",
+      "deadline_at": "2026-12-24T04:52:27.653323Z",
+      "injected_at": "2026-12-24T04:51:02.66Z",
+      "detected_at": "2026-12-24T04:51:06.009Z",
+      "cleared_at": "2026-12-24T04:51:06.016Z",
+      "recovered_at": "2026-12-24T04:51:06.245Z",
+      "finished_at": "2026-12-24T04:51:06.255191Z",
+      "detection_ms": 3349,
+      "recovery_ms": 236,
+      "availability_pct": 93.41701534170153,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "e578504b-07b9-45e4-8e3a-fb1b97c77fc0",
+        "83862155-455d-45b6-ad9c-00a115bba635",
+        "73e976d0-3454-408f-a78f-139eb94105d6",
+        "3f5783c9-906e-4f12-8f87-02027de44bd2"
+      ],
+      "command_id": "27675343-84d3-4cc8-a80c-57e9fb4786b8",
+      "deployment_id": null
+    },
+    {
+      "id": "148a9d98-6b37-45a5-bfdf-5175ffe129e8",
+      "kind": "network_loss",
+      "device_id": "ubot-006",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the server marks the device offline, and the device reconnects by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:58.839794Z",
+      "deadline_at": "2026-12-24T04:52:23.839794Z",
+      "injected_at": "2026-12-24T04:50:58.851Z",
+      "detected_at": "2026-12-24T04:51:02.111745Z",
+      "cleared_at": "2026-12-24T04:51:08.855Z",
+      "recovered_at": "2026-12-24T04:51:09.479637Z",
+      "finished_at": "2026-12-24T04:51:09.502441Z",
+      "detection_ms": 3260,
+      "recovery_ms": 624,
+      "availability_pct": 0.41522727702526674,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "274209e6-4d1b-48ba-8cc8-5efdb9fd7a87",
+        "a70a2350-974e-46b9-b1f4-4711f12d4139",
+        "c11c47d4-283c-47ec-9332-05d0f4e2a0e1",
+        "eb55f187-a113-4a40-a0bb-0e80a9ad843b"
+      ],
+      "command_id": "466e5dba-04e3-4e1d-bc24-7952537ab4ae",
+      "deployment_id": null
+    },
+    {
+      "id": "6a7f9606-08f9-4c65-972c-f2b4a56c7f8d",
+      "kind": "network_delay",
+      "device_id": "ubot-003",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 400,
+      "state": "passed",
+      "expected": "the measured round trip rises by the injected delay and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 0.4541333333333333,
+        "threshold": 200.45413333333335
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:03.997747Z",
+      "deadline_at": "2026-12-24T04:52:28.997747Z",
+      "injected_at": "2026-12-24T04:51:04.017Z",
+      "detected_at": "2026-12-24T04:51:05.535972Z",
+      "cleared_at": "2026-12-24T04:51:14.022Z",
+      "recovered_at": "2026-12-24T04:51:15.13666Z",
+      "finished_at": "2026-12-24T04:51:15.139307Z",
+      "detection_ms": 1518,
+      "recovery_ms": 1114,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "f2087601-5e88-4132-a8d8-58ab836044e6",
+        "7d3efdaf-6fdc-4353-9f43-06ee6287b727",
+        "bf03e1f8-41e6-476f-bb3c-8c47a995c0df",
+        "32374acb-e6e0-45c1-a91c-8e8e506b4cd1"
+      ],
+      "command_id": "18a3ad53-298a-4248-b208-c88ddc950886",
+      "deployment_id": null
+    },
+    {
+      "id": "c09e13e7-9e6e-4230-be08-8bbee0c8c8b6",
+      "kind": "cpu_stress",
+      "device_id": "ubot-004",
+      "service": "",
+      "duration_ms": 15000,
+      "magnitude": 100,
+      "state": "passed",
+      "expected": "the measured CPU use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 1.3645916579119182,
+        "threshold": 31.36459165791192
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:50:51.620925Z",
+      "deadline_at": "2026-12-24T04:52:21.620925Z",
+      "injected_at": "2026-12-24T04:50:51.635Z",
+      "detected_at": "2026-12-24T04:50:52.735122Z",
+      "cleared_at": "2026-12-24T04:51:06.636Z",
+      "recovered_at": "2026-12-24T04:51:08.749652Z",
+      "finished_at": "2026-12-24T04:51:08.752101Z",
+      "detection_ms": 1100,
+      "recovery_ms": 2113,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "d589866b-a9ae-4d00-bb07-0d489911b525",
+        "6db9dca1-2163-4022-9d11-fac874774954",
+        "22e74ac3-a187-4451-b23f-a60334b8c0c2",
+        "88a47b9c-106c-4820-8c1d-c6171136842a"
+      ],
+      "command_id": "e01c763c-a5ec-4119-b735-42e0d6140a87",
+      "deployment_id": null
+    },
+    {
+      "id": "af70427d-a7bb-470f-88a0-9bfeaf38f97e",
+      "kind": "memory_pressure",
+      "device_id": "ubot-009",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 256,
+      "state": "passed",
+      "expected": "the measured memory use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 9.022135416666666,
+        "threshold": 137.02213541666666
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:06.433854Z",
+      "deadline_at": "2026-12-24T04:52:31.433854Z",
+      "injected_at": "2026-12-24T04:51:06.445Z",
+      "detected_at": "2026-12-24T04:51:07.562374Z",
+      "cleared_at": "2026-12-24T04:51:16.464Z",
+      "recovered_at": "2026-12-24T04:51:17.571816Z",
+      "finished_at": "2026-12-24T04:51:17.574711Z",
+      "detection_ms": 1117,
+      "recovery_ms": 1107,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "fabbe53a-f6d7-4e94-a251-38e9b54b9c71",
+        "313911de-79e7-4205-8d42-d68c40000c05",
+        "9fc90c76-145e-457a-8a51-fa7e4a718548",
+        "a2b4ac12-838a-496c-a69b-275232c17861"
+      ],
+      "command_id": "bbfc06c5-7f5f-42ad-92f1-e5cda4c6c3cb",
+      "deployment_id": null
+    },
+    {
+      "id": "aceec8d4-835c-4555-9164-5442cd337f72",
+      "kind": "sensor_disconnect",
+      "device_id": "ubot-010",
+      "service": "",
+      "duration_ms": 6000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the sensor loss is reported and the sensor reconnects",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:09.965658Z",
+      "deadline_at": "2026-12-24T04:52:30.965658Z",
+      "injected_at": "2026-12-24T04:51:09.977Z",
+      "detected_at": "2026-12-24T04:51:10.136Z",
+      "cleared_at": "2026-12-24T04:51:15.977Z",
+      "recovered_at": "2026-12-24T04:51:16.144Z",
+      "finished_at": "2026-12-24T04:51:16.150232Z",
+      "detection_ms": 159,
+      "recovery_ms": 167,
+      "availability_pct": 39.662720934003566,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "d291bc26-31e9-4a0f-b9d6-02ec8c2512d5",
+        "7445a91d-2270-4639-bff9-c5a38b226191",
+        "52740a24-0f99-4a10-a98b-ce266cb37dad",
+        "5421a0bc-6de6-4ae7-90c5-7124b996fdf7"
+      ],
+      "command_id": "33ee683f-7c61-4cbd-9d28-6c073841b15c",
+      "deployment_id": null
+    },
+    {
+      "id": "69c9884b-aee0-46d8-918c-ec60ad0203db",
+      "kind": "corrupted_artifact",
+      "device_id": "ubot-007",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rejects the artifact and its version does not change",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.0.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:15.664025Z",
+      "deadline_at": "2026-12-24T04:53:15.664025Z",
+      "injected_at": "2026-12-24T04:51:15.70255Z",
+      "detected_at": "2026-12-24T04:51:15.764026Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:51:17.412899Z",
+      "finished_at": "2026-12-24T04:51:17.415704Z",
+      "detection_ms": 61,
+      "recovery_ms": 1648,
+      "availability_pct": 100,
+      "outcome": "the device rejected the corrupted artifact and still runs 1.1.0",
+      "evidence": [
+        "8d606775-41f1-45cc-baad-51e34fd780c9",
+        "dba71b90-5689-4523-b824-760187e5b0b7",
+        "f87da326-216b-40e6-a06f-642ac130e9a7"
+      ],
+      "command_id": null,
+      "deployment_id": "86881fc2-c8f2-47e6-b257-692a74532806"
+    },
+    {
+      "id": "1caaa1a6-8046-423e-a6d1-4891fb261829",
+      "kind": "failed_startup",
+      "device_id": "ubot-008",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rolls back to the previous version by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.9.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:09.229579Z",
+      "deadline_at": "2026-12-24T04:53:09.229579Z",
+      "injected_at": "2026-12-24T04:51:09.474067Z",
+      "detected_at": "2026-12-24T04:51:10.597Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:51:16.241043Z",
+      "finished_at": "2026-12-24T04:51:16.250425Z",
+      "detection_ms": 1122,
+      "recovery_ms": 5644,
+      "availability_pct": 45.33846433030057,
+      "outcome": "the device rolled back to 1.1.0",
+      "evidence": [
+        "f0c2a121-a8fe-4ebe-8fa1-6706b24c1f0b",
+        "5ef96740-69eb-456f-b445-cf27aa72609e",
+        "c2b78d21-c93c-432d-89f3-809ec91cc7cf"
+      ],
+      "command_id": null,
+      "deployment_id": "bf26fd79-1378-4b64-b0e6-2f256a5b7aa2"
+    },
+    {
+      "id": "a74f785b-9ba4-4966-a5a6-8e4ade5b439f",
+      "kind": "server_interruption",
+      "device_id": "ubot-001",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "every device that was online reconnects after the server returns",
+      "baseline": {
+        "online_devices": [
+          "ubot-001",
+          "ubot-002",
+          "ubot-003",
+          "ubot-004",
+          "ubot-005",
+          "ubot-006",
+          "ubot-007",
+          "ubot-008",
+          "ubot-009",
+          "ubot-010"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:53:40.89688Z",
+      "deadline_at": "2026-12-24T04:55:05.89688Z",
+      "injected_at": "2026-12-24T04:53:40.899883Z",
+      "detected_at": null,
+      "cleared_at": "2026-12-24T04:53:50.936335Z",
+      "recovered_at": "2026-12-24T04:53:55.170663Z",
+      "finished_at": "2026-12-24T04:53:55.190705Z",
+      "detection_ms": null,
+      "recovery_ms": 4234,
+      "availability_pct": 15.618975977486866,
+      "outcome": "all 10 devices reconnected",
+      "evidence": [
+        "cdfdd991-24ad-46a7-8e3e-dce04496eb52",
+        "88f7a428-2e66-4240-9aec-96f93409aef3",
+        "55046a08-4138-4ea5-8762-1b8be3207501",
+        "278a0cec-1fa8-47ad-a875-ad1f1b098697",
+        "ce6b394d-c771-486a-909f-193cebf15451",
+        "2f7c4176-8248-488a-b3b4-226ae7c0b848",
+        "4434613c-4294-4f59-b39f-83f23a9dc41c",
+        "063f1bea-f488-4966-ac52-0afc9f898d83",
+        "9e932df1-aebb-4cf9-ac9b-15096b8e0e6e",
+        "b036ba3d-1bcc-48b6-b614-6776c504cbdb",
+        "9e1c7930-730d-4b93-990e-88c76c0af963",
+        "98258e39-a95b-4154-8976-5e571ba5fc36"
+      ],
+      "command_id": null,
+      "deployment_id": null
+    },
+    {
+      "id": "eb9cff26-a9cd-4f1b-9741-0ae287d3ecc5",
+      "kind": "process_kill",
+      "device_id": "ubot-001",
+      "service": "nav-core",
+      "duration_ms": 1000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the supervisor sees the exit and restarts the service until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:18.039445Z",
+      "deadline_at": "2026-12-24T04:52:34.039445Z",
+      "injected_at": "2026-12-24T04:51:18.049Z",
+      "detected_at": "2026-12-24T04:51:18.051Z",
+      "cleared_at": "2026-12-24T04:51:18.05Z",
+      "recovered_at": "2026-12-24T04:51:18.483Z",
+      "finished_at": "2026-12-24T04:51:18.492607Z",
+      "detection_ms": 2,
+      "recovery_ms": 432,
+      "availability_pct": 0.4608294930875576,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "727681df-e652-451d-bc3b-16a3988ae716",
+        "1492d0f1-50f3-4f99-a0b4-261054e8a240",
+        "32f65bca-b2ca-48ab-89c4-f9dedd64c336",
+        "7c778cbe-3739-4151-a28e-c5c8ba192b58"
+      ],
+      "command_id": "ea6bd23f-b29a-4456-9131-125bd9df4106",
+      "deployment_id": null
+    },
+    {
+      "id": "4f346f2c-f496-4b2b-8e6b-b89f75e7dee3",
+      "kind": "process_hang",
+      "device_id": "ubot-002",
+      "service": "nav-core",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the watchdog finds the service unresponsive, kills it and restarts it until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:16.354418Z",
+      "deadline_at": "2026-12-24T04:52:41.354418Z",
+      "injected_at": "2026-12-24T04:51:16.373Z",
+      "detected_at": "2026-12-24T04:51:19.506Z",
+      "cleared_at": "2026-12-24T04:51:19.53Z",
+      "recovered_at": "2026-12-24T04:51:19.764Z",
+      "finished_at": "2026-12-24T04:51:19.770616Z",
+      "detection_ms": 3133,
+      "recovery_ms": 258,
+      "availability_pct": 92.39162488941315,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "4b8d06de-c49d-4ec5-8e65-febfd2699c2d",
+        "964cc0ea-9134-449d-bd34-8c42ee4be353",
+        "641b95b8-b81d-4518-9caf-da8488a88507",
+        "c0cc7437-3c57-4229-8919-73a798524bae"
+      ],
+      "command_id": "82b3ec04-7566-4555-a43a-235a56d21d40",
+      "deployment_id": null
+    },
+    {
+      "id": "8f6732db-0a2e-4321-8bee-0547bdcf6f63",
+      "kind": "network_loss",
+      "device_id": "ubot-003",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the server marks the device offline, and the device reconnects by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:17.864676Z",
+      "deadline_at": "2026-12-24T04:52:42.864676Z",
+      "injected_at": "2026-12-24T04:51:17.875Z",
+      "detected_at": "2026-12-24T04:51:24.111525Z",
+      "cleared_at": "2026-12-24T04:51:27.879Z",
+      "recovered_at": "2026-12-24T04:51:28.87604Z",
+      "finished_at": "2026-12-24T04:51:28.903863Z",
+      "detection_ms": 6236,
+      "recovery_ms": 997,
+      "availability_pct": 0.14710427377775193,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "20b90d4d-8586-4a72-869c-f00e8a9dcd36",
+        "de85d790-e2c3-4913-9184-90b644284991",
+        "118f0616-eb5a-409d-bad3-fe5189c47eec",
+        "da4dd745-4e26-4657-91a4-8fbe4188d1bd"
+      ],
+      "command_id": "253099e1-7dde-455c-9f56-5ee6defd5fd4",
+      "deployment_id": null
+    },
+    {
+      "id": "06e92625-840c-4390-a561-1eb2d50a647b",
+      "kind": "network_delay",
+      "device_id": "ubot-004",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 400,
+      "state": "passed",
+      "expected": "the measured round trip rises by the injected delay and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 0.5514,
+        "threshold": 200.5514
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:16.707401Z",
+      "deadline_at": "2026-12-24T04:52:41.707401Z",
+      "injected_at": "2026-12-24T04:51:16.718Z",
+      "detected_at": "2026-12-24T04:51:18.900187Z",
+      "cleared_at": "2026-12-24T04:51:26.722Z",
+      "recovered_at": "2026-12-24T04:51:28.500879Z",
+      "finished_at": "2026-12-24T04:51:28.503609Z",
+      "detection_ms": 2182,
+      "recovery_ms": 1778,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "8c03ae3a-59e6-4402-ba92-28cef4337d0b",
+        "6a0af5cf-62bb-46ac-abfe-c01be3fa3124",
+        "65a25b3b-b038-42e6-9627-939c498d1c71",
+        "5dd97e93-ee90-40fc-815b-a6ab83c800c3"
+      ],
+      "command_id": "2bcd8ab6-c67b-4bc0-a22d-8161edfa364c",
+      "deployment_id": null
+    },
+    {
+      "id": "9fc1b1b3-ce4c-4e61-a094-c3b0f0735a4c",
+      "kind": "cpu_stress",
+      "device_id": "ubot-005",
+      "service": "",
+      "duration_ms": 15000,
+      "magnitude": 100,
+      "state": "passed",
+      "expected": "the measured CPU use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 0.5339786883252565,
+        "threshold": 30.533978688325256
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:18.661961Z",
+      "deadline_at": "2026-12-24T04:52:48.661961Z",
+      "injected_at": "2026-12-24T04:51:18.671Z",
+      "detected_at": "2026-12-24T04:51:20.57612Z",
+      "cleared_at": "2026-12-24T04:51:33.671Z",
+      "recovered_at": "2026-12-24T04:51:36.590941Z",
+      "finished_at": "2026-12-24T04:51:36.594072Z",
+      "detection_ms": 1905,
+      "recovery_ms": 2919,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "477912e4-8b75-4ba9-a213-b20ff3110a92",
+        "03b55423-5df3-4327-b99d-afb779ec4cdd",
+        "7eb1d7e3-408a-42b4-aaa9-170a2382aa25",
+        "92a24c4a-cd03-49e9-9f91-27e74b822414"
+      ],
+      "command_id": "3cfbbb8c-d2e2-4222-8d31-0c0ffda8eb5f",
+      "deployment_id": null
+    },
+    {
+      "id": "1a69436a-d3e3-414f-a074-2a6125952241",
+      "kind": "memory_pressure",
+      "device_id": "ubot-006",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 256,
+      "state": "passed",
+      "expected": "the measured memory use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 9.096788194444445,
+        "threshold": 137.09678819444446
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:20.148886Z",
+      "deadline_at": "2026-12-24T04:52:45.148886Z",
+      "injected_at": "2026-12-24T04:51:20.16Z",
+      "detected_at": "2026-12-24T04:51:21.276848Z",
+      "cleared_at": "2026-12-24T04:51:30.184Z",
+      "recovered_at": "2026-12-24T04:51:31.291508Z",
+      "finished_at": "2026-12-24T04:51:31.294355Z",
+      "detection_ms": 1116,
+      "recovery_ms": 1107,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "779cfd7b-03b8-4d13-b020-78e002982b41",
+        "15b40851-a62a-444d-9979-520ec6bb031f",
+        "e1dceeec-1794-43cf-8e3f-617e1e7548bb",
+        "4d1bf070-330a-4920-b5f7-97a0a953b1ba"
+      ],
+      "command_id": "58862ed7-63c3-4c40-855c-cb61dd50b07c",
+      "deployment_id": null
+    },
+    {
+      "id": "74a6fc4b-8dd2-45d0-9081-9b407d6e0a06",
+      "kind": "sensor_disconnect",
+      "device_id": "ubot-007",
+      "service": "",
+      "duration_ms": 6000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the sensor loss is reported and the sensor reconnects",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:29.059961Z",
+      "deadline_at": "2026-12-24T04:52:50.059961Z",
+      "injected_at": "2026-12-24T04:51:29.068Z",
+      "detected_at": "2026-12-24T04:51:29.218Z",
+      "cleared_at": "2026-12-24T04:51:35.068Z",
+      "recovered_at": "2026-12-24T04:51:35.229Z",
+      "finished_at": "2026-12-24T04:51:35.235769Z",
+      "detection_ms": 150,
+      "recovery_ms": 161,
+      "availability_pct": 42.15224801168642,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "02bb8f7e-93b1-4d40-ae65-593fce4c2d59",
+        "e48e7d55-a320-46db-8d7b-c9246fa95f5d",
+        "f13f5a56-b714-4804-9db8-f40d5f0a44b2",
+        "1c4a1d25-4a2e-4d49-b04f-416f99c32f2a"
+      ],
+      "command_id": "760df39d-4e1f-4a7b-98c5-c23c942cc3d2",
+      "deployment_id": null
+    },
+    {
+      "id": "0496cd84-39fd-4a1f-90db-cdd14b2cc4a8",
+      "kind": "corrupted_artifact",
+      "device_id": "ubot-008",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rejects the artifact and its version does not change",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.0.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:28.874435Z",
+      "deadline_at": "2026-12-24T04:53:28.874435Z",
+      "injected_at": "2026-12-24T04:51:28.93377Z",
+      "detected_at": "2026-12-24T04:51:29.021049Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:51:29.927393Z",
+      "finished_at": "2026-12-24T04:51:29.930705Z",
+      "detection_ms": 87,
+      "recovery_ms": 906,
+      "availability_pct": 100,
+      "outcome": "the device rejected the corrupted artifact and still runs 1.1.0",
+      "evidence": [
+        "c11858e2-348c-4989-9e27-e9ea47bf8ab4",
+        "1f5529a1-ee4c-48c2-aaea-91644d0cd734",
+        "fe83df5d-39ff-4a57-aeb0-7728cca45d9b"
+      ],
+      "command_id": null,
+      "deployment_id": "1aa24112-8957-47bf-aa3c-e5d36b54d3f7"
+    },
+    {
+      "id": "d5a90626-f57d-4e36-a34a-4921cd338ad8",
+      "kind": "failed_startup",
+      "device_id": "ubot-009",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rolls back to the previous version by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.9.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:37.160478Z",
+      "deadline_at": "2026-12-24T04:53:37.160478Z",
+      "injected_at": "2026-12-24T04:51:37.393689Z",
+      "detected_at": "2026-12-24T04:51:38.511Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:51:44.400739Z",
+      "finished_at": "2026-12-24T04:51:44.408361Z",
+      "detection_ms": 1117,
+      "recovery_ms": 5889,
+      "availability_pct": 43.028806701821736,
+      "outcome": "the device rolled back to 1.1.0",
+      "evidence": [
+        "0752c6ae-6441-4b6e-b218-79f00fb329d1",
+        "fa10229b-c9a3-49a5-b13a-aacfa0752155",
+        "1a9f0646-aefe-405d-a56e-571a986e87a4"
+      ],
+      "command_id": null,
+      "deployment_id": "65c37bc5-4377-4748-b729-31cc51258845"
+    },
+    {
+      "id": "cc87aa6b-1981-4440-a9a8-dd0b058857bb",
+      "kind": "server_interruption",
+      "device_id": "ubot-001",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "every device that was online reconnects after the server returns",
+      "baseline": {
+        "online_devices": [
+          "ubot-001",
+          "ubot-002",
+          "ubot-003",
+          "ubot-004",
+          "ubot-005",
+          "ubot-006",
+          "ubot-007",
+          "ubot-008",
+          "ubot-009",
+          "ubot-010"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:53:55.578705Z",
+      "deadline_at": "2026-12-24T04:55:20.578705Z",
+      "injected_at": "2026-12-24T04:53:55.584465Z",
+      "detected_at": null,
+      "cleared_at": "2026-12-24T04:54:05.624962Z",
+      "recovered_at": "2026-12-24T04:54:09.219761Z",
+      "finished_at": "2026-12-24T04:54:09.379629Z",
+      "detection_ms": null,
+      "recovery_ms": 3594,
+      "availability_pct": 11.2950881301,
+      "outcome": "all 10 devices reconnected",
+      "evidence": [
+        "42994568-2aec-42e8-98e0-79bedc9ea3dc",
+        "7bbe3e9a-8421-4116-b03b-1099d346f876",
+        "c8148c56-ece4-4f72-86aa-bfefc957ec60",
+        "c5d0fcec-dcdc-4bfa-9674-b6fc2f09cfab",
+        "bdac5968-0fc7-4211-99ec-6a6bc09d58e8",
+        "44c691a0-c53a-465b-9a8d-2ff4237e56e4",
+        "6082c99b-106b-4d73-8b98-41dfe48872d2",
+        "0e5684bc-2227-4f5a-8f87-e714b64d736b",
+        "427fe97f-7495-4f28-ab6b-031a744a9819",
+        "5b16cd3c-c3a1-41cb-8b01-9f90f4dd3b13",
+        "f5622a91-506b-4cc1-b32a-506166c8eefd",
+        "1071912c-9808-4bc4-9c43-bb89e747883f"
+      ],
+      "command_id": null,
+      "deployment_id": null
+    },
+    {
+      "id": "9d56f032-fbb4-45c0-8fbf-79ac46d8fc00",
+      "kind": "process_kill",
+      "device_id": "ubot-010",
+      "service": "nav-core",
+      "duration_ms": 1000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the supervisor sees the exit and restarts the service until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:31.829291Z",
+      "deadline_at": "2026-12-24T04:52:47.829291Z",
+      "injected_at": "2026-12-24T04:51:31.843Z",
+      "detected_at": "2026-12-24T04:51:31.844Z",
+      "cleared_at": "2026-12-24T04:51:31.843Z",
+      "recovered_at": "2026-12-24T04:51:32.296Z",
+      "finished_at": "2026-12-24T04:51:32.304Z",
+      "detection_ms": 1,
+      "recovery_ms": 452,
+      "availability_pct": 0.22075055187637968,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "906211c8-daba-4926-af90-606d836ceb59",
+        "f94793df-9b89-4d1f-b10f-e4f234cd4adf",
+        "b490cd9c-2e7c-442a-afd5-bf67971631f9",
+        "beeac223-e973-4e08-8073-6c768c1e7643"
+      ],
+      "command_id": "6c80f068-fd6b-4ada-b074-d636175a6f18",
+      "deployment_id": null
+    },
+    {
+      "id": "a635b9ff-9696-41ef-a83c-58ccbad8c5e1",
+      "kind": "process_hang",
+      "device_id": "ubot-003",
+      "service": "nav-core",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the watchdog finds the service unresponsive, kills it and restarts it until it is healthy",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:35.468193Z",
+      "deadline_at": "2026-12-24T04:53:00.468193Z",
+      "injected_at": "2026-12-24T04:51:35.493Z",
+      "detected_at": "2026-12-24T04:51:38.966Z",
+      "cleared_at": "2026-12-24T04:51:39.004Z",
+      "recovered_at": "2026-12-24T04:51:39.288Z",
+      "finished_at": "2026-12-24T04:51:39.295781Z",
+      "detection_ms": 3473,
+      "recovery_ms": 322,
+      "availability_pct": 91.51515151515152,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "d23cc7cf-6c99-41fe-95bd-6eb29df208e3",
+        "fd398ea7-e07e-4ab1-95bb-3d77ce959507",
+        "ef4138b8-64f1-4735-b934-1c988b9c52e0",
+        "3869074d-ae31-422a-9f8c-c3da3c05db17"
+      ],
+      "command_id": "7886bea4-86e5-4eba-ae89-1014db0aa4d1",
+      "deployment_id": null
+    },
+    {
+      "id": "f49f37f7-7fb6-40d5-8297-86057c861e1c",
+      "kind": "network_loss",
+      "device_id": "ubot-004",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the server marks the device offline, and the device reconnects by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:30.065595Z",
+      "deadline_at": "2026-12-24T04:52:55.065595Z",
+      "injected_at": "2026-12-24T04:51:30.076Z",
+      "detected_at": "2026-12-24T04:51:33.362014Z",
+      "cleared_at": "2026-12-24T04:51:40.081Z",
+      "recovered_at": "2026-12-24T04:51:41.181076Z",
+      "finished_at": "2026-12-24T04:51:41.197312Z",
+      "detection_ms": 3286,
+      "recovery_ms": 1100,
+      "availability_pct": 0.11163363492514594,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "c46dd1b1-8dd2-4cc1-b25a-67eb794a7391",
+        "83e1f1aa-580e-4fb6-9679-6c5d811d8cb3",
+        "c8140ad2-2bcb-4496-bbb9-ab570d7b7949",
+        "4e0583fd-8171-4680-93c8-c01efb11a86a"
+      ],
+      "command_id": "b9c1c311-3d55-4b9e-b2e5-f8f648f99016",
+      "deployment_id": null
+    },
+    {
+      "id": "50efb028-5748-4a38-a073-ad64f5f5344b",
+      "kind": "network_delay",
+      "device_id": "ubot-001",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 400,
+      "state": "passed",
+      "expected": "the measured round trip rises by the injected delay and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 0.41426666666666667,
+        "threshold": 200.41426666666666
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:44.710604Z",
+      "deadline_at": "2026-12-24T04:53:09.710604Z",
+      "injected_at": "2026-12-24T04:51:44.726Z",
+      "detected_at": "2026-12-24T04:51:46.773039Z",
+      "cleared_at": "2026-12-24T04:51:54.73Z",
+      "recovered_at": "2026-12-24T04:51:56.373714Z",
+      "finished_at": "2026-12-24T04:51:56.376432Z",
+      "detection_ms": 2047,
+      "recovery_ms": 1643,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "22eae2be-d546-40ac-b748-ddae8dfa6997",
+        "3b047814-a5ab-4b4f-b20e-6b6e5fa15178",
+        "f84d9fb4-d339-4eb2-9cc3-9811f33b2e2a",
+        "42ddb114-a270-4f41-a201-5f604b1348e4"
+      ],
+      "command_id": "fdc5601f-d792-4b0b-bb47-52a98dab1fc1",
+      "deployment_id": null
+    },
+    {
+      "id": "3b7c3231-3471-4ea3-b546-a922aa1bae8c",
+      "kind": "cpu_stress",
+      "device_id": "ubot-002",
+      "service": "",
+      "duration_ms": 15000,
+      "magnitude": 100,
+      "state": "passed",
+      "expected": "the measured CPU use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 0.5457894262561036,
+        "threshold": 30.545789426256103
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:32.473051Z",
+      "deadline_at": "2026-12-24T04:53:02.473051Z",
+      "injected_at": "2026-12-24T04:51:32.485Z",
+      "detected_at": "2026-12-24T04:51:34.431518Z",
+      "cleared_at": "2026-12-24T04:51:47.485Z",
+      "recovered_at": "2026-12-24T04:51:50.444581Z",
+      "finished_at": "2026-12-24T04:51:50.447394Z",
+      "detection_ms": 1946,
+      "recovery_ms": 2959,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "c4cf5eb3-763d-4f0e-b355-64fbf0b7eeff",
+        "4f438ef1-2e25-44c1-a68a-f1bf9a45bcf1",
+        "8520a20b-dc4b-45ad-b78e-e34cd86d626c",
+        "fc3a51df-ad2c-4fa6-9e2c-8a58f3cf6be9"
+      ],
+      "command_id": "c614f524-b724-4c13-85c9-fa130603877d",
+      "deployment_id": null
+    },
+    {
+      "id": "6e5f9333-1935-441a-b133-f71647182efe",
+      "kind": "memory_pressure",
+      "device_id": "ubot-007",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 256,
+      "state": "passed",
+      "expected": "the measured memory use rises and returns to normal",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "value": 11.078385416666666,
+        "threshold": 139.07838541666666
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:39.805722Z",
+      "deadline_at": "2026-12-24T04:53:04.805722Z",
+      "injected_at": "2026-12-24T04:51:39.817Z",
+      "detected_at": "2026-12-24T04:51:41.43905Z",
+      "cleared_at": "2026-12-24T04:51:49.838Z",
+      "recovered_at": "2026-12-24T04:51:51.447402Z",
+      "finished_at": "2026-12-24T04:51:51.45055Z",
+      "detection_ms": 1622,
+      "recovery_ms": 1609,
+      "availability_pct": 100,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "14c0c815-ad8e-4f92-8a1d-066c347bab58",
+        "b714c52b-7a02-4206-9804-40dae7d4dcca",
+        "d4e947ee-efa9-4dec-9afd-23bd941f7928",
+        "fc31a20f-fdc0-40e6-8c55-2f73563fa4eb"
+      ],
+      "command_id": "fe55a664-b449-48ab-8d3f-d4066202e339",
+      "deployment_id": null
+    },
+    {
+      "id": "1d08b3ec-a64b-43e7-b420-3217fe39057e",
+      "kind": "sensor_disconnect",
+      "device_id": "ubot-008",
+      "service": "",
+      "duration_ms": 6000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the sensor loss is reported and the sensor reconnects",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:41.713406Z",
+      "deadline_at": "2026-12-24T04:53:02.713406Z",
+      "injected_at": "2026-12-24T04:51:41.723Z",
+      "detected_at": "2026-12-24T04:51:41.732Z",
+      "cleared_at": "2026-12-24T04:51:47.723Z",
+      "recovered_at": "2026-12-24T04:51:47.739Z",
+      "finished_at": "2026-12-24T04:51:47.746936Z",
+      "detection_ms": 9,
+      "recovery_ms": 16,
+      "availability_pct": 43.317819148936174,
+      "outcome": "fault observed, detected and recovered",
+      "evidence": [
+        "ad615474-0f25-4880-876d-ed201b60fc24",
+        "e7432093-47a1-4c50-aad7-792bdc133d17",
+        "613cc7a8-3ec7-4f18-95fc-fc2cba39881d",
+        "db9b1c5f-76b5-4386-bf1d-91d5c5595613"
+      ],
+      "command_id": "3eb89d8e-33fd-4490-bb50-31d9b48d1621",
+      "deployment_id": null
+    },
+    {
+      "id": "8f038951-f210-49ce-b0ac-49812c869ddf",
+      "kind": "corrupted_artifact",
+      "device_id": "ubot-005",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rejects the artifact and its version does not change",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.0.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:56.842316Z",
+      "deadline_at": "2026-12-24T04:53:56.842316Z",
+      "injected_at": "2026-12-24T04:51:56.879719Z",
+      "detected_at": "2026-12-24T04:51:56.949672Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:51:58.609917Z",
+      "finished_at": "2026-12-24T04:51:58.612778Z",
+      "detection_ms": 69,
+      "recovery_ms": 1660,
+      "availability_pct": 100,
+      "outcome": "the device rejected the corrupted artifact and still runs 1.1.0",
+      "evidence": [
+        "7ef245e0-36b6-4c53-857c-d40ab59f261a",
+        "98215868-db36-46a9-a8a5-0e81773fefbb",
+        "d15ad9eb-9003-4ea0-a37f-24caf1fe8d8f"
+      ],
+      "command_id": null,
+      "deployment_id": "9ea54747-c074-4a4b-ac64-7ff178d16429"
+    },
+    {
+      "id": "553faa0a-9c42-45a2-8495-c0808abecadb",
+      "kind": "failed_startup",
+      "device_id": "ubot-006",
+      "service": "",
+      "duration_ms": 60000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "the device rolls back to the previous version by itself",
+      "baseline": {
+        "version": "1.1.0",
+        "critical": [
+          "sensor-sim",
+          "nav-core"
+        ],
+        "release": "1.9.0"
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:51:50.541344Z",
+      "deadline_at": "2026-12-24T04:53:50.541344Z",
+      "injected_at": "2026-12-24T04:51:50.762851Z",
+      "detected_at": "2026-12-24T04:51:51.879Z",
+      "cleared_at": null,
+      "recovered_at": "2026-12-24T04:51:57.463601Z",
+      "finished_at": "2026-12-24T04:51:57.470478Z",
+      "detection_ms": 1116,
+      "recovery_ms": 5584,
+      "availability_pct": 45.677722642987725,
+      "outcome": "the device rolled back to 1.1.0",
+      "evidence": [
+        "fb455c4e-1ce2-4f83-9205-409aff2eacfb",
+        "84f9213f-eb90-4d53-a6a7-ecacf46d67f0",
+        "0a7eea9e-5900-4f6c-b6b9-d2bbbcaf88a4"
+      ],
+      "command_id": null,
+      "deployment_id": "8f7e2f9b-6ef2-4e32-95d8-4f31ab2f01c4"
+    },
+    {
+      "id": "322c591e-ab98-47aa-8769-06acdfdfc1fb",
+      "kind": "server_interruption",
+      "device_id": "ubot-001",
+      "service": "",
+      "duration_ms": 10000,
+      "magnitude": 0,
+      "state": "passed",
+      "expected": "every device that was online reconnects after the server returns",
+      "baseline": {
+        "online_devices": [
+          "ubot-001",
+          "ubot-002",
+          "ubot-003",
+          "ubot-004",
+          "ubot-005",
+          "ubot-006",
+          "ubot-007",
+          "ubot-008",
+          "ubot-009",
+          "ubot-010"
+        ]
+      },
+      "created_by": "admin",
+      "started_at": "2026-12-24T04:54:09.75094Z",
+      "deadline_at": "2026-12-24T04:55:34.75094Z",
+      "injected_at": "2026-12-24T04:54:09.754669Z",
+      "detected_at": null,
+      "cleared_at": "2026-12-24T04:54:19.795725Z",
+      "recovered_at": "2026-12-24T04:54:23.418631Z",
+      "finished_at": "2026-12-24T04:54:23.550023Z",
+      "detection_ms": null,
+      "recovery_ms": 3622,
+      "availability_pct": 15.442257523842645,
+      "outcome": "all 10 devices reconnected",
+      "evidence": [
+        "54c1e5fe-ff52-4ce6-9b63-0b34a1198445",
+        "481f0ee9-53b5-45fd-a492-70bfdf121271",
+        "2639f91e-916a-46cd-b15e-87a4a780bb13",
+        "e88a70ac-c3b2-4cdc-8f6f-4acd05ab9ad8",
+        "6e888e81-eeb9-4726-b678-5d01c7c20de6",
+        "840787a5-b69f-46d9-9eb2-b9bb003c6b19",
+        "205481fa-55ae-4a25-8a5c-0bb37bbae480",
+        "3aa5b842-efd5-4f78-a2e9-bad8bfb889c5",
+        "ab0baedd-5bbe-4e79-9509-2ff97fa65214",
+        "3350504c-623d-4cb8-8bc7-31186d292de7",
+        "2c052f99-ca98-4f9a-b927-735f89797db2",
+        "ad43f9a4-ac43-4fd6-96c9-fd6692557939"
+      ],
+      "command_id": null,
+      "deployment_id": null
+    }
+  ]
+}

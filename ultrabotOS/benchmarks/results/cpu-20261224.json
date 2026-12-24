@@ -1,18 +1,18 @@
 {
   "command": "perf stat -e task-clock -p PIDS -- sleep 15",
-  "started_at": "2026-12-24T02:58:33Z",
-  "commit": "77748abaa6faecfaa67ededc4578650b5a15d9fd",
+  "started_at": "2026-12-24T04:56:06Z",
+  "commit": "cd376ab2d597a1cc1db67093c5124fb2c442610e",
   "agents": 10,
   "sample_s": 15,
   "cpu_ms": {
     "idle": {
-      "server": 199.54,
-      "agents_total": 244.5
+      "server": 226.38,
+      "agents_total": 273.62
     },
     "api_load": {
-      "server": 4771.78,
-      "agents_total": 266.54,
-      "overview_requests_in_17s": 992
+      "server": 4264.26,
+      "agents_total": 310.39,
+      "overview_requests_in_17s": 1025
     }
   },
   "note": "supervised services, PostgreSQL and Prometheus are not included"
