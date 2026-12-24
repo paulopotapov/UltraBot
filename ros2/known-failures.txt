@@ -1,0 +1,13 @@
+# Tests of agv-platform that fail on the unmodified code. They run every time, and each must fail
+# with exactly the messages below it. Anything else is a new failure: another message, one message
+# more or fewer, or a pass. See docs/investigations.md.
+
+# The test sets one polarity and expects the signs of the opposite one. Which setting matches the
+# real wheels can only be settled on the robot.
+somanet CommandLimiterTest.AppliesClampingAndWheelPolarities
+  Expected: (left_mrpm) < (0), actual: 20000 vs 0
+  Expected: (right_mrpm) > (0), actual: -20000 vs 0
+
+# The PIN is refused and the attempt is logged, but without the reason that was given.
+somanet MaintenanceModeSafetyTest.InvalidPinDeniesMaintenanceAccess
+  Expected: (std::string::npos) != (audit_contents.find("Unauthorized access"))

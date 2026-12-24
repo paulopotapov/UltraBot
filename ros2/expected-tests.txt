@@ -1,0 +1,3 @@
+# How many tests each package runs. More or fewer is an error, so none can disappear unnoticed.
+somanet 41
+agv_platform_checks 29

@@ -1,0 +1,4 @@
+# What exists and does not run, with the reason. Shown in the report of every test run.
+# Tests that ctest marks as linters are counted by the report itself.
+somanet linters | They judge the formatting of upstream code that this repository does not change.
+somanet test/test_lifecycle_integration.cpp | Includes C++ headers of 'launch', which only exists in Python, so it never compiled, and upstream never registered it as a test. The file is kept.

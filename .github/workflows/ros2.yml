@@ -1,0 +1,69 @@
+name: ROS 2
+
+on:
+  push:
+    branches: [main]
+    paths: ["ros2/**", "agv-platform", ".github/workflows/ros2.yml"]
+  pull_request:
+    paths: ["ros2/**", "agv-platform", ".github/workflows/ros2.yml"]
+  workflow_dispatch:
+
+# Build and test only: the token can read the code and nothing else, no secret is used, nothing is published.
+permissions:
+  contents: read
+
+concurrency:
+  group: ros2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The exact packages of ros2/env/*.lock: the same result today and next year.
+  pinned:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [jazzy, humble]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: git submodule update --init --depth 1 agv-platform
+      - run: python3 ros2/scripts/test_check_results.py
+      - run: ros2/scripts/docker.sh ${{ matrix.distro }} scripts/build.sh
+      - run: ros2/scripts/docker.sh ${{ matrix.distro }} scripts/test.sh
+      - name: Test report
+        if: always()
+        run: '! [ -e ros2/ws/${{ matrix.distro }}/test-report.md ] || cat ros2/ws/${{ matrix.distro }}/test-report.md >> "$GITHUB_STEP_SUMMARY"'
+
+  # The official Ubuntu packages, whatever their version is today: what a robot would install.
+  official:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [jazzy, humble]
+    container: ros:${{ matrix.distro }}-ros-base
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git patch
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: git config --global --add safe.directory '*' && git submodule update --init --depth 1 agv-platform
+      - run: ros2/scripts/prepare.sh
+      - run: |
+          # Its server refuses connections when it is busy
+          for wait in 15 60 120 0; do
+            rosdep update && break
+            [ "$wait" != 0 ] || exit 1
+            sleep "$wait"
+          done
+          rosdep install --from-paths ros2/ws/src --ignore-src -y --rosdistro ${{ matrix.distro }}
+      - run: source /opt/ros/${{ matrix.distro }}/setup.bash && ros2/scripts/build.sh
+      - run: source /opt/ros/${{ matrix.distro }}/setup.bash && ros2/scripts/test.sh
+      - name: Test report
+        if: always()
+        run: '! [ -e ros2/ws/${{ matrix.distro }}/test-report.md ] || cat ros2/ws/${{ matrix.distro }}/test-report.md >> "$GITHUB_STEP_SUMMARY"'
