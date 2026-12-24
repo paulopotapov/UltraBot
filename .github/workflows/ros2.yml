@@ -2,6 +2,7 @@ name: ROS 2
 
 on:
   push:
+    branches: [main]
     paths: ["ros2/**", "agv-platform", ".github/workflows/ros2.yml"]
   pull_request:
     paths: ["ros2/**", "agv-platform", ".github/workflows/ros2.yml"]
@@ -50,7 +51,12 @@ jobs:
       - run: git config --global --add safe.directory '*' && git submodule update --init --depth 1 agv-platform
       - run: ros2/scripts/prepare.sh
       - run: |
-          rosdep update
+          # Its server refuses connections when it is busy
+          for wait in 15 60 120 0; do
+            rosdep update && break
+            [ "$wait" != 0 ] || exit 1
+            sleep "$wait"
+          done
           rosdep install --from-paths ros2/ws/src --ignore-src -y --rosdistro ${{ matrix.distro }}
       - run: source /opt/ros/${{ matrix.distro }}/setup.bash && ros2/scripts/build.sh
       - run: source /opt/ros/${{ matrix.distro }}/setup.bash && ros2/scripts/test.sh
