@@ -22,6 +22,14 @@ export function Dialog({ title, onClose, children, wide = false }: { title: Reac
         e.preventDefault();
         onClose();
       }}
+      // The browser closes a dialog on a second Escape without asking. If the page keeps it, for example during an
+      // upload, it has to be shown again.
+      onClose={() => {
+        onClose();
+        requestAnimationFrame(() => {
+          if (ref.current && !ref.current.open) ref.current.showModal();
+        });
+      }}
     >
       <h2 id={id}>{title}</h2>
       {children}

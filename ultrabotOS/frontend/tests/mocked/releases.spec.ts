@@ -72,3 +72,30 @@ test("compares two versions", async ({ page, mock }) => {
   await page.getByLabel("To", { exact: true }).selectOption("1.0.0");
   await expect(page.getByText("Choose two different versions.")).toBeVisible();
 });
+
+test("Escape during an upload neither hides the refusal nor blocks the next try", async ({ page, mock }) => {
+  mock.on("POST /releases", { ...refuse(422, "signature_invalid", "The Ed25519 signature does not verify."), delay: 1500 });
+  await page.goto("/releases");
+  const open = page.getByRole("button", { name: "Upload a release" });
+  await open.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Manifest").setInputFiles(file("manifest.json", JSON.stringify(data.manifest("1.3.0"))));
+  await dialog.getByLabel("Signature").setInputFiles(file("manifest.sig", "c2ln"));
+  await dialog.getByLabel("Artifact").setInputFiles(file("artifact.tar.gz", "tiny"));
+  await dialog.getByRole("button", { name: "Upload release" }).click();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("alert")).toContainText("The Ed25519 signature does not verify.");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeEnabled();
+  await open.click();
+  await expect(dialog).toBeVisible();
+});
+
+test("does not count a revoked device as running a release", async ({ page, mock }) => {
+  const [first, ...others] = data.devices().map((d) => ({ ...d, current_version: "1.0.0" }));
+  mock.on("GET /devices", { json: { items: [{ ...first, revoked_at: data.ago(100) }, ...others] } });
+  await page.goto("/releases/1.0.0");
+  await expect(page.locator(".facts > div").filter({ hasText: "Running on" })).toContainText(`${others.length} devices`);
+});

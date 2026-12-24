@@ -77,3 +77,19 @@ test("shows recovery rules and recovery events", async ({ page, mock }) => {
   await expect(page.getByText("5 within 1 min")).toBeVisible();
   await expect(page.getByRole("row", { name: /Service recovered/ })).toContainText("Down 1.24 s");
 });
+
+test("a live update that removes the row leaves the open question alone", async ({ page, mock }) => {
+  mock.on("POST /devices/*/services/*/stop", { status: 202, json: { command: data.command({ params: { op: "stop", service: "nav-core" } }) } });
+  mock.on("GET /commands/*", { json: data.command() });
+  await page.goto("/services?device=ubot-001&state=healthy");
+  await page.getByRole("button", { name: "Stop ubot-001/nav-core" }).click();
+  const dialog = page.getByRole("dialog", { name: "Stop nav-core on ubot-001?" });
+  await expect(dialog).toBeVisible();
+  const device = data.devices().find((d) => d.id === "ubot-001");
+  await mock.emit("device", { ...device, services: device?.services?.map((s) => ({ ...s, state: "unhealthy" })) });
+  await expect(page.getByRole("button", { name: "Stop ubot-001/nav-core" })).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Stop nav-core" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(mock.sent("POST", "/devices/ubot-001/services/nav-core/stop")).toHaveLength(1);
+});

@@ -1,10 +1,11 @@
+import { useState } from "react";
 import type { Device, ServiceStatus } from "../api/types";
 import { bytes, num, percent } from "../lib/format";
 import { Link } from "../lib/router";
 import { useCan } from "../lib/session";
 import { DataTable, type Column } from "./DataTable";
 import { DeviceName } from "./DeviceTable";
-import { ServiceActions } from "./ServiceActions";
+import { ServiceActions, ServiceConfirm, type ServiceAsk } from "./ServiceActions";
 import { State } from "./Status";
 import { Time, Unknown, Val } from "./bits";
 
@@ -26,6 +27,7 @@ export const servicePath = (r: ServiceRow) => `/services/${encodeURIComponent(r.
 
 export function ServiceTable({ rows, empty, showDevice }: { rows: ServiceRow[]; empty: string; showDevice: boolean }) {
   const can = useCan("operator");
+  const [ask, setAsk] = useState<ServiceAsk | null>(null);
   const online = (r: ServiceRow, v: string) => (r.device.status === "online" ? <Val>{v}</Val> : <Unknown />);
   const columns: Column<ServiceRow>[] = [
     {
@@ -63,7 +65,14 @@ export function ServiceTable({ rows, empty, showDevice }: { rows: ServiceRow[]; 
     { key: "exit", header: "Last exit", cell: (r) => exitText(r.service) ?? <span className="muted">None</span> },
     { key: "cpu", header: "CPU", numeric: true, cell: (r) => online(r, percent(r.service.cpu_percent)), sort: (r) => r.service.cpu_percent },
     { key: "rss", header: "Memory", numeric: true, cell: (r) => online(r, bytes(r.service.rss_bytes)), sort: (r) => r.service.rss_bytes },
-    ...(can ? [{ key: "actions", header: "Actions", bare: true, cell: (r) => <ServiceActions device={r.device} service={r.service} /> } satisfies Column<ServiceRow>] : []),
+    ...(can ? [{ key: "actions", header: "Actions", bare: true, cell: (r) => <ServiceActions device={r.device} service={r.service} onAsk={setAsk} /> } satisfies Column<ServiceRow>] : []),
   ];
-  return <DataTable caption="Services" columns={columns} rows={rows} rowKey={(r) => `${r.device.id}/${r.service.name}`} empty={empty} initialSort={showDevice ? ["state", "asc"] : ["name", "asc"]} />;
+  // The device may have gone offline since the question was asked.
+  const now = ask && rows.find((r) => r.device.id === ask.device.id);
+  return (
+    <>
+      <DataTable caption="Services" columns={columns} rows={rows} rowKey={(r) => `${r.device.id}/${r.service.name}`} empty={empty} initialSort={showDevice ? ["state", "asc"] : ["name", "asc"]} />
+      {ask && <ServiceConfirm ask={{ ...ask, device: now?.device ?? ask.device }} onClose={() => setAsk(null)} />}
+    </>
+  );
 }

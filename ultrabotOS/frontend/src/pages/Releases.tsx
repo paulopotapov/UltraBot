@@ -276,7 +276,7 @@ function ReleaseBody({ r }: { r: Release }) {
   const m = r.manifest;
   const deployments = useQuery<Items<Deployment>>("/deployments");
   const devices = useQuery<Items<Device>>("/devices");
-  const on = (devices.data?.items ?? []).filter((d) => d.current_version === r.version);
+  const on = (devices.data?.items ?? []).filter((d) => d.current_version === r.version && !d.revoked_at);
   return (
     <>
       {r.status === "quarantined" && (

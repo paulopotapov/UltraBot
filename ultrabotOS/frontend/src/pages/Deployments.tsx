@@ -19,6 +19,13 @@ export const deploymentPath = (id: string) => `/deployments/${encodeURIComponent
 const targetsOf = (d: Deployment) => d.targets ?? [];
 const countOf = (d: Deployment, ...s: TargetState[]) => targetsOf(d).filter((t) => s.includes(t.state)).length;
 
+/** How the server marks a device that needed no update. */
+const ALREADY_THERE = "already runs this version";
+
+/** The devices that a retry runs again. One that already had the version was left out on purpose. */
+const retried = (d: Deployment) =>
+  targetsOf(d).filter((t) => ["failed", "rejected", "rolled_back"].includes(t.state) || (t.state === "skipped" && t.message !== ALREADY_THERE));
+
 export function progressText(d: Deployment): string {
   const total = targetsOf(d).length;
   const bad = countOf(d, "failed", "rejected", "rolled_back");
@@ -126,7 +133,7 @@ type Act = "pause" | "resume" | "cancel" | "rollback" | "retry";
 /** Which controls make sense in each state. The server still has the last word. */
 function actionsFor(d: Deployment): Act[] {
   // A lab deployment belongs to its experiment, so the server refuses to repeat it.
-  const again: Act[] = !d.experiment_id && countOf(d, "failed", "rejected", "rolled_back", "skipped") > 0 ? ["retry"] : [];
+  const again: Act[] = !d.experiment_id && retried(d).length > 0 ? ["retry"] : [];
   const undo: Act[] = countOf(d, "succeeded") > 0 ? ["rollback"] : [];
   switch (d.state) {
     case "scheduled":
@@ -136,7 +143,6 @@ function actionsFor(d: Deployment): Act[] {
     case "paused":
       return ["resume", "cancel", ...undo];
     case "succeeded":
-      return undo;
     case "failed":
     case "cancelled":
       return [...again, ...undo];
@@ -217,9 +223,7 @@ export function DeploymentPage({ id }: { id: string }) {
 }
 
 function TargetNames({ d, action }: { d: Deployment; action: Act }) {
-  const hit = targetsOf(d).filter((t) =>
-    action === "rollback" ? t.state === "succeeded" : action === "retry" ? ["failed", "rejected", "rolled_back", "skipped"].includes(t.state) : !DONE.includes(t.state),
-  );
+  const hit = action === "retry" ? retried(d) : targetsOf(d).filter((t) => (action === "rollback" ? t.state === "succeeded" : !DONE.includes(t.state)));
   if (hit.length === 0) return null;
   return (
     <ul className="target-names">

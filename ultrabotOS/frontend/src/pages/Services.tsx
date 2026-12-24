@@ -8,7 +8,7 @@ import { Link, useParam } from "../lib/router";
 import { useCan } from "../lib/session";
 import { CommandLine } from "../ui/CommandLine";
 import { EventTable } from "../ui/EventTable";
-import { ServiceActions } from "../ui/ServiceActions";
+import { ServiceActions, ServiceConfirm, type ServiceAsk } from "../ui/ServiceActions";
 import { exitText, ServiceTable } from "../ui/ServiceTable";
 import { State } from "../ui/Status";
 import { Button, ErrorNotice, Facts, Field, Loaded, Notice, PageHead, RoleNote, Section, Select, Time, Unknown, useAction, Val, Version, VirtualTag } from "../ui/bits";
@@ -83,15 +83,17 @@ function ServiceBody({ device, service: s }: { device: Device; service: ServiceS
   const events = useQuery<Items<DeviceEvent>>(`/devices/${encodeURIComponent(device.id)}/events${query({ limit: 500 })}`);
   const release = useQuery<Release>(device.current_version ? `/releases/${encodeURIComponent(device.current_version)}` : null);
   const spec = release.data?.manifest.services.find((x) => x.name === s.name);
+  const [ask, setAsk] = useState<ServiceAsk | null>(null);
   const online = device.status === "online";
   return (
     <>
+      {ask && <ServiceConfirm ask={{ ...ask, device }} onClose={() => setAsk(null)} />}
       {!online && (
         <Notice tone="warn" title="This device is not connected">
           Everything below is the last report, received <Time at={device.last_seen_at} />.
         </Notice>
       )}
-      <Section title="Health" tools={<ServiceActions device={device} service={s} />}>
+      <Section title="Health" tools={<ServiceActions device={device} service={s} onAsk={setAsk} />}>
         <Facts
           items={[
             ["State", online ? <State key="s" value={s.state} /> : <State key="s" value="unknown" />],

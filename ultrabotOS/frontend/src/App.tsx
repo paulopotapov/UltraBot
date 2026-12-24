@@ -1,5 +1,5 @@
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ApiError, logout, me, messageOf, setUnauthorizedHandler } from "./api/client";
+import { ApiError, logout, me, messageOf, setSessionHandler, setUnauthorizedHandler } from "./api/client";
 import { clearStore, useQuery } from "./api/store";
 import { startStream, stopStream, useStream } from "./api/stream";
 import type { Session } from "./api/types";
@@ -81,6 +81,24 @@ export function App() {
     check();
   }, [check, signOut]);
 
+  useEffect(() => {
+    setSessionHandler((session) => {
+      if (auth.kind !== "in" || (auth.session.username === session.username && auth.session.role === session.role)) return;
+      clearStore();
+      clearCommands();
+      setAuth({ kind: "in", session });
+    });
+    const look = () => {
+      if (document.visibilityState !== "visible") return;
+      me().catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 401) signOut("Your session has ended. Sign in again to continue.");
+      });
+    };
+    if (auth.kind !== "in") return;
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [auth, signOut]);
+
   const signedIn = auth.kind === "in";
   useEffect(() => {
     if (!signedIn) return;
@@ -117,7 +135,8 @@ export function App() {
   if (auth.kind === "out") return <Login reason={auth.reason} onSignedIn={(session) => setAuth({ kind: "in", session })} />;
   return (
     <SessionContext value={auth.session}>
-      <Shell onSignedOut={() => signOut()} />
+      {/* A new user starts with a fresh page: a form or a question of the last one is not theirs. */}
+      <Shell key={`${auth.session.username} ${auth.session.role}`} onSignedOut={() => signOut()} />
     </SessionContext>
   );
 }

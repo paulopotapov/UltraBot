@@ -97,13 +97,16 @@ function Where({ x }: { x: Experiment }) {
   );
 }
 
+/** An emptied field is no number, not the default and not 0. */
+const typed = (text: string | null, fallback: number | undefined) => (text === null ? Number(fallback) : text.trim() === "" ? NaN : Number(text));
+
 function Configure() {
   const q = useQuery<Items<Device>>("/devices");
   const [kind, setKind] = useState<ExperimentKind>("process_kill");
   const [device, setDevice] = useState("");
   const [service, setService] = useState("");
-  const [seconds, setSeconds] = useState("");
-  const [size, setSize] = useState("");
+  const [seconds, setSeconds] = useState<string | null>(null); // null: not touched, the default counts
+  const [size, setSize] = useState<string | null>(null);
   const [ask, setAsk] = useState(false);
   const [started, setStarted] = useState<Experiment | null>(null);
 
@@ -113,8 +116,8 @@ function Configure() {
   const target = usable.find((d) => d.id === device);
   const names = target ? servicesOf(target).map((s) => s.name) : [];
   const chosen = names.includes(service) ? service : "";
-  const secs = Number(seconds || spec.timed?.default);
-  const mag = Number(size || spec.magnitude?.default);
+  const secs = typed(seconds, spec.timed?.default);
+  const mag = typed(size, spec.magnitude?.default);
   const secsError = spec.timed && !(secs >= spec.timed.min && secs <= spec.timed.max) ? `Enter ${spec.timed.min} to ${spec.timed.max} seconds.` : undefined;
   const magError =
     spec.magnitude && !(Number.isInteger(mag) && mag >= spec.magnitude.min && mag <= spec.magnitude.max)
@@ -141,8 +144,8 @@ function Configure() {
                 checked={k === kind}
                 onChange={() => {
                   setKind(k);
-                  setSeconds("");
-                  setSize("");
+                  setSeconds(null);
+                  setSize(null);
                 }}
               />
               <span>{FAULTS[k].label}</span>
@@ -177,12 +180,12 @@ function Configure() {
           {spec.service && <Select label="Service" value={chosen} onChange={setService} options={[["", target ? "Choose a service" : "Choose a device first"], ...names.map((n): [string, string] => [n, n])]} />}
           {spec.timed && (
             <Field label="Fault lasts, seconds" error={secsError}>
-              {(ids) => <input {...ids} type="number" min={spec.timed?.min} max={spec.timed?.max} value={seconds || String(spec.timed?.default)} onChange={(e) => setSeconds(e.target.value)} />}
+              {(ids) => <input {...ids} type="number" min={spec.timed?.min} max={spec.timed?.max} value={seconds ?? String(spec.timed?.default)} onChange={(e) => setSeconds(e.target.value)} />}
             </Field>
           )}
           {spec.magnitude && (
             <Field label={`${spec.magnitude.label}, ${spec.magnitude.unit}`} error={magError}>
-              {(ids) => <input {...ids} type="number" min={spec.magnitude?.min} max={spec.magnitude?.max} value={size || String(spec.magnitude?.default)} onChange={(e) => setSize(e.target.value)} />}
+              {(ids) => <input {...ids} type="number" min={spec.magnitude?.min} max={spec.magnitude?.max} value={size ?? String(spec.magnitude?.default)} onChange={(e) => setSize(e.target.value)} />}
             </Field>
           )}
           <Button kind="primary" type="submit" disabled={!ready}>

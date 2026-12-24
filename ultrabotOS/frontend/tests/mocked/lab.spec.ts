@@ -88,3 +88,16 @@ test("the summary leaves unmeasured figures unknown", async ({ page, mock }) => 
   await expect(page.getByRole("table", { name: "Summary by fault" }).getByRole("row", { name: /Disconnect the simulated sensors/ }).getByRole("cell", { name: "Unknown" })).toHaveCount(7);
   await expect(page.locator(".facts > div").filter({ hasText: "Rollbacks that succeeded" })).toContainText("Unknown");
 });
+
+test("a number field can be emptied and typed again", async ({ page, mock }) => {
+  expect(mock.signedIn).toBe(true);
+  await page.goto("/lab");
+  await page.getByLabel("Slow the network").check();
+  const lasts = page.getByLabel("Fault lasts, seconds");
+  await lasts.press("ControlOrMeta+a");
+  await lasts.press("Delete");
+  await expect(lasts).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Review experiment" })).toBeDisabled();
+  await lasts.press("5");
+  await expect(lasts).toHaveValue("5");
+});

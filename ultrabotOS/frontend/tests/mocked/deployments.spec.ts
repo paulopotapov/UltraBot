@@ -108,3 +108,17 @@ test("offers only the actions that fit the state", async ({ page, mock }) => {
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("dialog").getByRole("listitem")).toHaveCount(2);
 });
+
+test("offers a retry when a succeeded deployment left devices behind", async ({ page, mock }) => {
+  const target = { wave: 0, from_version: "1.0.0", attempts: 1, message: "", started_at: data.ago(50), finished_at: data.ago(40) };
+  const done = (state: "skipped" | "failed", message: string) =>
+    data.deployment({ state: "succeeded", targets: [{ ...target, device_id: "ubot-001", state: "succeeded" }, { ...target, device_id: "ubot-002", state, message }] });
+  mock.on("GET /deployments/*", { json: done("skipped", "the device was offline") });
+  await page.goto("/deployments/any");
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText([/^ubot-002/]);
+  mock.on("GET /deployments/*", { json: done("skipped", "already runs this version") });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Roll back" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+});

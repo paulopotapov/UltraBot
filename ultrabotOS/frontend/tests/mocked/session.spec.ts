@@ -66,3 +66,27 @@ test("an unknown address offers a way back", async ({ page, mock }) => {
   await page.getByRole("link", { name: "Go to the fleet overview" }).click();
   await expect(page).toHaveURL("/");
 });
+
+test("follows a sign-in that another tab made", async ({ page, mock }) => {
+  await page.goto("/services/ubot-001/nav-core");
+  await page.getByRole("button", { name: /^Restart/ }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  mock.role = "viewer";
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText("Role: viewer")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Restart/ })).toHaveCount(0);
+
+  mock.signedIn = false;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText("Your session has ended. Sign in again to continue.")).toBeVisible();
+});
+
+test("asks who is signed in when its CSRF token is refused", async ({ page, mock }) => {
+  mock.on("POST /devices/*/services/*/restart", refuse(403, "csrf", "the X-CSRF-Token header is missing or wrong"));
+  await page.goto("/services/ubot-001/nav-core");
+  await page.getByRole("button", { name: /^Restart/ }).click();
+  mock.role = "operator";
+  await page.getByRole("dialog").getByRole("button", { name: "Restart nav-core" }).click();
+  await expect(page.getByText("Role: operator")).toBeVisible();
+});

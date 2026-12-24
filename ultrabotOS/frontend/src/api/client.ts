@@ -16,6 +16,7 @@ export class ApiError extends Error {
 
 let csrf: string | null = readCsrf();
 let onUnauthorized: () => void = () => undefined;
+let onSession: (session: Session) => void = () => undefined;
 
 function readCsrf(): string | null {
   try {
@@ -33,6 +34,11 @@ function rememberCsrf(token: string | null) {
   } catch {
     /* storage blocked: the token lives in memory until reload */
   }
+}
+
+/** Hears who is signed in whenever the server says so. All tabs share one cookie, so another tab can change it. */
+export function setSessionHandler(handler: (session: Session) => void) {
+  onSession = handler;
 }
 
 export function setUnauthorizedHandler(handler: () => void) {
@@ -74,6 +80,7 @@ async function send(method: string, path: string, init: RequestInit): Promise<Re
   if (!res.ok) {
     const err = errorFrom(res.status, await res.text().catch(() => ""));
     if (res.status === 401 && !path.startsWith("/auth/")) onUnauthorized();
+    if (err.code === "csrf") void me().catch(() => undefined); // the token of a session that another tab has replaced
     throw err;
   }
   return res;
@@ -104,6 +111,7 @@ export async function login(username: string, password: string): Promise<Session
 export async function me(): Promise<Session> {
   const s = await get<Session>("/auth/me");
   if (s.csrf_token) rememberCsrf(s.csrf_token);
+  onSession(s);
   return s;
 }
 
@@ -132,8 +140,10 @@ export function upload<T>(path: string, form: FormData, onProgress: (sent: numbe
         }
         return;
       }
+      const err = errorFrom(xhr.status, xhr.responseText);
       if (xhr.status === 401) onUnauthorized();
-      reject(errorFrom(xhr.status, xhr.responseText));
+      if (err.code === "csrf") void me().catch(() => undefined);
+      reject(err);
     };
     xhr.send(form);
   });
