@@ -5,6 +5,7 @@ Replaces the lifecycle test that agv-platform has but that never compiled. The t
 weakness was fixed and docs/security.md must change with it.
 """
 import os
+import subprocess
 import unittest
 
 import launch
@@ -130,3 +131,11 @@ class TestSafetyChain(unittest.TestCase):
         self.probe.drive(0.12, 0.0, 2.0)
         self.assertFalse(self.probe.stopped)
         self.assertGreater(self.probe.speed, 0.05)
+
+    def test_z_known_weakness_robot_goes_on_when_the_deadman_node_dies(self):
+        """The supervisor keeps the last deadman message for ever. Last: nothing works after it."""
+        self.probe.drive(0.12, 0.0, 1.0)
+        subprocess.run(['pkill', '-KILL', '-f', 'lib/ultrabot_bringup/virtual_operator'], check=True)
+        self.probe.drive(0.12, 0.0, 3.0)
+        self.assertFalse(self.probe.stopped)
+        self.assertGreater(self.probe.speed, 0.1)

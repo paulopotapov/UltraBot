@@ -1,0 +1,21 @@
+# An invented small clinic: a corridor, two rooms and a ward. Not a copy of a real place. Metres.
+# Both the Gazebo world and the walls of the virtual lidar are made from this file.
+start: [1.0, 3.2, 0.0]        # x, y, yaw of the robot
+wall_height: 1.0
+wall_thickness: 0.1
+walls:                        # x1, y1, x2, y2
+  - [0.0, 0.0, 8.0, 0.0]
+  - [8.0, 0.0, 8.0, 6.4]
+  - [8.0, 6.4, 0.0, 6.4]
+  - [0.0, 6.4, 0.0, 0.0]
+  - [0.0, 2.4, 1.6, 2.4]      # room A, door 1.6 to 2.8
+  - [2.8, 2.4, 5.6, 2.4]      # room B, door 5.6 to 6.8
+  - [6.8, 2.4, 8.0, 2.4]
+  - [4.0, 0.0, 4.0, 2.4]
+  - [0.0, 4.0, 3.4, 4.0]      # ward, door 3.4 to 4.6
+  - [4.6, 4.0, 8.0, 4.0]
+boxes:                        # x, y of the centre, length, width, height
+  bed_a: [0.7, 0.55, 1.2, 0.7, 0.6]
+  bed_b: [7.3, 0.55, 1.2, 0.7, 0.6]
+  bed_ward: [0.5, 5.6, 0.8, 1.3, 0.6]
+  cabinet: [7.7, 5.0, 0.4, 0.8, 1.0]

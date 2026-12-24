@@ -20,6 +20,7 @@
   <test_depend>launch_testing</test_depend>
   <test_depend>launch_testing_ament_cmake</test_depend>
   <test_depend>nav_msgs</test_depend>
+  <test_depend>rmw_cyclonedds_cpp</test_depend>
   <test_depend>ultrabot_interfaces</test_depend>
   <export><build_type>ament_cmake</build_type></export>
 </package>

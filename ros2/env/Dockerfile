@@ -11,8 +11,11 @@ RUN --mount=type=secret,id=ca if [ -s /run/secrets/ca ]; then export CURL_CA_BUN
     && echo "$MICROMAMBA_SHA256  /usr/local/bin/micromamba" | sha256sum -c && chmod +x /usr/local/bin/micromamba
 COPY $ROS_DISTRO.lock /tmp/env.lock
 ENV MAMBA_ROOT_PREFIX=/opt/mamba
-RUN --mount=type=secret,id=ca if [ -s /run/secrets/ca ]; then export SSL_CERT_FILE=/run/secrets/ca; fi \
+RUN --mount=type=secret,id=ca if [ -s /run/secrets/ca ]; then export MAMBA_SSL_VERIFY=/run/secrets/ca; fi \
     && micromamba create -y -q -n ros --file /tmp/env.lock && micromamba clean -a -y -q
+# The environment has these under their long names only; CMake looks for the short ones
+RUN for tool in ar ranlib nm ld strip objcopy objdump readelf; do \
+      ln -s "/opt/mamba/envs/ros/bin/x86_64-conda-linux-gnu-$tool" "/usr/local/bin/$tool"; done
 RUN git config --system --add safe.directory '*'
 ENTRYPOINT ["micromamba", "run", "-n", "ros"]
 CMD ["bash"]

@@ -80,8 +80,8 @@ def policy():
     """
     parts = ['<?xml version="1.0" encoding="UTF-8"?>\n<policy version="0.2.0"><enclaves>']
     for name, enclave in ENCLAVES.items():
-        # Every rclcpp or rclpy node offers its own parameter services
-        serves = enclave.serves or {f'{name}/*'}
+        # Every node offers its own parameter services
+        serves = enclave.serves | {f'{name}/*'}
         parts.append(
             f'<enclave path="{PREFIX}{name}"><profiles><profile ns="/" node="{name}">'
             + _group('topics', 'topic', enclave.publish, 'publish')

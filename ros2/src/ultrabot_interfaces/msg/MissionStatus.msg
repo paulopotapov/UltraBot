@@ -13,5 +13,5 @@ string detail
 uint32 waypoint                # next one, from 0
 uint32 waypoint_count
 uint32 skipped
-float32 area_covered_ratio     # COVERAGE: share of the reachable area passed over, 0 to 1
+float32 area_covered_ratio     # COVERAGE: share of the reachable area passed over while treating, 0 to 1
 bool treatment_simulated       # true while a real robot would be treating; no emitter is connected

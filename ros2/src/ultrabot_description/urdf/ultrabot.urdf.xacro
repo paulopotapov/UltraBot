@@ -1,0 +1,96 @@
+<?xml version="1.0"?>
+<!-- base_link: on the floor, midway between the two driven wheels. No disinfection emitter is modelled. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="ultrabot">
+  <xacro:arg name="gazebo" default="false"/>
+  <xacro:property name="g" value="${xacro.load_yaml('$(find ultrabot_description)/config/geometry.yaml')}"/>
+  <xacro:property name="radius" value="${g['wheel_diameter']['value'] / 2}"/>
+  <xacro:property name="length" value="${g['body_length']['value']}"/>
+  <xacro:property name="width" value="${g['body_width']['value']}"/>
+  <xacro:property name="height" value="${g['body_height']['value']}"/>
+  <xacro:property name="body_z" value="${g['body_clearance']['value'] + height / 2}"/>
+  <xacro:property name="mass" value="${g['body_mass']['value']}"/>
+
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0 0 ${body_z}"/>
+      <mass value="${mass}"/>
+      <inertia ixx="${mass * (width**2 + height**2) / 12}" iyy="${mass * (length**2 + height**2) / 12}"
+               izz="${mass * (length**2 + width**2) / 12}" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 ${body_z}"/>
+      <geometry><box size="${length} ${width} ${height}"/></geometry>
+      <material name="body"><color rgba="0.85 0.88 0.9 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 ${body_z}"/>
+      <geometry><box size="${length} ${width} ${height}"/></geometry>
+    </collision>
+  </link>
+
+  <!-- Frictionless feet instead of casters, 2 mm off the floor so that the wheels carry the load -->
+  <xacro:macro name="caster" params="side x">
+    <link name="${side}_caster_link">
+      <collision>
+        <geometry><sphere radius="0.028"/></geometry>
+      </collision>
+    </link>
+    <joint name="${side}_caster_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${side}_caster_link"/>
+      <origin xyz="${x} 0 0.03"/>
+    </joint>
+  </xacro:macro>
+  <xacro:caster side="front" x="${g['caster_offset']['value']}"/>
+  <xacro:caster side="rear" x="${-g['caster_offset']['value']}"/>
+
+  <xacro:macro name="wheel" params="side y">
+    <link name="${side}_wheel_link">
+      <xacro:property name="m" value="${g['wheel_mass']['value']}"/>
+      <xacro:property name="w" value="${g['wheel_width']['value']}"/>
+      <inertial>
+        <origin rpy="${pi / 2} 0 0"/>
+        <mass value="${m}"/>
+        <inertia ixx="${m * (3 * radius**2 + w**2) / 12}" iyy="${m * (3 * radius**2 + w**2) / 12}"
+                 izz="${m * radius**2 / 2}" ixy="0" ixz="0" iyz="0"/>
+      </inertial>
+      <visual>
+        <origin rpy="${pi / 2} 0 0"/>
+        <geometry><cylinder radius="${radius}" length="${w}"/></geometry>
+        <material name="wheel"><color rgba="0.15 0.15 0.15 1"/></material>
+      </visual>
+      <collision>
+        <origin rpy="${pi / 2} 0 0"/>
+        <geometry><cylinder radius="${radius}" length="${w}"/></geometry>
+      </collision>
+    </link>
+    <joint name="${side}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${side}_wheel_link"/>
+      <origin xyz="0 ${y} ${radius}"/>
+      <axis xyz="0 1 0"/>
+    </joint>
+  </xacro:macro>
+  <xacro:wheel side="left" y="${g['wheel_separation']['value'] / 2}"/>
+  <xacro:wheel side="right" y="${-g['wheel_separation']['value'] / 2}"/>
+
+  <xacro:macro name="sensor_link" params="name xyz">
+    <link name="${name}_link">
+      <inertial>
+        <mass value="0.1"/>
+        <inertia ixx="0.0001" iyy="0.0001" izz="0.0001" ixy="0" ixz="0" iyz="0"/>
+      </inertial>
+    </link>
+    <joint name="${name}_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${name}_link"/>
+      <origin xyz="${xyz}"/>
+    </joint>
+  </xacro:macro>
+  <xacro:sensor_link name="lidar" xyz="${g['lidar_x']['value']} 0 ${g['lidar_z']['value']}"/>
+  <xacro:sensor_link name="imu" xyz="0 0 ${body_z}"/>
+
+  <xacro:if value="$(arg gazebo)">
+    <xacro:include filename="$(find ultrabot_description)/urdf/gazebo.xacro"/>
+  </xacro:if>
+</robot>

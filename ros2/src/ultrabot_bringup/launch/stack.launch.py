@@ -2,6 +2,7 @@
 
 backend:=virtual  own physics, lidar and IMU (needs no simulator)
 backend:=joints   wheel joints of an external simulator
+keystore:=DIR     every process with its own key and rights (ros2 run ultrabot_safety make_keystore DIR)
 """
 import os
 import tempfile
@@ -26,20 +27,24 @@ def setup(context):
     overlay = make_overlay(tempfile.mkdtemp(prefix='ultrabot_sim_certificate_'))
     supervisor_env = {
         'AMENT_PREFIX_PATH': overlay + os.pathsep + os.environ['AMENT_PREFIX_PATH']}
+    keystore = LaunchConfiguration('keystore').perform(context)
+    security = {'ROS_SECURITY_KEYSTORE': keystore, 'ROS_SECURITY_ENABLE': 'true',
+                'ROS_SECURITY_STRATEGY': 'Enforce'} if keystore else {}
+
+    def node(package, executable, enclave, parameters, name=None, env=None):
+        arguments = ['--ros-args', '--enclave', f'/ultrabot/{enclave}'] if keystore else []
+        return Node(package=package, executable=executable, name=name, parameters=parameters,
+                    arguments=arguments, additional_env={**security, **(env or {})}, output='screen')
+
+    driver = 'virtual_robot' if backend == 'virtual' else 'joint_robot'
     return [
-        Node(package='ultrabot_drivers',
-             executable='virtual_robot' if backend == 'virtual' else 'joint_robot',
-             parameters=robot_params, output='screen'),
-        Node(package='ultrabot_drivers', executable='wheel_odometry', parameters=robot_params,
-             output='screen'),
-        Node(package='somanet', executable='safety_supervisor_node', name='safety_supervisor',
-             parameters=[sim_time], additional_env=supervisor_env, output='screen'),
-        Node(package='somanet', executable='command_arbitrator_node', name='command_arbitrator',
-             parameters=[sim_time], output='screen'),
-        Node(package='ultrabot_bringup', executable='virtual_operator', parameters=[sim_time],
-             output='screen'),
-        Node(package='ultrabot_bringup', executable='bringup_manager', parameters=[sim_time],
-             output='screen'),
+        node('ultrabot_drivers', driver, 'driver', robot_params),
+        node('ultrabot_drivers', 'wheel_odometry', 'odometry', robot_params),
+        node('somanet', 'safety_supervisor_node', 'supervisor', [sim_time], 'safety_supervisor',
+             supervisor_env),
+        node('somanet', 'command_arbitrator_node', 'arbitrator', [sim_time], 'command_arbitrator'),
+        node('ultrabot_bringup', 'virtual_operator', 'operator', [sim_time]),
+        node('ultrabot_bringup', 'bringup_manager', 'manager', [sim_time]),
     ]
 
 
@@ -48,5 +53,6 @@ def generate_launch_description():
         DeclareLaunchArgument('backend', default_value='virtual'),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('robot_params', default_value='', description='More parameters'),
+        DeclareLaunchArgument('keystore', default_value='', description='SROS2 keystore'),
         OpaqueFunction(function=setup),
     ])

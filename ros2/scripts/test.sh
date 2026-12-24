@@ -7,6 +7,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 base="$here/ws/$ROS_DISTRO"
 # shellcheck source=/dev/null
 set +u; source "$base/install/local_setup.bash"; set -u
+# Not the domain that a robot or a simulation on this machine is likely to use
+export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-$((RANDOM % 90 + 10))}"
 export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST ROS_LOCALHOST_ONLY=1
 cd "$here/ws"
 find "$base/build" -path '*/test_results/*' -name '*.xml' -delete

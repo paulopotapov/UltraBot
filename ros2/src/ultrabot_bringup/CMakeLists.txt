@@ -11,6 +11,7 @@ install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 if(BUILD_TESTING)
   find_package(launch_testing_ament_cmake REQUIRED)
   add_launch_test(test/test_safety_chain.py TIMEOUT 180)
+  add_launch_test(test/test_access_control.py TIMEOUT 300)
 endif()
 
 ament_package()

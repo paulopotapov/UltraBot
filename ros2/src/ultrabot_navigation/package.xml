@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>ultrabot_navigation</name>
+  <version>0.1.0</version>
+  <description>Mapping, localisation and navigation with SLAM Toolbox and Nav2, in simulation (Jazzy).</description>
+  <maintainer email="noreply@example.invalid">UltraBot</maintainer>
+  <license>Proprietary</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>ament_cmake_python</buildtool_depend>
+  <exec_depend>action_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav2_msgs</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <!-- Configured and tested on Jazzy only -->
+  <exec_depend condition="$ROS_DISTRO == jazzy">navigation2</exec_depend>
+  <exec_depend condition="$ROS_DISTRO == jazzy">slam_toolbox</exec_depend>
+  <exec_depend>ultrabot_simulation</exec_depend>
+  <test_depend>launch_testing_ament_cmake</test_depend>
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>nav_msgs</test_depend>
+  <test_depend>tf2_ros</test_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>
