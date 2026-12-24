@@ -120,14 +120,15 @@ Machine: GitHub Codespace, 4 cores of an AMD EPYC 7763 64-Core Processor, 16 GB 
 | `sensor_disconnect` | 10 of 10 | 138 ms | 193 ms | 145 ms | 200 ms |
 | `server_interruption` | 10 of 10 | Not measured | Not measured | 4.24 s | 4.71 s |
 
-Detection counts from the fault. Recovery counts from detection, and for faults that last a set time (CPU, memory, delay, network loss) from the end of the fault.
+Detection counts from the fault. Recovery counts from detection, and for faults that last a set time (CPU, memory, delay, network loss, sensor disconnect) from the end of the fault.
 `server_interruption` counts from the server's return until every robot is connected again. "Not measured" means that the figure does not exist for that kind.
 
 ### Rates over the same session
 
 | Measure | Result |
 | --- | --- |
-| Mean time from fault to recovery, all kinds | 2.20 s over 100 runs |
+| Mean recovery time, all kinds, without the set duration of the faults that have one | 2.20 s over 100 runs |
+| Mean time from the start of the fault to recovery, all kinds | 8.31 s over 100 runs |
 | Runs that did not recover | 0 |
 | Commands that succeeded | 20 of 21 (95.2%) |
 | Deployments that succeeded | 2 of 3 (66.7%); the other one was the defective release |
@@ -167,17 +168,18 @@ The system scenarios are: corrupted package, disconnect during deployment, faili
 
 The agent and supervisor suite also passed with AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer. ThreadSanitizer reports inside the system's gRPC and OpenSSL libraries are suppressed.
 A separate review by AI agents confirmed 31 defects, which were corrected with regression tests. No human has reviewed the code.
+The commit ids recorded in the result files are from before the history was rewritten for publication, so they cannot be looked up here.
 Earlier runs, including two system tests that failed because of a mistake in the test script, are kept in `benchmarks/results/`.
 
 ```bash
 fleet-server/test.sh                                   # server, needs Docker
 cmake -S edge-agent -B build/agent -G Ninja && ninja -C build/agent -j2 && ctest --test-dir build/agent
-(cd frontend && npm ci && npm test)                    # dashboard against a mocked API
+(cd frontend && npm ci && npx playwright install --with-deps chromium && npm run build && npm test)   # dashboard against a mocked API
 tests/system/run.sh                                    # failure scenarios on the running fleet
 scripts/lint.sh && observability/check.sh
 ```
 
-The [CI workflow](../.github/workflows/ultrabotos.yml) runs these checks on every push, including the whole platform in containers.
+The [CI workflow](../.github/workflows/ultrabotos.yml) runs these checks on every push that changes ultrabotOS, including the whole platform in containers.
 
 ## Security
 
