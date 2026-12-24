@@ -16,24 +16,34 @@ SOMANET_BUILD = pathlib.Path(os.environ['BUILD']).parent / 'somanet'
 SAFETY_FILES = ('src/safety_supervisor_node.cpp', 'src/command_arbitrator_node.cpp', 'src/main.cpp')
 
 
-def changed(file):
-    """Return pairs (line before, line after) and fail when lines were added or removed."""
-    before, after = ((root / file).read_text().splitlines() for root in (UNMODIFIED, PATCHED))
-    assert len(before) == len(after)
-    return [(number, a, b) for number, (a, b) in enumerate(zip(before, after), 1) if a != b]
+TRANSITIONS = {'configure': 'INACTIVE', 'activate': 'ACTIVE', 'deactivate': 'INACTIVE', 'cleanup': 'UNCONFIGURED'}
+
+
+def old_checks(file):
+    """Return the numbers of the lines of main() that compare a state with a callback result."""
+    lines = (UNMODIFIED / file).read_text().splitlines()
+    main = next(number for number, line in enumerate(lines, 1) if line.startswith('int main('))
+    return {number for number, line in enumerate(lines, 1)
+            if number > main and re.search(r'if \(.* != [\w:]*CallbackReturn::SUCCESS\) \{$', line)}
 
 
 @pytest.mark.parametrize('file', SAFETY_FILES)
-def test_0002_changes_four_conditions_in_main_and_nothing_else(file):
-    main = next(number for number, line in enumerate(
-        (UNMODIFIED / file).read_text().splitlines(), 1) if line.startswith('int main('))
-    lines = changed(file)
-    assert len(lines) == 4
-    for (number, before, after), state in zip(lines, ('INACTIVE', 'ACTIVE', 'INACTIVE', 'UNCONFIGURED')):
-        assert number > main
-        old = re.fullmatch(r'(\s*if \(.*?) != [\w:]*CallbackReturn::SUCCESS\) \{', before)
-        new = re.fullmatch(rf'(\s*if \(.*?)\.id\(\) != lifecycle_msgs::msg::State::PRIMARY_STATE_{state}\) \{{', after)
-        assert old and new and old[1] == new[1]
+def test_0002_changes_four_checks_in_main_and_nothing_else(file):
+    """Take the old and the new checks out: what is left must be the same text."""
+    before, after = ((root / file).read_text() for root in (UNMODIFIED, PATCHED))
+    head = before.index('int main(')
+    assert before[:head] == after[:head]
+    for name, state in TRANSITIONS.items():
+        old = (rf'^ *(?:auto {name}_result = \w+->{name}\(\);\n *if \({name}_result|if \(\w+->{name}\(\))'
+               r' != [\w:]*CallbackReturn::SUCCESS\) \{$')
+        new = (rf'^( *)auto {name}_result = ([\w:]*CallbackReturn)::ERROR;\n'
+               rf'\1if \(\w+->{name}\({name}_result\)\.id\(\) != '
+               rf'lifecycle_msgs::msg::State::PRIMARY_STATE_{state} \|\|\n'
+               rf'\1  {name}_result != \2::SUCCESS\)\n\1\{{$')
+        before, removed = re.subn(old, f'CHECK {name}', before, flags=re.M)
+        after, added = re.subn(new, f'CHECK {name}', after, flags=re.M)
+        assert (removed, added) == (1, 1), name
+    assert before == after
 
 
 def test_0003_adds_one_member_that_is_only_shown():
@@ -87,7 +97,8 @@ def copy_with(patches, tmp_path):
     ('command_arbitrator_node', SAFETY_FILES[1], []),
     ('main', SAFETY_FILES[2], [])])
 def test_without_0002_exactly_its_lines_do_not_compile(tmp_path, target, file, patches):
-    assert errors(copy_with(patches, tmp_path), target, file) == {number for number, _, _ in changed(file)}
+    assert errors(copy_with(patches, tmp_path), target, file) == old_checks(file)
+    assert len(old_checks(file)) == 4
 
 
 def test_without_0003_exactly_one_line_does_not_compile(tmp_path):

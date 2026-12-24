@@ -35,7 +35,33 @@ if(BUILD_TESTING)
     target_link_libraries(validate_${copy} OpenSSL::Crypto yaml-cpp)
   endforeach()
 
-  foreach(name certificate_validation patch_scope executables)
+  # The three executables with failures on request, once with each version of patch 0002
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  foreach(package ament_index_cpp diagnostic_msgs nav_msgs std_msgs tf2 tf2_geometry_msgs tf2_ros)
+    find_package(${package} REQUIRED)
+  endforeach()
+  file(GLOB both "${here}/../../patches/somanet/0002-*.patch")
+  set(states_only "${here}/comparison/0002-states-only.patch")
+  foreach(version both states_only)
+    set(copy "${CMAKE_CURRENT_BINARY_DIR}/${version}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${${version}}" test/inject.py)
+    execute_process(COMMAND "${Python3_EXECUTABLE}" "${here}/test/inject.py" "${UNMODIFIED}" "${${version}}" "${copy}"
+      COMMAND_ERROR_IS_FATAL ANY)
+    add_executable(supervisor_${version} "${copy}/src/safety_supervisor_node.cpp"
+      "${copy}/src/certified_params_validator.cpp" "${copy}/src/maintenance_mode_manager.cpp")
+    target_link_libraries(supervisor_${version} OpenSSL::Crypto yaml-cpp)
+    add_executable(arbitrator_${version} "${copy}/src/command_arbitrator_node.cpp")
+    add_executable(driver_${version} "${copy}/src/main.cpp" "${copy}/src/somanet_lifecycle_node.cpp"
+      "${copy}/src/command_limiter.cpp" "${copy}/src/command_watchdog.cpp"
+      "${copy}/src/odometry_publisher.cpp" "${copy}/src/odometry_calculator.cpp")
+    foreach(program supervisor arbitrator driver)
+      target_include_directories(${program}_${version} PRIVATE "${PATCHED}/include")
+      ament_target_dependencies(${program}_${version} rclcpp rclcpp_lifecycle lifecycle_msgs ament_index_cpp
+        diagnostic_msgs geometry_msgs nav_msgs std_msgs tf2 tf2_geometry_msgs tf2_ros)
+    endforeach()
+  endforeach()
+
+  foreach(name 0002_versions certificate_validation patch_scope executables)
     ament_add_pytest_test(test_${name} test/test_${name}.py TIMEOUT 300
       ENV "PATCHED=${PATCHED}" "UNMODIFIED=${UNMODIFIED}" "PATCHES=${here}/../../patches/somanet"
         "BUILD=${CMAKE_CURRENT_BINARY_DIR}")

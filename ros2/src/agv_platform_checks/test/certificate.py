@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import re
 import secrets
+import shutil
 from datetime import datetime, timedelta, timezone
 
 import yaml
@@ -24,3 +25,17 @@ def signed(text, valid_for=timedelta(days=1)):
         text, count = re.subn(rf'^(  {name}: )".*"', rf'\g<1>"{value}"', text, flags=re.M)
         assert count == 1, name
     return text, key
+
+
+def valid_prefix(somanet, folder):
+    """Copy the configuration of the installed somanet to `folder`, with a certificate signed here."""
+    config = folder / 'share/somanet/config'
+    shutil.copytree(somanet / 'share/somanet/config', config)
+    index = folder / 'share/ament_index/resource_index/packages'
+    index.mkdir(parents=True)
+    (index / 'somanet').touch()
+    file = config / 'certified_safety_params.yaml'
+    text, key = signed(file.read_text())
+    file.write_text(text)
+    (config / 'cert.key').write_text(key)
+    return folder
