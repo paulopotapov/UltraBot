@@ -4,7 +4,6 @@ No hardware: the driver gets the name of a network interface that does not exist
 """
 import os
 import pathlib
-import shutil
 import signal
 import subprocess
 import time
@@ -12,7 +11,7 @@ import time
 import pytest
 import rclpy
 from ament_index_python.packages import get_package_prefix
-from certificate import signed
+from certificate import valid_prefix
 from lifecycle_msgs.srv import GetState
 
 PREFIX = pathlib.Path(get_package_prefix('somanet'))
@@ -56,21 +55,6 @@ def state_of(name, seconds=20):
         rclpy.shutdown()
 
 
-def valid_prefix(tmp_path):
-    """Make a copy of the configuration with a certificate that this test signed."""
-    prefix = tmp_path / 'prefix'
-    config = prefix / 'share/somanet/config'
-    shutil.copytree(PREFIX / 'share/somanet/config', config)
-    index = prefix / 'share/ament_index/resource_index/packages'
-    index.mkdir(parents=True)
-    (index / 'somanet').touch()
-    file = config / 'certified_safety_params.yaml'
-    text, key = signed(file.read_text())
-    file.write_text(text)
-    (config / 'cert.key').write_text(key)
-    return prefix
-
-
 def test_supervisor_does_not_start_with_the_expired_certificate(start):
     process = start('safety_supervisor_node', '--autostart')
     assert process.wait(20) == 1
@@ -78,14 +62,14 @@ def test_supervisor_does_not_start_with_the_expired_certificate(start):
 
 
 def test_supervisor_starts_with_a_valid_certificate(start, tmp_path):
-    process = start('safety_supervisor_node', '--autostart', prefix=valid_prefix(tmp_path))
+    process = start('safety_supervisor_node', '--autostart', prefix=valid_prefix(PREFIX, tmp_path / 'prefix'))
     assert state_of('safety_supervisor') == 'active', process.log()
     process.send_signal(signal.SIGINT)
     assert process.wait(20) == 0
 
 
 def test_supervisor_waits_without_autostart(start, tmp_path):
-    process = start('safety_supervisor_node', prefix=valid_prefix(tmp_path))
+    process = start('safety_supervisor_node', prefix=valid_prefix(PREFIX, tmp_path / 'prefix'))
     assert state_of('safety_supervisor') == 'unconfigured', process.log()
 
 

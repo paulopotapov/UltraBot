@@ -20,23 +20,35 @@ call would also have thrown an exception when the node started.
 ## 0002
 
 `configure()`, `activate()`, `deactivate()` and `cleanup()` return the state that the node reached.
-The original compares that with `CallbackReturn::SUCCESS`, a different type. The patch compares it
-with the state that a successful transition leads to.
+The original compares that with `CallbackReturn::SUCCESS`, a different type. The patch uses the
+other overload, `cleanup(result)`, and asks for both: the result of the callback, which is what the
+original names, and the state that a successful transition leads to. The result starts as `ERROR`,
+because ROS 2 leaves it alone when it refuses the transition before it calls the node.
+
+An earlier version asked only for the state. It is kept in
+`src/agv_platform_checks/comparison/0002-states-only.patch`, and the tests build and run both.
+
+| What happens | Earlier version | This version |
+| --- | --- | --- |
+| No failure | Reports nothing | Reports nothing |
+| `configure()`, `activate()` or `deactivate()` fails, in any way | Reported | Reported |
+| `cleanup()` returns `FAILURE` | Reported | Reported |
+| `cleanup()` returns `ERROR` or throws, and `on_error()` recovers | **Not reported.** The driver ends with status 0 | Reported. The driver ends with status 1 |
+| ROS 2 refuses the transition before it calls the node | Reported | Reported |
 
 | Claim | Test |
 | --- | --- |
-| Twelve conditions change, four in each `main()`, and only on the right of the call. Not one line of the safety logic does | `test_0002_changes_four_conditions_in_main_and_nothing_else` |
-| Without the patch, exactly those lines do not compile | `test_without_0002_exactly_its_lines_do_not_compile` |
-| For 32 combinations of transition, result and error recovery, both questions have the same answer, except for the case below | `StateReachedAnswersTheSameQuestionExceptOnce` |
-| The supervisor starts with a valid certificate, refuses the expired one with status 1, and waits without autostart. The arbitrator starts. The driver ends with status 1 without its network interface | `test_executables.py` |
+| Twelve checks change, four in each `main()`. The rest of each file is the same text | `test_0002_changes_four_checks_in_main_and_nothing_else` |
+| Without the patch, exactly those checks do not compile | `test_without_0002_exactly_its_lines_do_not_compile` |
+| For 40 combinations of transition, outcome and recovery, the state alone misses two and both together miss none | `ResultAndStateSeeEveryFailure` |
+| The table above, for each of the three programs: their own `main()` and callbacks, built with both versions, with a failure put in | `test_0002_versions.py`, copies made by `inject.py` |
+| When the context ends during a callback that returns `SUCCESS`, Jazzy stays in the old state. Only the state shows that | `TheContextEndsDuringTheCallback` |
+| The programs start, refuse and end as before | `test_executables.py` |
 
-**The exception.** When `cleanup()` ends in an error and `on_error()` recovers from it, the node ends
-in the same state as after a good cleanup, so the patched check does not see the error. This is
-while the process ends, after deactivation. The arbitrator would leave out one log line, and the
-driver would return 0 and not 1. The supervisor does not define `on_error()`, so it is not affected.
-In the code as it is, `on_cleanup()` of the three nodes always returns `SUCCESS`; only an exception
-could lead there. The alternative is to ask for the callback result with the other overload,
-`cleanup(result)`. It needs more changed lines, and is for the reviewer to choose.
+All three programs are affected by the case in bold. The supervisor has no `on_error()` of its own,
+and the one of ROS 2 returns `SUCCESS` (`WithoutOnErrorANodeRecovers`). In the code as it is,
+`on_cleanup()` always returns `SUCCESS`, so only an exception leads there. For the supervisor and
+the arbitrator the difference is one line in the log.
 
 ## 0003
 
