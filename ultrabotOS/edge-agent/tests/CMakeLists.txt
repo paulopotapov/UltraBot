@@ -5,6 +5,7 @@ add_library(agent_test_support STATIC support.cpp)
 target_link_libraries(agent_test_support PUBLIC ubos_agent_core GTest::gtest
   PRIVATE OpenSSL::Crypto LibArchive::LibArchive)
 target_compile_definitions(agent_test_support PUBLIC
+  UBOS_TEST_MANIFEST_LIMITS="${CMAKE_CURRENT_LIST_DIR}/../../communication/manifest-limits.json"
   UBOS_TEST_SERVICE="$<TARGET_FILE:ubos-test-service>"
   UBOS_TEST_BIN_DIR="$<TARGET_FILE_DIR:ubos-agent>")
 add_dependencies(agent_test_support ubos-test-service ubos-netfault ubos-stress)

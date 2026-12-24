@@ -189,6 +189,31 @@ TEST(ManifestTest, RejectsBadContent) {
   EXPECT_THROW(parse_manifest(std::string(300000, ' ')), ManifestError);
 }
 
+// fleet-server/internal/release/release_test.go uses the same cases.
+TEST(ManifestTest, SharedLimits) {
+  std::ifstream file(UBOS_TEST_MANIFEST_LIMITS);
+  const auto shared = json::parse(file);
+  EXPECT_NO_THROW(parse_manifest(shared.at("base").dump()));
+  EXPECT_GE(shared.at("cases").size(), 50U);
+  for (const auto& entry : shared.at("cases")) {
+    auto changed = shared.at("base");
+    const json::json_pointer at(entry.at("at").get<std::string>());
+    ASSERT_TRUE(changed.contains(at)) << at.to_string();
+    if (entry.contains("remove")) {
+      changed.at(at.parent_pointer()).erase(at.back());
+    } else {
+      changed.at(at) = entry.at("value");
+    }
+    bool accepted = true;
+    try {
+      parse_manifest(changed.dump());
+    } catch (const ManifestError&) {
+      accepted = false;
+    }
+    EXPECT_EQ(accepted, entry.at("robot").get<bool>()) << entry.dump().substr(0, 200);
+  }
+}
+
 TEST(ManifestTest, Compatibility) {
   const auto manifest = parse_manifest(valid().dump());
   EXPECT_EQ(incompatibility(manifest, manifest.arch, "ultrabot-virtual", "0.1.0"), "");

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -25,6 +26,7 @@ var (
 	nameRE    = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	versionRE = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
 	sha256RE  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	keyRE     = regexp.MustCompile(`^[a-z0-9_]+$`)
 )
 
 type Manifest struct {
@@ -87,7 +89,77 @@ func Parse(raw []byte) (*Manifest, error) {
 	if m.Artifact.Size <= 0 || m.Artifact.Size > MaxArtifactBytes {
 		return nil, fmt.Errorf("artifact.size must be between 1 and %d", MaxArtifactBytes)
 	}
+	if err := checkPresence(raw); err != nil {
+		return nil, err
+	}
 	return m, m.validate()
+}
+
+// checkPresence refuses what decoding turns into a zero value, but a device does not accept.
+func checkPresence(raw []byte) error {
+	var m struct {
+		Services []struct {
+			Name     string
+			Critical *bool
+		}
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return err
+	}
+	for _, s := range m.Services {
+		if s.Critical == nil {
+			return fmt.Errorf("service %s: critical is required", s.Name)
+		}
+	}
+	return nil
+}
+
+// checkText refuses what other readers of the same bytes would see differently: PostgreSQL stores no NUL and no invalid
+// text, and a device matches keys exactly and takes the last of two equal ones.
+func checkText(raw []byte) error {
+	if !utf8.Valid(raw) {
+		return errors.New("manifest is not valid UTF-8")
+	}
+	return checkValue(json.NewDecoder(bytes.NewReader(raw)))
+}
+
+func checkValue(dec *json.Decoder) error {
+	tok, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	switch v := tok.(type) {
+	case nil:
+		return errors.New("manifest contains null")
+	case string:
+		// The decoder puts U+FFFD where an escape is no character.
+		if strings.ContainsAny(v, "\x00\uFFFD") {
+			return errors.New("manifest contains text that is not valid")
+		}
+	case json.Delim:
+		keys := map[string]bool{}
+		for dec.More() {
+			if v == '{' {
+				k, err := dec.Token()
+				if err != nil {
+					return err
+				}
+				name, _ := k.(string)
+				if !keyRE.MatchString(name) {
+					return fmt.Errorf("manifest contains the unknown key %q", name)
+				}
+				if keys[name] {
+					return fmt.Errorf("manifest contains the key %s twice", name)
+				}
+				keys[name] = true
+			}
+			if err := checkValue(dec); err != nil {
+				return err
+			}
+		}
+		_, err = dec.Token()
+	}
+	return err
 }
 
 func decode(raw []byte) (*Manifest, error) {
@@ -102,6 +174,9 @@ func decode(raw []byte) (*Manifest, error) {
 	}
 	if _, err := dec.Token(); err != io.EOF {
 		return nil, errors.New("manifest has trailing data")
+	}
+	if err := checkText(raw); err != nil {
+		return nil, err
 	}
 	return &m, nil
 }
@@ -155,13 +230,23 @@ func (m *Manifest) validate() error {
 	return checkDependencies(m.Services, byName)
 }
 
+// validate allows nothing that a device refuses; edge-agent/src/manifest.cpp has the same limits. Otherwise a rollout
+// would find out on the devices. communication/manifest-limits.json holds the cases both sides are tested with.
 func (s *Service) validate() error {
-	if s.Exec == "" || path.IsAbs(s.Exec) || path.Clean(s.Exec) != s.Exec || strings.HasPrefix(s.Exec, "..") ||
-		s.Exec == "." || strings.ContainsAny(s.Exec, "\\\x00") {
+	if s.Exec == "" || len(s.Exec) > 512 || path.IsAbs(s.Exec) || path.Clean(s.Exec) != s.Exec || s.Exec == "." || s.Exec == ".." ||
+		strings.HasPrefix(s.Exec, "../") || strings.ContainsFunc(s.Exec, func(r rune) bool { return r < 0x20 || r == 0x7f || r == '\\' }) {
 		return errors.New("exec must be a clean relative path inside the release")
+	}
+	for _, part := range strings.Split(s.Exec, "/") {
+		if len(part) > 255 {
+			return errors.New("a part of exec is longer than 255 bytes")
+		}
 	}
 	if len(s.Args) > 64 {
 		return errors.New("too many args")
+	}
+	if len(s.DependsOn) > 32 {
+		return errors.New("too many dependencies")
 	}
 	for _, a := range s.Args {
 		if len(a) > 1024 || strings.ContainsRune(a, 0) {
@@ -173,10 +258,10 @@ func (s *Service) validate() error {
 	case h.IntervalMS < 50 || h.IntervalMS > 60000, h.TimeoutMS < 50 || h.TimeoutMS > 60000,
 		h.Failures < 1 || h.Failures > 100, h.StartGraceMS < 0 || h.StartGraceMS > 600000:
 		return errors.New("health settings are out of range")
-	case r.MaxRestarts < 0 || r.MaxRestarts > 1000, r.WindowMS < 1000 || r.WindowMS > 86400000,
+	case r.MaxRestarts < 0 || r.MaxRestarts > 1000, r.WindowMS < 1000 || r.WindowMS > 3600000,
 		r.BackoffInitialMS < 10 || r.BackoffInitialMS > 60000, r.BackoffMaxMS < r.BackoffInitialMS || r.BackoffMaxMS > 600000:
 		return errors.New("restart settings are out of range")
-	case l.MemoryMB < 1 || l.MemoryMB > 65536, l.NoFile < 16 || l.NoFile > 1048576:
+	case l.MemoryMB < 1 || l.MemoryMB > 65536, l.NoFile < 16 || l.NoFile > 65536:
 		return errors.New("limits are out of range")
 	}
 	return nil

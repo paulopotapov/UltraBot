@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // where collects optional filters.
@@ -148,14 +150,30 @@ func ListCommands(ctx context.Context, q Q, f CommandFilter) ([]Command, error) 
 // Releases
 
 func GetRelease(ctx context.Context, q Q, version string) (*Release, error) {
-	return one[Release](ctx, q, releaseSQL+` WHERE version=$1`, version)
+	r, err := one[Release](ctx, q, releaseSQL+` WHERE version=$1`, version)
+	if r != nil {
+		r.readable()
+	}
+	return r, err
 }
 
 func ListReleases(ctx context.Context, q Q) ([]Release, error) {
-	return many[Release](ctx, q, releaseSQL+` ORDER BY string_to_array(version,'.')::int[] DESC`)
+	rs, err := many[Release](ctx, q, releaseSQL+` ORDER BY string_to_array(version,'.')::int[] DESC`)
+	for i := range rs {
+		rs[i].readable()
+	}
+	return rs, err
 }
 
-const releaseSQL = `SELECT version,name,notes,status,quarantine_reason,convert_from(manifest,'UTF8') AS manifest,signature,key_id,signature_valid,
+// readable replaces a damaged manifest, which would otherwise spoil the whole answer it is part of. The stored bytes stay
+// as they are, and verifying the release names the damage.
+func (r *Release) readable() {
+	if !json.Valid(r.Manifest) || !utf8.Valid(r.Manifest) {
+		r.Manifest = json.RawMessage(`{"services":[],"profiles":[]}`)
+	}
+}
+
+const releaseSQL = `SELECT version,name,notes,status,quarantine_reason,manifest,signature,key_id,signature_valid,
 	verified_at,sha256,size,uploaded_by,uploaded_at FROM releases`
 
 // ReleaseBytes returns the exact signed manifest and its signature.
@@ -328,9 +346,10 @@ func HealthLog(ctx context.Context, q Q, devices []string, since time.Time) ([]H
 		ORDER BY device_id,subject,at`, devices, since)
 }
 
-// CriticalServices maps each release to its critical services.
+// CriticalServices maps each release to its critical services. A release that cannot be read is left out: it must not keep
+// the server from starting, and every service of an unknown release counts as critical.
 func CriticalServices(ctx context.Context, q Q) (map[string][]string, error) {
-	rows, err := q.Query(ctx, `SELECT version, convert_from(manifest,'UTF8')::jsonb->'services' FROM releases`)
+	rows, err := q.Query(ctx, `SELECT version, manifest FROM releases`)
 	if err != nil {
 		return nil, err
 	}
@@ -342,15 +361,18 @@ func CriticalServices(ctx context.Context, q Q) (map[string][]string, error) {
 		if err := rows.Scan(&v, &raw); err != nil {
 			return nil, err
 		}
-		var ss []struct {
-			Name     string
-			Critical bool
+		var m struct {
+			Services []struct {
+				Name     string
+				Critical bool
+			}
 		}
-		if err := json.Unmarshal(raw, &ss); err != nil {
-			return nil, err
+		if err := json.Unmarshal(raw, &m); err != nil {
+			slog.Error("the stored manifest of a release is damaged", "version", v, "error", err)
+			continue
 		}
 		out[v] = []string{}
-		for _, s := range ss {
+		for _, s := range m.Services {
 			if s.Critical {
 				out[v] = append(out[v], s.Name)
 			}

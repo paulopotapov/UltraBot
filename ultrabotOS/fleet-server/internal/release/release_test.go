@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -158,5 +159,65 @@ func TestPackSignVerify(t *testing.T) {
 	os.Symlink("/bin/sh", filepath.Join(src, "bin", "b"))
 	if _, err := Pack(src, in, key, filepath.Join(dir, "four")); err == nil {
 		t.Error("packed a symbolic link")
+	}
+}
+
+// TestSharedLimits uses the cases that edge-agent/tests/crypto_manifest_test.cpp uses too.
+func TestSharedLimits(t *testing.T) {
+	raw, err := os.ReadFile("../../../communication/manifest-limits.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shared struct {
+		Base  json.RawMessage
+		Cases []struct {
+			At            string
+			Value         any
+			Remove        bool
+			Server, Robot bool
+		}
+	}
+	if err := json.Unmarshal(raw, &shared); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse(shared.Base); err != nil {
+		t.Fatalf("base: %v", err)
+	}
+	if len(shared.Cases) < 50 {
+		t.Fatalf("only %d cases", len(shared.Cases))
+	}
+	for _, c := range shared.Cases {
+		var d any
+		if err := json.Unmarshal(shared.Base, &d); err != nil {
+			t.Fatal(err)
+		}
+		keys := strings.Split(c.At, "/")[1:]
+		at := d
+		for _, k := range keys[:len(keys)-1] {
+			if list, ok := at.([]any); ok {
+				i, err := strconv.Atoi(k)
+				if err != nil {
+					t.Fatal(err)
+				}
+				at = list[i]
+			} else {
+				at = at.(m)[k]
+			}
+		}
+		last := keys[len(keys)-1]
+		if _, ok := at.(m)[last]; !ok {
+			t.Fatalf("%s is not in the base", c.At)
+		}
+		if at.(m)[last] = c.Value; c.Remove {
+			delete(at.(m), last)
+		}
+		changed, _ := json.Marshal(d)
+		_, err := Parse(changed)
+		if (err == nil) != c.Server {
+			t.Errorf("%s = %.60v: accepted %v, want %v (%v)", c.At, c.Value, err == nil, c.Server, err)
+		}
+		if c.Server && !c.Robot {
+			t.Errorf("%s = %.60v: the server accepts what a robot refuses", c.At, c.Value)
+		}
 	}
 }

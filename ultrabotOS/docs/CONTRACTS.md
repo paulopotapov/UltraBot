@@ -20,6 +20,8 @@ Compact UTF-8 JSON. The Ed25519 signature covers the exact bytes; nobody re-seri
 - `version`: strict `MAJOR.MINOR.PATCH`. `name` and service names: `^[a-z][a-z0-9-]{0,31}$`.
 - `exec`: relative, inside the release, no `..`. Artifact: `.tar.gz`, at most 64 MiB, regular files and
   directories only (links, devices, absolute paths and `..` are rejected), at most 256 MiB unpacked.
+- The server accepts nothing that a robot refuses. `communication/manifest-limits.json` holds the limits as test cases for
+  both sides. The bytes are valid UTF-8 without null, U+0000 or U+FFFD, and no key is given twice.
 - `key_id`: first 16 hex characters of SHA-256 of the raw 32-byte public key.
 - The agent trusts only keys in `/etc/ultrabotos/trusted-keys/<key_id>.pub` (base64 raw key) and verifies
   signature, then compatibility, then size and SHA-256. The server verifies on upload too, but the agent
@@ -49,8 +51,9 @@ trusted_keys_dir, state_dir, run_dir, service_user, log_level`.
 
 - Server marks a device offline 3 missed heartbeats after the last one (heartbeat 1 s, telemetry 2 s) or on stream end plus 3 s.
 - Agent reconnect: exponential backoff 250 ms → 5 s with full jitter. gRPC keepalive 2 s, timeout 2 s.
-- Commands persist in PostgreSQL: `pending → sent → accepted → succeeded|failed|rejected|expired`. The server
-  resends every unfinished command after each Hello and every 5 s. The agent records each command id in SQLite before acting
+- Commands persist in PostgreSQL: `pending → sent → accepted → succeeded|failed|rejected|expired`, and reach a
+  device in the order in which they were created. The server resends every unfinished command after each Hello and every 5 s. `expired`
+  means that nobody took the command in time or that its result never came. A result that arrives later replaces it. The agent records each command id in SQLite before acting
   and answers a duplicate with the stored result, never by executing it twice. It judges `expires_at_ms` by the server's
   time, which it takes from `sent_at_ms`, so a wrong device clock does not matter.
 - Deployments are resumed from SQLite after an agent restart. Before SWITCHING: restart the step. From SWITCHING on:
