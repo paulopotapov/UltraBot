@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 
@@ -78,7 +79,7 @@ TEST_F(CollectorTest, UsesTheCgroupOfAContainer) {
   put("cg/cpu.stat", "usage_usec 1000000\n");
   MetricsCollector collector(paths);
   const TimePoint t0(std::chrono::hours(1));
-  EXPECT_DOUBLE_EQ(collector.collect({}, t0).cpu_percent(), 0);
+  EXPECT_TRUE(std::isnan(collector.collect({}, t0).cpu_percent()));  // no earlier sample
   put("cg/cpu.stat", "usage_usec 2500000\n");
   const std::vector<ServiceSnapshot> services{
       {.name = "svc", .state = ServiceState::kHealthy, .pid = 77, .last_exit = std::nullopt, .detail = ""}};
@@ -95,14 +96,20 @@ TEST_F(CollectorTest, UsesTheCgroupOfAContainer) {
   EXPECT_GT(t.services(0).rss_bytes(), 0U);
 }
 
-TEST_F(CollectorTest, UnreadableCpuCounterIsNotReportedAsIdle) {
+TEST_F(CollectorTest, UnmeasuredCpuIsNotReportedAsIdle) {
   put("cg/memory.current", "600000\n");  // and no cpu.stat
   MetricsCollector collector(paths);
   const TimePoint t0(std::chrono::hours(1));
-  collector.collect({}, t0);
-  put("proc/77/stat",
-      "77 (svc) S 1 77 77 0 -1 0 0 0 0 0 1000 1000 0 0 20 0 1 0 5 0 3 0 0 0 0 0 0 0\n");
-  EXPECT_GT(collector.collect({}, t0 + Millis(1000)).cpu_percent(), 1);
+  std::vector<ServiceSnapshot> services(2);
+  services[0].name = "svc";
+  services[0].pid = 77;
+  services[1].name = "off";
+  auto t = collector.collect(services, t0);
+  EXPECT_TRUE(std::isnan(t.services(0).cpu_percent()));
+  EXPECT_EQ(t.services(1).cpu_percent(), 0);  // known: it has no process
+  t = collector.collect(services, t0 + Millis(1000));
+  EXPECT_TRUE(std::isnan(t.cpu_percent()));
+  EXPECT_EQ(t.services(0).cpu_percent(), 0);  // measured and idle
 }
 
 TEST_F(CollectorTest, UnlimitedMemoryReportsTheMachine) {

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cstdlib>
+#include <limits>
 #include <vector>
 
 #include "fsutil.hpp"
@@ -14,6 +15,8 @@ namespace ubos {
 namespace {
 
 constexpr std::size_t kMaxText = 1U << 20U;
+// How telemetry says "unknown"; 0 would claim that nothing is running.
+constexpr double kNotMeasured = std::numeric_limits<double>::quiet_NaN();
 
 std::vector<std::string_view> words(std::string_view text) {
   std::vector<std::string_view> result;
@@ -174,20 +177,15 @@ pb::Telemetry MetricsCollector::collect(const std::vector<ServiceSnapshot>& serv
   const auto processes = list_processes(paths_.proc);
   telemetry.set_process_count(static_cast<std::uint32_t>(processes.size()));
   const auto usage = usage_.sample(processes, now);
-  auto cpu = cpu_percent(now);
-  if (!cpu) {
-    // The protocol has no "unknown", and 0 would claim an idle device. The sum
-    // over all visible processes only misses those that already ended.
-    cpu = 0;
-    for (const auto& [group, use] : usage) *cpu += use.cpu_percent;
-  }
-  telemetry.set_cpu_percent(*cpu);
+  telemetry.set_cpu_percent(cpu_percent(now).value_or(kNotMeasured));
   for (const auto& service : services) {
     auto status = to_proto(service);
-    // Every service is the leader of its own process group.
-    if (const auto it = usage.find(service.pid); service.pid != 0 && it != usage.end()) {
-      status.set_cpu_percent(it->second.cpu_percent);
-      status.set_rss_bytes(it->second.rss_bytes);
+    if (service.pid != 0) {
+      // Every service is the leader of its own process group.
+      const auto it = usage.find(service.pid);
+      const auto use = it == usage.end() ? GroupUsage() : it->second;
+      status.set_cpu_percent(use.cpu_percent.value_or(kNotMeasured));
+      status.set_rss_bytes(use.rss_bytes);
     }
     *telemetry.add_services() = std::move(status);
   }

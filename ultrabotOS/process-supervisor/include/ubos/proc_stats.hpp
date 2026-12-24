@@ -31,7 +31,8 @@ std::optional<ProcessInfo> parse_proc_stat(std::string_view text, std::uint64_t 
 std::vector<ProcessInfo> list_processes(const std::filesystem::path& proc = "/proc");
 
 struct GroupUsage {
-  double cpu_percent = 0;  // 100 = one core
+  // 100 = one core. Nothing while no process of the group was seen before.
+  std::optional<double> cpu_percent;
   std::uint64_t rss_bytes = 0;
   int processes = 0;
 };

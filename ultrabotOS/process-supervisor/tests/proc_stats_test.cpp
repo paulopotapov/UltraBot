@@ -55,14 +55,14 @@ TEST(GroupUsage, AggregatesByGroupAndIgnoresReusedPids) {
     return info;
   };
   auto usage = sampler.sample({process(10, 10, 500, 1), process(11, 10, 0, 1)}, t0);
-  EXPECT_DOUBLE_EQ(usage[10].cpu_percent, 0);
+  EXPECT_FALSE(usage[10].cpu_percent.has_value());
   EXPECT_EQ(usage[10].rss_bytes, 2000U);
   EXPECT_EQ(usage[10].processes, 2);
   usage = sampler.sample({process(10, 10, 550, 1), process(11, 10, 50, 1)}, t0 + Millis(1000));
-  EXPECT_DOUBLE_EQ(usage[10].cpu_percent, 100);
+  EXPECT_DOUBLE_EQ(usage[10].cpu_percent.value(), 100);
   // Same pid, other start time: a new process, so no bogus delta.
   usage = sampler.sample({process(10, 10, 9000, 7)}, t0 + Millis(2000));
-  EXPECT_DOUBLE_EQ(usage[10].cpu_percent, 0);
+  EXPECT_FALSE(usage[10].cpu_percent.has_value());
 }
 
 }  // namespace

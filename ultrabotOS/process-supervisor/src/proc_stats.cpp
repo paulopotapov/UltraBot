@@ -96,8 +96,9 @@ std::map<pid_t, GroupUsage> GroupUsageSampler::sample(const std::vector<ProcessI
     current[key] = process.cpu_ticks;
     const auto before = previous_.find(key);
     if (elapsed > 0 && before != previous_.end() && process.cpu_ticks >= before->second) {
-      usage.cpu_percent += 100.0 * static_cast<double>(process.cpu_ticks - before->second) /
-                           static_cast<double>(ticks_per_second_) / elapsed;
+      usage.cpu_percent = usage.cpu_percent.value_or(0) +
+                          100.0 * static_cast<double>(process.cpu_ticks - before->second) /
+                              static_cast<double>(ticks_per_second_) / elapsed;
     }
   }
   previous_ = std::move(current);

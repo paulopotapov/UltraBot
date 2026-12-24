@@ -64,8 +64,8 @@ trusted_keys_dir, state_dir, run_dir, service_user, log_level`.
   is known to be over. Until then it keeps trying, and a cancel is answered with `failed`.
 - The agent replaces `agent.db` only when its content is damaged, and keeps the old files as `agent.db.damaged-*`. On a full
   disk, a lock or an I/O error it exits and changes nothing.
-- `Heartbeat.last_rtt_us` is 0 when there is no new measurement in this session. `Telemetry.cpu_percent` has no "unknown":
-  when the cgroup counter cannot be read, it is the sum over the visible processes.
+- `Heartbeat.last_rtt_us` is 0 when there is no new measurement in this session. A `cpu_percent` in
+  telemetry is NaN when it could not be measured, for example for a process that was not there at the last sample.
 
 Event kinds: `service.exited, service.unhealthy, service.restarting, service.recovered, service.failed, service.started,
 service.stopped, fault.injected, fault.cleared, deploy.phase, agent.started, agent.reconnected, sensor.disconnected, sensor.reconnected`.
