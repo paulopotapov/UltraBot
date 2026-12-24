@@ -30,6 +30,8 @@ export function Alerts() {
                   <DeviceLink id={a.device_id} />
                 ) : a.deployment_id ? (
                   <Link to={`/deployments/${encodeURIComponent(a.deployment_id)}`}>Deployment</Link>
+                ) : a.rule === "certificate_expiry" ? (
+                  "Server"
                 ) : (
                   "Fleet"
                 ),

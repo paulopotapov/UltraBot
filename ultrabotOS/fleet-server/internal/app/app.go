@@ -191,6 +191,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		return nil, err
 	}
 	a.Hub.Lab = a.Lab
+	cfg.Alerts.Certificates = []alerts.Certificate{{Name: "the server", NotAfter: cert.Leaf.NotAfter}, {Name: "the device CA", NotAfter: ca.Cert.NotAfter}}
 	a.Alerts = alerts.New(a.Store, b, m, cfg.Alerts)
 	a.API = &api.API{Store: a.Store, Bus: b, Metrics: m, Hub: a.Hub, Deploy: a.Deploy, Lab: a.Lab, Alerts: a.Alerts, Keys: keys,
 		ArtifactsDir: artifacts, StaticDir: cfg.StaticDir, SessionTTL: 12 * time.Hour, Closing: a.closing}

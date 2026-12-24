@@ -29,6 +29,8 @@ Fleet:
   logout
   devices [ID]
   device revoke ID
+  device reserve ID --reason TEXT                 it takes no new release until device unreserve
+  device unreserve ID
   events [--device ID] [--kind KIND] [--limit N]
   alerts
   token create --device ID [--virtual=true] [--group NAME] [--ttl 1h] [--out FILE]
@@ -181,8 +183,11 @@ func (c *cli) dispatch(args []string) error {
 	case "report":
 		return c.report(rest)
 	case "device":
-		if s, r := sub(); s == "revoke" {
+		switch s, r := sub(); s {
+		case "revoke":
 			return c.post(r, "device revoke", "devices", "revoke")
+		case "reserve", "unreserve":
+			return c.reserve(s, r)
 		}
 	case "token":
 		if s, r := sub(); s == "create" {

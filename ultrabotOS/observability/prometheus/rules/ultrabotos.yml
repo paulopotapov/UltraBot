@@ -21,6 +21,11 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "{{ $value | humanize }} refused sign-ins in five minutes"
+      - alert: CertificateEndsSoon
+        expr: ubos_alerts_firing{rule="certificate_expiry"} > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} certificates end within 30 days or have ended. The dashboard names them"
   - name: devices
     rules:
       # The server exports every device that has connected once, until its certificate is revoked. Revoke a device that is

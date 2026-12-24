@@ -813,3 +813,89 @@ func TestRollbackRateCountsOnlyRollbacks(t *testing.T) {
 		t.Errorf("rollbacks: %v", r)
 	}
 }
+
+func TestReservedDeviceTakesNoRelease(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.release("1.0.0", "")
+	e.release("1.1.0", "")
+	agents := e.fleet(3, "1.0.0")
+	e.refused("viewer", "PATCH", "/devices/ubot-002", M{"reserved_reason": "x"}, 403, "forbidden")
+	e.refused("operator", "PATCH", "/devices/ubot-002", M{"reserved_reason": strings.Repeat("x", 201)}, 422, "invalid_field")
+	d := e.ok("PATCH", "/devices/ubot-002", M{"reserved_reason": " wheel repair "})
+	since := d["reserved_at"]
+	if d["reserved_reason"] != "wheel repair" || d["reserved_by"] != "admin" || since == nil {
+		t.Fatalf("device: %v", d)
+	}
+	if d = e.ok("PATCH", "/devices/ubot-002", M{"display_name": "two"}); d["reserved_at"] != since {
+		t.Errorf("another change ended the reservation: %v", d["reserved_at"])
+	}
+	e.refused("operator", "POST", "/deployments", M{"version": "1.1.0", "device_ids": []string{"ubot-001", "ubot-002"}}, 409, "device_reserved")
+
+	quick := func(m M) M {
+		m["version"], m["soak_ms"], m["strategy"], m["concurrency"] = "1.1.0", 0, "rolling", 1
+		return m
+	}
+	x := e.settled("deployments", e.ok("POST", "/deployments", quick(M{"all": true}))["id"].(string))
+	if _, ok := targets(x)["ubot-002"]; ok || len(targets(x)) != 2 || x["state"] != "succeeded" {
+		t.Errorf("deployment to all: %v", x)
+	}
+	if v := agents[1].Version(); v != "1.0.0" {
+		t.Errorf("the reserved device runs %s", v)
+	}
+
+	// Reserved after the deployment was created, before its turn.
+	e.ok("PATCH", "/devices/ubot-002", M{"reserved_reason": ""})
+	id := e.ok("POST", "/deployments", quick(M{"device_ids": []string{"ubot-002"}, "scheduled_at": time.Now().Add(700 * time.Millisecond).UTC().Format(time.RFC3339Nano)}))["id"].(string)
+	e.ok("PATCH", "/devices/ubot-002", M{"reserved_reason": "in use"})
+	if g := targets(e.settled("deployments", id))["ubot-002"]; g["state"] != "skipped" || !strings.Contains(g["message"].(string), "in use") {
+		t.Errorf("target: %v", g)
+	}
+	for _, n := range []string{"ubot-001", "ubot-003"} {
+		e.ok("PATCH", "/devices/"+n, M{"reserved_reason": "all"})
+	}
+	e.refused("operator", "POST", "/deployments", M{"version": "1.0.0", "all": true}, 409, "device_reserved")
+	if d = e.ok("PATCH", "/devices/ubot-002", M{"reserved_reason": ""}); d["reserved_at"] != nil || d["reserved_by"] != "" {
+		t.Errorf("released device: %v", d)
+	}
+}
+
+func TestCertificatesThatEndSoonRaiseAlerts(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.enroll("ubot-001", true, "")
+	e.enroll("ubot-002", true, "")
+	e.enroll("ubot-003", true, "")
+	set := func(id string, left time.Duration) {
+		_, err := e.app.Store.Exec(e.ctx, `UPDATE devices SET cert_not_after=$2 WHERE id=$1`, id, time.Now().Add(left))
+		must(t, err)
+	}
+	set("ubot-001", 29*24*time.Hour)
+	set("ubot-002", 31*24*time.Hour)
+	set("ubot-003", -time.Hour)
+	found := func() map[string]string {
+		out := map[string]string{}
+		for _, a := range e.ok("GET", "/alerts", nil)["items"].([]any) {
+			if a := a.(M); a["rule"] == "certificate_expiry" {
+				out[a["id"].(string)] = a["severity"].(string) + " " + a["message"].(string)
+			}
+		}
+		return out
+	}
+	e.wait(3*time.Second, "two alerts", func() bool { return len(found()) == 2 })
+	if f := found(); !strings.HasPrefix(f["certificate_expiry:ubot-001"], "warning ") || !strings.HasPrefix(f["certificate_expiry:ubot-003"], "critical ") || !strings.Contains(f["certificate_expiry:ubot-003"], "ended") {
+		t.Errorf("alerts: %v", f)
+	}
+	set("ubot-001", 300*24*time.Hour)
+	e.ok("POST", "/devices/ubot-003/revoke", nil)
+	e.wait(3*time.Second, "the alerts to end", func() bool { return len(found()) == 0 })
+
+	// The certificates of the server itself, here made to look short.
+	e.stop()
+	e.cfg.Alerts.CertWarning, e.cfg.Alerts.CertCritical = 100*24*time.Hour, 95*24*time.Hour
+	e.start()
+	e.wait(3*time.Second, "alerts for the server and the device CA", func() bool {
+		f := found()
+		return strings.HasPrefix(f["certificate_expiry:/the server"], "critical ") && strings.HasPrefix(f["certificate_expiry:/the device CA"], "critical ")
+	})
+}

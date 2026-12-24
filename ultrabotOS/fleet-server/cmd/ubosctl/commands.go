@@ -202,6 +202,9 @@ func (c *cli) devices(args []string) error {
 		return c.show(raw, func(w io.Writer) {
 			fmt.Fprintf(w, "id\t%s\nstatus\t%s\nhealth\t%s\nversion\t%s\nprevious\t%s\nagent\t%s\nlast seen\t%s\nrtt ms\t%s\nvirtual\t%t\n", d.ID, d.Status, d.Health,
 				orDash(d.CurrentVersion), orDash(d.PreviousVersion), d.AgentVersion, deref(d.LastSeenAt), deref(d.RttMs), d.Virtual)
+			if d.ReservedAt != nil {
+				fmt.Fprintf(w, "reserved\tby %s: %s\n", d.ReservedBy, d.ReservedReason)
+			}
 			for _, s := range d.Services {
 				fmt.Fprintf(w, "service %s\t%s, %d restarts %s\n", s.Name, s.State, s.Restarts, s.Detail)
 			}
@@ -213,10 +216,32 @@ func (c *cli) devices(args []string) error {
 		return err
 	}
 	return c.show(raw, func(w io.Writer) {
-		fmt.Fprintln(w, "ID\tSTATUS\tHEALTH\tVERSION\tGROUP\tRTT_MS")
+		fmt.Fprintln(w, "ID\tSTATUS\tHEALTH\tVERSION\tGROUP\tRTT_MS\tRESERVED")
 		for _, d := range l.Items {
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", d.ID, d.Status, d.Health, orDash(d.CurrentVersion), deref(d.GroupName), deref(d.RttMs))
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", d.ID, d.Status, d.Health, orDash(d.CurrentVersion), deref(d.GroupName), deref(d.RttMs), orDash(d.ReservedReason))
 		}
+	})
+}
+
+func (c *cli) reserve(sub string, args []string) error {
+	fs := c.flags("device " + sub)
+	reason := ""
+	if sub == "reserve" {
+		fs.StringVar(&reason, "reason", "", "why the device takes no new release")
+	}
+	pos, err := parse(fs, args, "ID")
+	if err != nil {
+		return err
+	}
+	if sub == "reserve" && strings.TrimSpace(reason) == "" {
+		return errors.New("--reason is required")
+	}
+	raw, err := c.call("PATCH", "/devices/"+esc(pos[0]), map[string]string{"reserved_reason": reason}, nil)
+	if err != nil {
+		return err
+	}
+	return c.show(raw, func(w io.Writer) {
+		fmt.Fprintln(w, pos[0]+" is "+map[string]string{"reserve": "reserved", "unreserve": "no longer reserved"}[sub])
 	})
 }
 

@@ -151,10 +151,18 @@ func chooseDevices(ctx context.Context, tx pgx.Tx, r Request) ([]store.Device, e
 		if err != nil {
 			return nil, err
 		}
+		reserved := 0
 		for _, d := range all {
 			if d.RevokedAt == nil && d.EnrolledAt != nil && (r.All || d.GroupName != nil && *d.GroupName == r.Group) {
+				if d.ReservedAt != nil {
+					reserved++
+					continue
+				}
 				ids = append(ids, d.ID)
 			}
+		}
+		if len(ids) == 0 && reserved > 0 {
+			return nil, apierr.Conflict("device_reserved", "every matching device is reserved")
 		}
 		if len(ids) == 0 {
 			return nil, apierr.Conflict("no_devices", "no enrolled device matches")
@@ -176,6 +184,9 @@ func chooseDevices(ctx context.Context, tx pgx.Tx, r Request) ([]store.Device, e
 	for _, d := range devices {
 		if d.RevokedAt != nil {
 			return nil, apierr.Conflict("device_revoked", "device %s is revoked", d.ID)
+		}
+		if d.ReservedAt != nil {
+			return nil, apierr.Conflict("device_reserved", "device %s is reserved by %s: %s", d.ID, d.ReservedBy, d.ReservedReason)
 		}
 	}
 	return devices, nil

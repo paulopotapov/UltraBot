@@ -20,7 +20,7 @@ Base path `/api/v1`, JSON, unknown request fields are refused with `400 invalid_
 ## Objects
 
 Device: `id, display_name, group (string|null), profile, virtual, status, health, current_version, previous_version, installed_versions[],
-agent_version, os, kernel, arch, enrolled_at, last_seen_at, revoked_at, cert_not_after, rtt_ms (number|null)` and
+agent_version, os, kernel, arch, enrolled_at, last_seen_at, revoked_at, cert_not_after, reserved_reason, reserved_by, reserved_at, rtt_ms (number|null)` and
 - `telemetry` (`{}` until the first sample): `at, cpu_percent, mem_used_bytes, mem_limit_bytes, disk_used_bytes, disk_total_bytes, rx_bytes, tx_bytes, rx_bps, tx_bps, load1, process_count`.
   `cpu_percent`, `rx_bps`, `tx_bps` and the `cpu_percent` of a service are null when they were not measured, for example in the first sample after a start
 - `services[]`: `name, state, critical, pid, restarts, since, last_exit_code, last_exit_signal, detail, cpu_percent, rss_bytes`;
@@ -59,7 +59,10 @@ one could end between two measurements. `magnitude`: `network_delay` 1 to 5000 m
 `server_interruption` is refused while any device that is not virtual is enrolled, connected or not. Refusals: `403 not_virtual`; `409 device_offline, device_not_healthy, device_revoked, device_busy, experiment_running, no_release`.
 
 Alert: `id, rule, severity, device_id, service, deployment_id, message, since`; on the stream it also has `firing`.
-Rules: `device_offline, service_failed, crash_loop, deployment_paused, high_memory, high_rtt, quarantined_release` (a connected device runs a quarantined version).
+Rules: `device_offline, service_failed, crash_loop, deployment_paused, high_memory, high_rtt, quarantined_release` (a connected device runs a quarantined version),
+`certificate_expiry` (30 days before a certificate ends, critical in the last 7 days and after it).
+Certificates are those of the devices that are not revoked, of the server and of the device CA; for the last two `device_id` is empty.
+A device renews its certificate at its next start with a new enrollment token, within the last 30 days. `security/setup.sh --renew-server` replaces the server's.
 
 Audit: `id, at, actor, role, action, target, outcome(success|denied|refused|error), remote_ip, detail`.
 A refused device connection or download is recorded at once. Equal ones within the next hour are counted and give one more entry, "repeated N times since ..."
@@ -80,6 +83,11 @@ A refused device connection or download is recorded at once. Equal ones within t
 - `GET /reports/...`: at most 50000 rows, and at most the newest 5000 deployments. When rows are missing, the answer has the header
   `X-Report-Truncated: true` and the JSON form `"truncated": true`.
 - `GET /reports/security`: refused and denied actions, sign-ins, key and certificate state, release signature state.
+
+Reservation: `PATCH /devices/{id} {"reserved_reason": "wheel repair"}` keeps new releases away from a device, `""` ends it. A deployment to `all` or to a group leaves
+reserved devices out; naming one gives `409 device_reserved`, and so does a deployment that finds only reserved devices. A target whose device is reserved after the
+deployment was created, but before its turn, is `skipped`. What has begun on the device goes on, and a rollback still reaches it. This is a decision of the operators and not
+a safety function: commands to its services and lab experiments that install nothing work as before.
 
 ## Additions to the contract table
 

@@ -93,6 +93,13 @@ func TestUbosctl(t *testing.T) {
 	if b, _ := os.ReadFile(path("audit.csv")); !strings.Contains(string(b), "deployment.create") {
 		t.Error("the audit report is incomplete")
 	}
+	run(1, "device", "reserve", "ubot-001")
+	run(0, "device", "reserve", "ubot-001", "--reason", "wheel repair")
+	if out := run(0, "devices"); !strings.Contains(out, "wheel repair") {
+		t.Errorf("devices: %s", out)
+	}
+	run(1, "deploy", "1.1.0", "--device", "ubot-001")
+	run(0, "device", "unreserve", "ubot-001")
 	run(0, "token", "create", "--device", "ubot-009", "--out", path("enroll"))
 	if b, _ := os.ReadFile(path("enroll")); len(b) < 20 {
 		t.Error("no enrollment token")

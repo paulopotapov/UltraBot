@@ -63,6 +63,9 @@ export interface Device {
   enrolled_at?: string | null;
   revoked_at?: string | null;
   cert_not_after?: string | null;
+  reserved_reason?: string;
+  reserved_by?: string;
+  reserved_at?: string | null;
   last_seen_at: string | null;
   rtt_ms: number | null;
   telemetry: (Partial<TelemetryPoint> & { load1?: number; process_count?: number }) | null;

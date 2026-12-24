@@ -62,7 +62,9 @@ export function planWaves(count: number, canary: number, concurrency: number): n
 
 function Form({ releases, devices: known }: { releases: Release[]; devices: Device[] }) {
   // The server leaves these out of a fleet or group deployment and refuses them by name.
-  const devices = known.filter((d) => !d.revoked_at && d.enrolled_at);
+  const enrolled = known.filter((d) => !d.revoked_at && d.enrolled_at);
+  const devices = enrolled.filter((d) => !d.reserved_at);
+  const reserved = enrolled.filter((d) => d.reserved_at);
   const groups = useQuery<Items<Group>>("/groups").data?.items ?? [];
   const usable = releases.filter((r) => r.status === "available").sort((a, b) => compareVersions(b.version, a.version));
   const asked = useSearch().get("version");
@@ -184,6 +186,11 @@ function Form({ releases, devices: known }: { releases: Release[]; devices: Devi
               { key: "group", header: "Group", cell: (d) => d.group || <span className="muted">None</span>, sort: (d) => d.group || null },
             ]}
           />
+        )}
+        {reserved.length > 0 && (
+          <Notice tone="off">
+            {plural(reserved.length, "reserved device")} left out: {reserved.map((d) => `${d.id} (${d.reserved_reason})`).join(", ")}.
+          </Notice>
         )}
         {targets.length > 0 && same.length > 0 && !force && (
           <Notice tone="warn">

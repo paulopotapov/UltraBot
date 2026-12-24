@@ -4,6 +4,7 @@
 #
 #   security/setup.sh            create missing secrets
 #   security/setup.sh --check    verify files, modes, certificate chains and names; change nothing
+#   security/setup.sh --renew-server   replace the server certificate and its key
 set -euo pipefail
 umask 077
 
@@ -33,14 +34,14 @@ new_ca() { # name, common name
   echo "created $1.key and $1.crt"
 }
 
-new_server_certificate() {
-  local key="$secrets/server.key" cert="$secrets/server.crt" work
-  if [[ -s "$key" && -s "$cert" ]]; then return; fi
-  [[ ! -e "$key" && ! -e "$cert" ]] || die "only one of server.key and server.crt exists: move it away first"
-  work="$(mktemp -d)"
-  install -m 0600 /dev/null "$key"
-  openssl ecparam -name prime256v1 -genkey -noout -out "$key"
-  openssl req -new -sha256 -key "$key" -subj "/O=ultrabotOS development/CN=server" -out "$work/csr"
+# Writes both files only when they are complete, so a failure leaves the present pair in place.
+issue_server_certificate() {
+  local work
+  work="$(mktemp -d -p "$secrets")"
+  # shellcheck disable=SC2064  # the folder of this call
+  trap "rm -rf '$work'" EXIT
+  openssl ecparam -name prime256v1 -genkey -noout -out "$work/key"
+  openssl req -new -sha256 -key "$work/key" -subj "/O=ultrabotOS development/CN=server" -out "$work/csr"
   printf '%s\n' \
     "basicConstraints=critical,CA:FALSE" \
     "keyUsage=critical,digitalSignature" \
@@ -49,10 +50,33 @@ new_server_certificate() {
     "authorityKeyIdentifier=keyid" >"$work/ext"
   openssl x509 -req -sha256 -in "$work/csr" -CA "$secrets/dev-ca.crt" -CAkey "$secrets/dev-ca.key" \
     -set_serial "0x$(openssl rand -hex 16 | sed 's/^./4/')" -days "$server_days" \
-    -extfile "$work/ext" -out "$cert" 2>/dev/null
+    -extfile "$work/ext" -out "$work/crt" 2>/dev/null
+  openssl verify -CAfile "$secrets/dev-ca.crt" -purpose sslserver "$work/crt" >/dev/null || die "the new certificate is not valid"
+  private "$work/key"; public "$work/crt"
+  mv "$work/key" "$secrets/server.key"
+  mv "$work/crt" "$secrets/server.crt"
   rm -rf "$work"
-  private "$key"; public "$cert"
+  trap - EXIT
+}
+
+new_server_certificate() {
+  local key="$secrets/server.key" cert="$secrets/server.crt"
+  if [[ -s "$key" && -s "$cert" ]]; then return; fi
+  [[ ! -e "$key" && ! -e "$cert" ]] || die "only one of server.key and server.crt exists: move it away first"
+  issue_server_certificate
   echo "created server.key and server.crt"
+}
+
+# The robots trust the CA, not this certificate, so nothing changes on them.
+renew_server_certificate() {
+  local ends
+  [[ -s "$secrets/dev-ca.key" && -s "$secrets/dev-ca.crt" ]] || die "dev-ca is missing: run security/setup.sh first"
+  openssl x509 -in "$secrets/dev-ca.crt" -noout -checkend $((server_days * 86400)) >/dev/null ||
+    echo "note: dev-ca.crt ends before the new certificate, on $(openssl x509 -in "$secrets/dev-ca.crt" -noout -enddate | cut -d= -f2)"
+  issue_server_certificate
+  ends="$(openssl x509 -in "$secrets/server.crt" -noout -enddate | cut -d= -f2)"
+  echo "server.crt is new and ends on $ends"
+  echo "The server reads it at its next start: scripts/compose.sh up -d --force-recreate --no-deps server"
 }
 
 new_password() { # file
@@ -95,7 +119,7 @@ check() {
     openssl x509 -in "$secrets/server.crt" -noout -checkhost "$file" | grep -q 'does match' || bad "server.crt lacks $file"
   done
   openssl x509 -in "$secrets/server.crt" -noout -checkip 127.0.0.1 | grep -q 'does match' || bad "server.crt lacks 127.0.0.1"
-  openssl x509 -in "$secrets/server.crt" -noout -checkend 86400 >/dev/null || bad "server.crt expires within a day"
+  openssl x509 -in "$secrets/server.crt" -noout -checkend 86400 >/dev/null || bad "server.crt expires within a day: run security/setup.sh --renew-server"
   for file in "$secrets"/trusted-keys/*.pub; do
     [[ -s "$file" ]] || { bad "no trusted key"; continue; }
     key_id="$(base64 -d <"$file" | sha256sum | cut -c1-16)"
@@ -112,6 +136,7 @@ check() {
 command -v openssl >/dev/null || die "openssl is required"
 case "${1:-}" in
   --check) check ;;
+  --renew-server) renew_server_certificate ;;
   "")
     mkdir -p "$secrets"
     chmod 0700 "$secrets"

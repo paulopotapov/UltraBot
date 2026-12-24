@@ -62,12 +62,13 @@ func (a *API) updateDevice(w http.ResponseWriter, r *request) error {
 	}
 	var in struct {
 		DisplayName *string `json:"display_name"`
-		Group       *string `json:"group"` // "" removes the device from its group
+		Group       *string `json:"group"`           // "" removes the device from its group
+		Reserve     *string `json:"reserved_reason"` // "" ends the reservation
 	}
 	if err := decode(r, &in, false); err != nil {
 		return err
 	}
-	if in.DisplayName == nil && in.Group == nil {
+	if in.DisplayName == nil && in.Group == nil && in.Reserve == nil {
 		return apierr.Field("nothing to change")
 	}
 	var name *string
@@ -86,9 +87,23 @@ func (a *API) updateDevice(w http.ResponseWriter, r *request) error {
 		}
 		r.detail = strings.TrimSpace(r.detail + " group " + *in.Group)
 	}
+	if in.Reserve != nil {
+		v := strings.TrimSpace(*in.Reserve)
+		if len(v) > 200 || v != store.Clean(v, 200) || strings.ContainsAny(v, "\n\t") {
+			return apierr.Field("reserved_reason must have at most 200 printable characters")
+		}
+		if in.Reserve = &v; v == "" {
+			r.detail = strings.TrimSpace(r.detail + " reservation ended")
+		} else {
+			r.detail = strings.TrimSpace(r.detail + " reserved: " + v)
+		}
+	}
 	// Only the given fields: another change may be on its way at the same time.
 	if _, err := a.Store.Exec(r.Context(), `UPDATE devices SET display_name=COALESCE($2,display_name),
-		group_name=CASE WHEN $3::text IS NULL THEN group_name ELSE NULLIF($3,'') END WHERE id=$1`, d.ID, name, in.Group); err != nil {
+		group_name=CASE WHEN $3::text IS NULL THEN group_name ELSE NULLIF($3,'') END,
+		reserved_reason=COALESCE($4,reserved_reason), reserved_by=CASE WHEN $4::text IS NULL THEN reserved_by WHEN $4='' THEN '' ELSE $5 END,
+		reserved_at=CASE WHEN $4::text IS NULL THEN reserved_at WHEN $4='' THEN NULL ELSE COALESCE(reserved_at,now()) END
+		WHERE id=$1`, d.ID, name, in.Group, in.Reserve, r.user.username); err != nil {
 		return err
 	}
 	a.Hub.PublishDevice(r.Context(), d.ID)

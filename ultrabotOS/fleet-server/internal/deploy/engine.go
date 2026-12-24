@@ -509,6 +509,9 @@ func (c *change) start(ctx context.Context, dev *store.Device, t *store.Target) 
 	if dev.RevokedAt != nil {
 		return false, c.save(ctx, t, "skipped", "the device is revoked")
 	}
+	if dev.ReservedAt != nil { // since the deployment was created
+		return false, c.save(ctx, t, "skipped", "the device is reserved: "+dev.ReservedReason)
+	}
 	if dev.Status != "online" {
 		wait := time.Duration(d.Config.OfflineWaitMS) * time.Millisecond
 		if t.WaitingSince == nil {

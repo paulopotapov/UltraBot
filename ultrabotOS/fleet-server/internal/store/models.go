@@ -44,6 +44,9 @@ type Device struct {
 	RevokedAt         *time.Time      `json:"revoked_at"`
 	CertSerial        string          `json:"-"`
 	CertNotAfter      *time.Time      `json:"cert_not_after"`
+	ReservedReason    string          `json:"reserved_reason"`
+	ReservedBy        string          `json:"reserved_by"`
+	ReservedAt        *time.Time      `json:"reserved_at"`
 	RttMs             *float64        `json:"rtt_ms"`
 	Telemetry         json.RawMessage `json:"telemetry"`
 	Services          []Service       `json:"services"`

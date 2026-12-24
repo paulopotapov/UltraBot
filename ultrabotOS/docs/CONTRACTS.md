@@ -92,7 +92,7 @@ events, audit and commands. Session: `POST /auth/login {username,password}` sets
 | POST /auth/login, /auth/token, /auth/logout; GET /auth/me | - | login is rate limited |
 | GET /overview | viewer | counts, versions, active deployments, recent incidents, 24 h availability |
 | GET /devices, /devices/{id} | viewer | device: `id, display_name, group, profile, virtual, status(online/offline/never), health(healthy/degraded/failed/unknown), current_version, previous_version, agent_version, last_seen_at, rtt_ms, telemetry{}, services[], simulated[]` |
-| PATCH /devices/{id} | operator | `{display_name?, group?}` |
+| PATCH /devices/{id} | operator | `{display_name?, group?, reserved_reason?}`; a reserved device takes no new release |
 | GET /devices/{id}/telemetry?range=15m | viewer | `{points:[{at,cpu_percent,mem_used_bytes,mem_limit_bytes,disk_used_bytes,disk_total_bytes,rx_bps,tx_bps,rtt_ms}]}` |
 | GET /devices/{id}/events | viewer | also `/events?device=&kind=&severity=` fleet-wide |
 | POST /devices/{id}/services/{name}/{start,stop,restart} | operator | 202 `{command}` |

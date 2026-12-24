@@ -8,6 +8,14 @@ import { useCan, useSession } from "../lib/session";
 import { StatusIcon, type Tone } from "./Status";
 
 /** The dashed outline is the drawing convention for a part that is not physically there. */
+export function ReservedTag({ reason }: { reason?: string }) {
+  return (
+    <span className="tag" title={reason ? `No new release: ${reason}` : undefined}>
+      Reserved
+    </span>
+  );
+}
+
 export function VirtualTag() {
   return (
     <span className="tag tag-virtual" title="This robot is software only. No physical UltraBot is attached.">

@@ -69,6 +69,8 @@ development certificate. `operator` and `viewer` have their own password files.
 | Run the reliability experiments | `scripts/run-experiments.sh --repeat 3` |
 | Test larger fleets | `scripts/scale-test.sh 10 20 40` |
 | Store the measured results | `scripts/collect-results.sh` |
+| Keep new releases away from one robot | `scripts/ubosctl.sh device reserve ubot-003 --reason "wheel repair"` |
+| Renew the server certificate | `security/setup.sh --renew-server` |
 | Stop, reset, remove everything | `scripts/down.sh`, `scripts/reset.sh --yes`, `scripts/destroy.sh --yes --secrets` |
 
 ## How an update works

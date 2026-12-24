@@ -37,13 +37,21 @@ type Config struct {
 	RTTMs        float64
 	CrashCount   int
 	CrashSeconds int
+	// A certificate that ends within CertWarning raises an alert, one that ends within CertCritical a critical one.
+	CertWarning, CertCritical time.Duration
+	Certificates              []Certificate // of the server itself
+}
+
+type Certificate struct {
+	Name     string
+	NotAfter time.Time
 }
 
 func DefaultConfig() Config {
-	return Config{Tick: 2 * time.Second, MemoryShare: 0.9, RTTMs: 250, CrashCount: 3, CrashSeconds: 60}
+	return Config{Tick: 2 * time.Second, MemoryShare: 0.9, RTTMs: 250, CrashCount: 3, CrashSeconds: 60, CertWarning: 30 * 24 * time.Hour, CertCritical: 7 * 24 * time.Hour}
 }
 
-var rules = []string{"device_offline", "service_failed", "crash_loop", "deployment_paused", "high_memory", "high_rtt", "quarantined_release"}
+var rules = []string{"device_offline", "service_failed", "crash_loop", "deployment_paused", "high_memory", "high_rtt", "quarantined_release", "certificate_expiry"}
 
 type Engine struct {
 	st     *store.Store
@@ -99,6 +107,22 @@ func (e *Engine) Evaluate(ctx context.Context) error {
 		}
 		next[a.ID] = a
 	}
+	certificate := func(name, device, subject string, end time.Time) {
+		if end.Sub(now) >= e.cfg.CertWarning {
+			return
+		}
+		a := Alert{Rule: "certificate_expiry", Severity: "warning", DeviceID: device, Message: fmt.Sprintf("the certificate of %s ends on %s", name, end.UTC().Format(time.DateOnly))}
+		if end.Sub(now) < e.cfg.CertCritical {
+			a.Severity = "critical"
+		}
+		if !end.After(now) {
+			a.Message = fmt.Sprintf("the certificate of %s ended on %s", name, end.UTC().Format(time.DateOnly))
+		}
+		add(a, subject)
+	}
+	for _, c := range e.cfg.Certificates {
+		certificate(c.Name, "", "/"+c.Name, c.NotAfter) // no device has such an id
+	}
 	devices, err := store.ListDevices(ctx, e.st)
 	if err != nil {
 		return err
@@ -106,6 +130,9 @@ func (e *Engine) Evaluate(ctx context.Context) error {
 	for _, d := range devices {
 		if d.RevokedAt != nil {
 			continue
+		}
+		if d.CertNotAfter != nil {
+			certificate(d.ID, d.ID, d.ID, *d.CertNotAfter)
 		}
 		if d.Status == "offline" {
 			a := Alert{Rule: "device_offline", Severity: "critical", DeviceID: d.ID, Message: d.ID + " is offline"}

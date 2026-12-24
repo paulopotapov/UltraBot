@@ -5,7 +5,7 @@ import { bytes, ms, percent } from "../lib/format";
 import { Link } from "../lib/router";
 import { DataTable, type Column } from "./DataTable";
 import { State } from "./Status";
-import { Time, Unknown, Val, Version, VirtualTag } from "./bits";
+import { ReservedTag, Time, Unknown, Val, Version, VirtualTag } from "./bits";
 
 const HEALTH = ["failed", "degraded", "unknown", "healthy"];
 const STATUS = ["offline", "never", "online"];
@@ -13,7 +13,7 @@ const STATUS = ["offline", "never", "online"];
 export function DeviceName({ d }: { d: Device }) {
   return (
     <span className="device-name">
-      <Link to={`/devices/${encodeURIComponent(d.id)}`}>{d.id}</Link> {d.virtual && <VirtualTag />}
+      <Link to={`/devices/${encodeURIComponent(d.id)}`}>{d.id}</Link> {d.virtual && <VirtualTag />} {d.reserved_at && <ReservedTag reason={d.reserved_reason} />}
       {d.display_name && d.display_name !== d.id && <span className="muted">{d.display_name}</span>}
     </span>
   );

@@ -7,31 +7,45 @@ import { commandKind, ms, num, words } from "../lib/format";
 import { useParam } from "../lib/router";
 import { useCan } from "../lib/session";
 import { DataTable } from "../ui/DataTable";
-import { Dialog } from "../ui/Dialog";
+import { ConfirmDialog, Dialog } from "../ui/Dialog";
 import { EventTable } from "../ui/EventTable";
 import { ServiceTable } from "../ui/ServiceTable";
 import { State } from "../ui/Status";
 import { RANGE_OPTIONS, RANGES, TelemetryCharts } from "../ui/Telemetry";
-import { Button, ErrorNotice, Facts, Field, Loaded, Notice, PageHead, RoleNote, Section, Select, SimulatedTag, Time, Unknown, useAction, Val, Version, VirtualTag } from "../ui/bits";
+import { Button, ErrorNotice, Facts, Field, Loaded, Notice, PageHead, ReservedTag, RoleNote, Section, Select, SimulatedTag, Time, Unknown, useAction, Val, Version, VirtualTag } from "../ui/bits";
 
 export function DevicePage({ id }: { id: string }) {
   const q = useQuery<Device>(`/devices/${encodeURIComponent(id)}`);
   const [edit, setEdit] = useState(false);
+  const [reserve, setReserve] = useState(false);
   const can = useCan("operator");
   const d = q.data;
   return (
     <>
       <PageHead
         title={id}
-        tags={d?.virtual && <VirtualTag />}
+        tags={
+          <>
+            {d?.virtual && <VirtualTag />} {d?.reserved_at && <ReservedTag reason={d.reserved_reason} />}
+          </>
+        }
         lead={d && d.display_name && d.display_name !== d.id ? d.display_name : undefined}
-        tools={can && d && <Button onClick={() => setEdit(true)}>Edit name and group</Button>}
+        tools={
+          can &&
+          d && (
+            <>
+              <Button onClick={() => setReserve(true)}>{d.reserved_at ? "End reservation" : "Reserve"}</Button>
+              <Button onClick={() => setEdit(true)}>Edit name and group</Button>
+            </>
+          )
+        }
       />
-      <RoleNote need="operator" to="rename this device and control its services" />
+      <RoleNote need="operator" to="rename or reserve this device and control its services" />
       <Loaded query={q} what="this device">
         {(device) => <Body device={device} />}
       </Loaded>
       {edit && d && <Edit device={d} onClose={() => setEdit(false)} />}
+      {reserve && d && <Reserve device={d} onClose={() => setReserve(false)} />}
     </>
   );
 }
@@ -49,6 +63,11 @@ function Body({ device: d }: { device: Device }) {
       {d.revoked_at && (
         <Notice tone="bad" title="This device's certificate is revoked">
           Since <Time at={d.revoked_at} />. The server refuses its connections and commands until it is enrolled again.
+        </Notice>
+      )}
+      {d.reserved_at && (
+        <Notice tone="off" title="This device is reserved">
+          {d.reserved_reason}. Reserved by {d.reserved_by}, <Time at={d.reserved_at} />. It takes no new release. Its services can still be controlled.
         </Notice>
       )}
       {d.status === "offline" && (
@@ -154,6 +173,53 @@ function CommandTable({ rows }: { rows: Command[] }) {
         { key: "done", header: "Finished", cell: (c) => (c.finished_at ? <Time at={c.finished_at} /> : <Unknown>Not finished</Unknown>) },
       ]}
     />
+  );
+}
+
+/** One dialog keeps its question while the device changes behind it. */
+function Reserve({ device, onClose }: { device: Device; onClose: () => void }) {
+  const [reserved] = useState(Boolean(device.reserved_at));
+  const [reason, setReason] = useState("");
+  const act = useAction();
+  const save = async (text: string) => {
+    const path = `/devices/${encodeURIComponent(device.id)}`;
+    const next = await request<Device>("PATCH", path, { reserved_reason: text });
+    patch(path, (old) => ({ ...(old as Device), ...next }));
+    await refetch("/devices");
+  };
+  if (reserved) {
+    return (
+      <ConfirmDialog title={`End the reservation of ${device.id}?`} action="End reservation" busyLabel="Saving" danger={false} onConfirm={() => save("")} onClose={onClose}>
+        <p>Deployments to its group or to the whole fleet include it again. Nothing is installed now.</p>
+      </ConfirmDialog>
+    );
+  }
+  return (
+    <Dialog title={`Reserve ${device.id}`} onClose={() => !act.busy && onClose()}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act.run(() => save(reason.trim())).then((ok) => ok && onClose());
+        }}
+      >
+        <p>
+          A reserved device takes no new release. An update that has already begun on it goes on, and it can still be returned to its previous version. This is not a safety
+          function: its services can still be stopped and restarted.
+        </p>
+        <Field label="Reason" hint="For example: in use on ward 3, or wheel repair.">
+          {(ids) => <input {...ids} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} pattern=".*\S.*" required />}
+        </Field>
+        {act.error !== null && <ErrorNotice error={act.error} title="Not saved" />}
+        <div className="dialog-actions">
+          <Button onClick={onClose} disabled={act.busy}>
+            Cancel
+          </Button>
+          <Button kind="primary" type="submit" busy={act.busy}>
+            {act.busy ? "Saving" : "Reserve"}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 

@@ -79,3 +79,14 @@ tests:
           - exp_labels: {kind: service.failed, severity: critical}
             exp_annotations: {summary: A device service used up its restart budget}
       - {eval_time: 900s, alertname: ServiceFailed, exp_alerts: []}
+  - interval: 15s
+    input_series:
+      - {series: 'ubos_alerts_firing{rule="certificate_expiry"}', values: "0x3 2x10"}
+      - {series: 'ubos_alerts_firing{rule="high_rtt"}', values: "1x14"}
+    alert_rule_test:
+      - {eval_time: 30s, alertname: CertificateEndsSoon, exp_alerts: []}
+      - eval_time: 90s
+        alertname: CertificateEndsSoon
+        exp_alerts:
+          - exp_labels: {rule: certificate_expiry, severity: warning}
+            exp_annotations: {summary: 2 certificates end within 30 days or have ended. The dashboard names them}
