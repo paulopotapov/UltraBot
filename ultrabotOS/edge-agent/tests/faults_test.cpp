@@ -38,7 +38,7 @@ class FaultTest : public ::testing::Test {
         FaultOptions{.is_virtual = is_virtual,
                      .netfault = netfault,
                      .stress = std::string(UBOS_TEST_BIN_DIR) + "/ubos-stress",
-                     .interface = "eth0",
+                     .interface = "lo",  // exists on every machine
                      .identity = std::nullopt},
         *device->supervisor, *device->store,
         [this](pb::DeviceEvent event) { device->outbox->add(std::move(event)); });
