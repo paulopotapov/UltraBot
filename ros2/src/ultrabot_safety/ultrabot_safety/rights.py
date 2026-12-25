@@ -37,8 +37,15 @@ PROCESSES = {
     # Without hardware. On a robot these rights must not exist: they include breaking the devices
     # and pressing the button from a distance
     'virtual_robot': Process(
-        'somanet_driver', (*DRIVER_TOPICS, 'joint_states', 'scan', 'imu', 'sim/ground_truth'),
+        'somanet_driver', (*DRIVER_TOPICS, 'joint_states', 'scan', 'imu', 'sim/ground_truth',
+                           'gazebo/left_wheel_velocity', 'gazebo/right_wheel_velocity'),
         serves=('sensors/*', 'simulation/*', 'sim/inject_fault'), simulation=True),
+    'gazebo_bridge': Process(
+        'gazebo_bridge', ('gazebo/joint_states', 'gazebo/scan', 'gazebo/imu', 'gazebo/odometry'),
+        simulation=True),
+    # Where each part of the robot is. Its numbers are assumptions, so it is not for a robot yet
+    'description': Process(
+        'robot_state_publisher', ('robot_description', 'tf', 'tf_static'), simulation=True),
     'virtual_operator': Process(
         'operator', OPERATOR_TOPICS, serves=('operator/reset', 'operator/hold_button'), simulation=True),
     'simulation_panel': Process(

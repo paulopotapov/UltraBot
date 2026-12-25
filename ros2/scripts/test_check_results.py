@@ -18,6 +18,11 @@ class TestJudge(unittest.TestCase):
     def judge(self, *tests, expected=None):
         return check_results.judge(list(tests), KNOWN, {'arm': len(tests)} if expected is None else expected)
 
+    def test_expected_number_can_differ_between_versions(self):
+        text = '# comment\narm 3\nleg 2 jazzy\nleg 1 humble\n'
+        self.assertEqual(check_results.read_expected(text, 'jazzy'), {'arm': 3, 'leg': 2})
+        self.assertEqual(check_results.read_expected(text, 'humble'), {'arm': 3, 'leg': 1})
+
     def test_known_failure_is_expected_and_not_counted_as_passed(self):
         judged, problems = self.judge(FAR, NEAR)
         self.assertEqual(problems, [])

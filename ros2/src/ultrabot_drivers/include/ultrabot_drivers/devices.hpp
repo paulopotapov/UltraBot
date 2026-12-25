@@ -25,6 +25,7 @@ struct WheelReading
 {
   double left_angle{0.0}, right_angle{0.0};
   double left_speed{0.0}, right_speed{0.0};
+  double age{0.0};  // seconds since it was measured
 };
 
 struct RangeScan
@@ -34,12 +35,14 @@ struct RangeScan
   double range_min{0.0};
   double range_max{0.0};
   std::vector<float> ranges;  // infinity where nothing was hit
+  double age{0.0};
 };
 
 struct InertialReading
 {
   double yaw_rate{0.0};
   double forward_acceleration{0.0};
+  double age{0.0};
 };
 
 /// read() returns false when the device has no new, valid data. Callers must not reuse the last value.

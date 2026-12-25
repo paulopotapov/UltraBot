@@ -56,7 +56,7 @@ With the real nodes and with keys, on Jazzy and Humble, in `ultrabot_bringup`:
 | A lost sensor is silent and comes back | `test_a_lost_sensor_is_silent_and_comes_back` |
 | A stuck wheel turns it | `test_a_stuck_wheel_turns_the_robot` |
 | A drive that does not start ends everything | `test_a_drive_that_does_not_start_ends_everything` |
-| The EtherCAT library is not in the program | `test_no_ethercat_in_the_virtual_robot` |
+| The EtherCAT library is not in the program | `test_no_ethercat_in_the_simulated_robots` |
 
 `ultrabot_drivers` tests each device on its own, `frozen_encoder` included.
 
@@ -71,7 +71,7 @@ With the real nodes and with keys, on Jazzy and Humble, in `ultrabot_bringup`:
 | Whether the robot has a scanner or an inertial sensor at all, and which | **Unknown** |
 | The room of 6 m by 4 m | Invented |
 
-There is no weight, slip, slope, battery or collision here: the robot goes through a wall. The wheels
-always turn the way the driver asks, so this says nothing about the wheel polarity (B11).
+There is no weight, slip, slope, battery or collision here: the robot goes through a wall. Gazebo has
+walls and weight ([simulation.md](simulation.md)). The wheels always turn the way the driver asks, so this says nothing about the wheel polarity (B11).
 
 `SensorNode` was written for this phase and has only run on virtual devices.

@@ -33,10 +33,10 @@ def read_known(text):
     return known
 
 
-def read_expected(text):
-    """Return {package: number of tests}."""
+def read_expected(text, distro):
+    """Return {package: number of tests}. A line can be for one version: `package number distro`."""
     rows = [line.split() for line in text.splitlines() if line and not line.startswith('#')]
-    return {package: int(number) for package, number in rows}
+    return {package: int(number) for package, number, *only in rows if not only or only == [distro]}
 
 
 def is_known(messages, expected):
@@ -142,7 +142,7 @@ def report(title, judged, problems, linters, excluded):
 def main():
     build, target = sys.argv[1:]
     known = read_known((HERE / 'known-failures.txt').read_text())
-    expected = read_expected((HERE / 'expected-tests.txt').read_text())
+    expected = read_expected((HERE / 'expected-tests.txt').read_text(), os.environ.get('ROS_DISTRO'))
     excluded = [tuple(part.strip() for part in line.split('|', 1))
                 for line in (HERE / 'excluded-tests.txt').read_text().splitlines()
                 if line and not line.startswith('#')]

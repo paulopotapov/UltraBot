@@ -22,7 +22,7 @@ struct Range : ultrabot::RangeSensor
 {
   bool read(ultrabot::RangeScan & scan) override
   {
-    scan = {-1.0, 0.5, 0.1, 9.0, {1.0F, 2.0F, 3.0F}};
+    scan = {-1.0, 0.5, 0.1, 9.0, {1.0F, 2.0F, 3.0F}, 5.0};
     return ready;
   }
   bool ready{true};
@@ -76,6 +76,10 @@ TEST(SensorNode, PublishesReadingsAndIsSilentWithoutThem)
     EXPECT_EQ(joints.velocity[0], 3.0);
     EXPECT_FLOAT_EQ(scan.angle_max, 0.0F);
     EXPECT_EQ(scan.ranges.size(), 3U);
+    // The stamp says when it was measured, not when it was sent
+    const double age = (reader->now() - rclcpp::Time(scan.header.stamp)).seconds();
+    EXPECT_GE(age, 5.0);
+    EXPECT_LT(age, 16.0);
     EXPECT_EQ(imu.angular_velocity.z, 0.3);
     EXPECT_EQ(imu.orientation_covariance[0], -1.0);
 

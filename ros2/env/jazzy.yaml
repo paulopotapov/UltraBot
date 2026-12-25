@@ -6,7 +6,12 @@ dependencies:
   - cmake
   - colcon-common-extensions
   - compilers
+  - libegl
+  - libgl
+  - libglx
+  - libopengl
   - make
+  - mesalib
   - ninja
   - openssl
   - pkg-config
@@ -20,9 +25,13 @@ dependencies:
   - ros-jazzy-joy
   - ros-jazzy-launch-testing-ament-cmake
   - ros-jazzy-rmw-cyclonedds-cpp
+  - ros-jazzy-robot-state-publisher
   - ros-jazzy-ros-base
+  - ros-jazzy-ros-gz-bridge
+  - ros-jazzy-ros-gz-sim
   - ros-jazzy-sros2
   - ros-jazzy-tf2-geometry-msgs
   - ros-jazzy-vision-msgs
+  - ros-jazzy-xacro
   - rosdep
   - yaml-cpp

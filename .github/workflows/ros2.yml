@@ -20,7 +20,7 @@ jobs:
   # The exact packages of ros2/env/*.lock: the same result today and next year.
   pinned:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -39,7 +39,7 @@ jobs:
   # The official Ubuntu packages, whatever their version is today: what a robot would install.
   official:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -56,7 +56,7 @@ jobs:
       - run: ros2/scripts/prepare.sh
       - run: |
           # Its server refuses connections when it is busy
-          for wait in 15 60 120 0; do
+          for wait in 15 60 120 240 300 300 0; do
             rosdep update && break
             [ "$wait" != 0 ] || exit 1
             sleep "$wait"
