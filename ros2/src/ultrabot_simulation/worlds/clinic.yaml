@@ -1,6 +1,9 @@
 # An invented small clinic: a corridor, two rooms and a ward. Not a copy of a real place. Metres.
 # Both the Gazebo world and the walls of the virtual lidar are made from this file.
 start: [1.0, 3.2, 0.0]        # x, y, yaw of the robot
+# A way past every room, for `ros2 run ultrabot_simulation tour`
+tour: [[2.2, 3.2], [2.2, 1.2], [2.2, 3.2], [4.0, 3.2], [4.0, 5.2], [4.0, 3.2], [6.2, 3.2], [6.2, 1.2],
+       [6.2, 3.2]]
 wall_height: 1.0
 wall_thickness: 0.1
 walls:                        # x1, y1, x2, y2

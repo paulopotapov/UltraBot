@@ -26,9 +26,11 @@ ros2 topic pub -r 20 /cmd_vel_auto geometry_msgs/msg/Twist '{linear: {x: 0.1}}'
 | --- | --- |
 | `world` | `clinic`, or `corridor` with four rooms, a table above the scanner and a box below it |
 | `simulator` | `gazebo`, or `virtual`: the light simulation, where the robot goes through walls |
+| `driver_tf` | `true`, or `false` when another node says where the robot is |
 | `keystore`, `drive_fault_at_start` | As in [hardware.md](hardware.md). `/sim/inject_fault` works in both |
 
-A building is one file in `ultrabot_simulation/worlds`. Both simulators read it. Gazebo Harmonic has
+A building is one file in `ultrabot_simulation/worlds`. Both simulators read it, and so does
+`ros2 run ultrabot_simulation tour --world NAME`, which drives past every room. Gazebo Harmonic has
 no official packages for Humble, so there only `virtual` runs.
 
 Keys protect the ROS 2 side. Gazebo has its own network, `gz-transport`, without protection: run it on
@@ -85,4 +87,5 @@ still. One run in each simulator, in `clinic`:
 The cause is B5 in [blockers.md](blockers.md): the odometry lets a wheel change its speed by only
 0.045 m/s², and the wheels of a curve start and stop at different speeds. On a straight line from
 standstill to standstill the error cancels out. The angles of the wheels themselves were
-within 0.05 rad of the true direction, so localisation should use those. That belongs to phase 5. Nothing in agv-platform was changed.
+within 0.05 rad of the true direction, so [localisation](localization.md) uses those.
+Nothing in agv-platform was changed.

@@ -40,9 +40,11 @@ What it does not name is refused.
 
 ### Without hardware
 
-`make_keystore DIRECTORY --simulation` adds five processes: `virtual_robot`, `virtual_operator`,
-`simulation_panel`, `gazebo_bridge` and `description`. They can break devices and hold the button from
-a distance, so a keystore for a robot never gets them, and `preflight` refuses one that has them.
+`make_keystore DIRECTORY --simulation` adds eleven processes. Five run the simulated robot:
+`virtual_robot`, `virtual_operator`, `simulation_panel`, `gazebo_bridge` and `description`. They can
+break devices and hold the button from a distance. Six find out where it is ([localization.md](localization.md)):
+`odometry`, `slam`, `map_server`, `amcl`, `localization_manager` and `map_saver`. Those cannot move, hold or
+release the robot. A keystore for a robot never gets any of them, and `preflight` refuses one that has them.
 
 ## Use
 
