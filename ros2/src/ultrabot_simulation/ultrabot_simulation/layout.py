@@ -9,7 +9,11 @@ from ament_index_python.packages import get_package_share_directory
 def load(name):
     path = os.path.join(get_package_share_directory('ultrabot_simulation'), 'worlds', f'{name}.yaml')
     with open(path) as file:
-        return yaml.safe_load(file)
+        layout = yaml.safe_load(file)
+    if 'like' in layout:  # another building with more in it
+        other = load(layout['like'])
+        return {**other, 'boxes': {**other['boxes'], **layout['more_boxes']}}
+    return layout
 
 
 def _box_of(numbers):

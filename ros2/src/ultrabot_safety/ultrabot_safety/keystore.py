@@ -59,6 +59,8 @@ def policy(simulation=False):
             # Its own parameters and lifecycle: it offers them, and nobody has the right to call them
             + _group('service', 'reply', {f'{node}/*', *process.serves})
             + _group('service', 'request', process.calls)
+            + _group('action', 'execute', process.acts)
+            + _group('action', 'call', process.asks)
             + '</profile></profiles></enclave>')
     parts.append('</enclaves></policy>\n')
     return ''.join(parts)

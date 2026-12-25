@@ -6,7 +6,9 @@ ultrabot_safety 83
 ultrabot_drivers 21
 ultrabot_bringup 11
 ultrabot_description 3
-ultrabot_simulation 30 jazzy
-ultrabot_simulation 18 humble
+ultrabot_simulation 31 jazzy
+ultrabot_simulation 19 humble
 ultrabot_localization 12 jazzy
 ultrabot_localization 10 humble
+ultrabot_navigation 25 jazzy
+ultrabot_navigation 17 humble

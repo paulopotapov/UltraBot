@@ -3,8 +3,8 @@
 Compiles agv-platform without changing its repository, runs its tests, puts keys and rights around
 its safety chain ([docs/security.md](docs/security.md)), and runs that chain without hardware
 ([docs/hardware.md](docs/hardware.md)), also in Gazebo ([docs/simulation.md](docs/simulation.md)), where the robot
-makes maps and finds itself on them ([docs/localization.md](docs/localization.md)). No navigation, no
-missions. For development only. It is **not** approved for a robot: read
+makes maps, finds itself on them ([docs/localization.md](docs/localization.md)) and drives to a place
+([docs/navigation.md](docs/navigation.md)). No missions. For development only. It is **not** approved for a robot: read
 [docs/blockers.md](docs/blockers.md).
 
 ## Build and test
@@ -33,6 +33,7 @@ After the build, in a shell with ROS 2 and `ros2/ws/<version>/install/local_setu
 ```bash
 ros2 launch ultrabot_simulation simulation.launch.py gui:=true   # Gazebo, on Jazzy
 ros2 launch ultrabot_localization localization.launch.py         # the same, and it knows where it is
+ros2 launch ultrabot_navigation navigation.launch.py             # the same, and it drives by itself
 ros2 launch ultrabot_bringup virtual_robot.launch.py             # or without a simulator
 ros2 service call /operator/reset std_srvs/srv/Trigger        # it starts stopped
 ros2 topic pub -r 20 /cmd_vel_auto geometry_msgs/msg/Twist '{linear: {x: 0.1}}'
@@ -55,6 +56,7 @@ ros2 topic pub -r 20 /cmd_vel_auto geometry_msgs/msg/Twist '{linear: {x: 0.1}}'
 | `src/ultrabot_description` | The model of the robot. Each number says where it comes from |
 | `src/ultrabot_simulation` | Two invented buildings, and the robot in them, in Gazebo or without it |
 | `src/ultrabot_localization` | Odometry from the wheels, making maps with slam_toolbox, and finding the robot on one |
+| `src/ultrabot_navigation` | Nav2, and the one process that hands its speeds to the arbitrator |
 | `known-failures.txt` | Tests of agv-platform that fail, and the exact messages. [docs/investigations.md](docs/investigations.md) explains them |
 | `excluded-tests.txt` | What does not run, and why |
 | `expected-tests.txt` | How many tests each package must run |

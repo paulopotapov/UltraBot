@@ -24,7 +24,7 @@ ros2 topic pub -r 20 /cmd_vel_auto geometry_msgs/msg/Twist '{linear: {x: 0.1}}'
 
 | Argument | Values |
 | --- | --- |
-| `world` | `clinic`, or `corridor` with four rooms, a table above the scanner and a box below it |
+| `world` | `clinic`, `corridor` with four rooms, a table above the scanner and a box below it, or `clinic_changed` with a trolley and a closed door |
 | `simulator` | `gazebo`, or `virtual`: the light simulation, where the robot goes through walls |
 | `driver_tf` | `true`, or `false` when another node says where the robot is |
 | `keystore`, `drive_fault_at_start` | As in [hardware.md](hardware.md). `/sim/inject_fault` works in both |
@@ -71,8 +71,8 @@ To replace an assumption, measure it, change its value and its source together, 
 | Without Gazebo, the drive does not start and the program ends with status 1 | `test_without_gazebo_the_drive_does_not_start` |
 | A flat scanner misses the table top and the low box | `test_a_flat_lidar_sees_only_what_is_at_its_height` |
 
-Nothing in the robot reacts to a wall yet: in Gazebo it pushes against it with turning wheels.
-Avoiding obstacles comes with navigation, and is not a safety function.
+Here nothing in the robot reacts to a wall: in Gazebo it pushes against it with turning wheels.
+Only [navigation](navigation.md) avoids obstacles, and it is not a safety function.
 
 ## Finding: the odometry of agv-platform gets the direction wrong in curves
 
