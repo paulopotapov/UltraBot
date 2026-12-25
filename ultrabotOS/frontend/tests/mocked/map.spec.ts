@@ -1,6 +1,7 @@
 import * as data from "./data";
 import { SAMPLES, open, prepare, segment } from "../../src/map/plan";
-import { Simulation, near } from "../../src/map/simulation";
+import { CELL, FREE, OCCUPIED, Occupancy } from "../../src/map/occupancy";
+import { Simulation, near, spread } from "../../src/map/simulation";
 import { expect, test } from "./mock";
 
 // Drawing in software is slow, so the map gets more time than other pages.
@@ -12,7 +13,7 @@ test("the map follows the state that the server reports", async ({ page, mock })
   await expect(page.locator(".map-canvas")).toBeVisible({ timeout: 60_000 });
   const robots = page.getByRole("region", { name: "Robots" });
   await expect(robots.getByRole("listitem")).toHaveCount(data.devices().length);
-  await expect(page.getByText("Positions and lamps are simulated in this browser, and the floor plan is")).toBeVisible();
+  await expect(page.getByText("Positions, laser, odometry and lamps are simulated in this browser, and the floor plan is")).toBeVisible();
 
   // Failed navigation, and offline: both stand still.
   await robots.getByRole("button", { name: /ubot-004/ }).click();
@@ -64,6 +65,32 @@ test("without 3D the list of robots still works", async ({ page, mock }) => {
   await expect(page.getByRole("alert")).toContainText("could not start the 3D view");
   await page.getByRole("button", { name: /ubot-002/ }).click();
   await expect(page.getByRole("heading", { name: "ubot-002" })).toBeVisible();
+});
+
+test("the scanner fills the grid, and odometry drifts away from the true place", () => {
+  const { plan } = SAMPLES[0] as (typeof SAMPLES)[number];
+  const simulation = new Simulation(plan, [{ id: "a", running: true, tone: "good" }]);
+  const { floor } = simulation;
+  const grid = new Occupancy(floor);
+  const at = (x: number, z: number) => grid.cells[(Math.floor(z / CELL) * grid.columns + Math.floor(x / CELL)) * 4];
+  const robot = simulation.robots[0];
+  if (!robot) throw new Error("no robot");
+  grid.sweep(robot, 720, 0);
+  expect(at(robot.x, robot.z)).toBe(FREE);
+  expect(at(0.1, 0.1)).toBe(0);
+  expect(grid.occupied().length).toBeGreaterThan(20);
+  // Every occupied cell is on a wall or on something that is shut.
+  for (const p of grid.occupied()) expect(near([...floor.walls, ...floor.shut], p, CELL)).not.toHaveLength(0);
+  grid.clear();
+  expect(grid.occupied()).toEqual([]);
+  grid.survey();
+  expect(grid.occupied().every((p) => at(p.x, p.z) === OCCUPIED)).toBe(true);
+
+  for (let t = 0; t < 30; t += 0.2) simulation.advance(0.2);
+  expect(simulation.drift(robot).metres).toBeGreaterThan(0.1);
+  expect(simulation.drift(robot).metres).toBeLessThan(6);
+  expect(spread(5, [1, 9])).toEqual([0, 1, 1, 1, 1]);
+  expect(spread(5, [1, 2])).toEqual([0, 1, 1]);
 });
 
 test("doors open the walls of a drawn plan, and the route becomes a round", () => {

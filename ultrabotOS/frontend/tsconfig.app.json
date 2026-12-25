@@ -5,6 +5,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
+    "resolveJsonModule": true,
     "types": ["vite/client"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
@@ -18,5 +19,5 @@
     "noEmit": true,
     "tsBuildInfoFile": "./node_modules/.tmp/app.tsbuildinfo"
   },
-  "include": ["src", "demo/*.tsx", "demo/store.ts"]
+  "include": ["src", "demo/*.tsx", "demo/store.ts", "demo/server.ts", "demo/recording.json"]
 }

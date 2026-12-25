@@ -1,18 +1,16 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { building } from "./building";
-import { UvLight } from "./light";
+import { Ground, notes, paletteOf, type Palette } from "./building";
+import { Occupancy, REACH } from "./occupancy";
 import type { FloorPlan, Point } from "./plan";
 import { EYE, RobotModel, robotShape, type RobotShape } from "./robot";
-import { MAX_ROBOTS, Simulation, levelOf, type Robot, type Unit } from "./simulation";
+import { Simulation, roomOn, spread, type Robot, type Unit } from "./simulation";
 
 export type View = "overview" | "above" | "follow" | "robot";
+
+/** What can be shown on top of the map, or left out. */
+export type Layer = "laser" | "odometry" | "route" | "light";
 
 export interface Reading {
   id: string;
@@ -21,6 +19,14 @@ export interface Reading {
   speed: number;
   /** How much of its round it has done, from 0 to 1. */
   progress: number;
+  /** Metres from the corner of the map, to the right and up, and degrees from the direction of x. */
+  x: number;
+  y: number;
+  heading: number;
+  /** Metres between the odometry and the true place, over the last 30 m. */
+  drift: number;
+  /** The share of laser points that are where the map has something, from 0 to 1. Only for the chosen robot. */
+  match: number | null;
 }
 
 interface Options {
@@ -32,7 +38,9 @@ interface Options {
 
 const OVERVIEW_FOV = 34;
 const RAYS = 240;
-const REACH = 7;
+/** Seconds between two turns of the scanners that keep the grid up to date. */
+const SWEEP = 0.1;
+
 export class MapScene {
   /** One for each floor: robots also move on the floors that are not shown. */
   private simulations: Simulation[] = [];
@@ -42,17 +50,21 @@ export class MapScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(34, 1, 0.08, 400);
-  private composer: EffectComposer;
-  private bloom: UnrealBloomPass;
   private controls: OrbitControls;
-  private uv: UvLight;
+  private colors: Palette;
+  /** One grid for each plan. */
+  private grids = new Map<FloorPlan["plan"], Occupancy>();
+  private ground: Ground | undefined;
   private house = new THREE.Group();
-  private route = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: "#1f7fa8", transparent: true, opacity: 0.75, depthWrite: false }));
+  private route = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false }));
+  private layers: Record<Layer, boolean> = { laser: true, odometry: true, route: true, light: true };
+  private sweptAt = 0;
+  private fadedAt = 0;
   private shape: RobotShape;
   private models = new Map<string, RobotModel>();
   private labels = new Map<string, HTMLElement>();
   private sun: THREE.DirectionalLight;
-  private marks = new Marks();
+  private marks: Marks;
   private labelLayer = document.createElement("div");
   private watcher: ResizeObserver;
   private selected = "";
@@ -72,10 +84,8 @@ export class MapScene {
     private floors: FloorPlan[],
     private options: Options,
   ) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     const r = this.renderer;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.12;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     r.domElement.className = "map-canvas";
@@ -86,30 +96,23 @@ export class MapScene {
 
     const pmrem = new THREE.PMREMGenerator(r);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.32;
+    this.scene.environmentIntensity = 0.5;
     pmrem.dispose();
-    this.scene.background = new THREE.Color("#0a1418");
-    this.scene.fog = new THREE.Fog("#0a1418", 110, 260);
+    this.colors = paletteOf(host);
+    this.marks = new Marks(this.colors);
 
-    this.sun = new THREE.DirectionalLight("#dcebff", 1.5);
+    this.sun = new THREE.DirectionalLight("#ffffff", 1.7);
     this.sun.castShadow = true;
     const s = this.sun.shadow;
     s.mapSize.set(4096, 4096);
     s.bias = -0.0004;
     s.normalBias = 0.025;
     s.radius = 3;
-    this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight("#b9d6e6", "#26353c", 0.75), this.route, this.marks.group);
+    this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight("#ffffff", "#8fa3a0", 1.5), this.route, this.marks.group);
     this.shape = robotShape();
     this.populate();
-    this.uv = new UvLight(this.simulation.floor);
+    this.tint();
     this.build();
-
-    this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.34, 0.5, 1.0);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
-    this.composer.addPass(new ShaderPass(FINISH));
 
     this.controls = new OrbitControls(this.camera, r.domElement);
     Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.07, maxPolarAngle: 1.45, minDistance: 1.4, maxDistance: 400, zoomToCursor: false });
@@ -132,8 +135,9 @@ export class MapScene {
 
   /** Gives each floor its robots. A floor whose robots need one lane more, or one less, starts again. */
   private populate() {
+    const levels = spread(this.units.length, this.floors.map((f) => roomOn(f.plan)));
     this.simulations = this.floors.map(({ plan }, level) => {
-      const own = this.units.slice(0, MAX_ROBOTS).filter((_, i) => levelOf(i, this.floors.length) === level);
+      const own = this.units.filter((_, i) => levels[i] === level);
       const now = this.simulations.find((s) => s.plan === plan);
       if (!now || own.length > 1 !== now.robots.length > 1) return new Simulation(plan, own);
       now.setUnits(own);
@@ -141,17 +145,55 @@ export class MapScene {
     });
   }
 
+  private get grid(): Occupancy {
+    const { plan, floor } = this.simulation;
+    let grid = this.grids.get(plan);
+    if (!grid) {
+      grid = new Occupancy(floor);
+      grid.survey();
+      this.grids.set(plan, grid);
+    }
+    return grid;
+  }
+
+  private tint() {
+    this.scene.background = this.colors.unknown;
+    this.scene.fog = new THREE.Fog(this.colors.unknown, 60, 130);
+    this.route.material.color.copy(this.colors.accent);
+  }
+
+  /** Reads the colours of the page again, after a change of theme. */
+  recolor() {
+    this.colors = paletteOf(this.host);
+    this.scene.remove(this.marks.group);
+    free(this.marks.group);
+    this.marks = new Marks(this.colors);
+    this.scene.add(this.marks.group);
+    this.tint();
+    this.build();
+  }
+
+  setLayers(layers: Record<Layer, boolean>) {
+    this.layers = layers;
+    this.route.visible = layers.route;
+  }
+
+  /** Forgets the grid of this floor. The robots find it again with their scanners. */
+  mapAgain() {
+    this.grid.clear();
+  }
+
   /** Puts the chosen floor into the scene, in place of the one before. */
   private build() {
     const { floor } = this.simulation;
-    this.uv.dispose();
-    this.uv = new UvLight(floor);
     this.scene.remove(this.house);
     free(this.house);
-    this.house = building(floor, this.renderer.capabilities.maxTextureSize, this.uv.trail.texture);
+    this.ground?.dispose();
+    this.ground = new Ground(this.grid, this.colors);
+    this.house = new THREE.Group().add(this.ground.group, notes(floor, this.colors));
     this.scene.add(this.house);
     this.route.geometry.dispose();
-    this.route.geometry = ribbon([...floor.track, ...floor.track.slice(0, 1)], 0.05, 0.008);
+    this.route.geometry = ribbon([...floor.track, ...floor.track.slice(0, 1)], 0.03, 0.008);
     this.middle.set(floor.width / 2, 0, floor.depth / 2);
     const reach = Math.hypot(floor.width, floor.depth) / 2;
     this.sun.position.set(this.middle.x - reach * 0.5, reach + 10, this.middle.z - reach * 0.45);
@@ -163,6 +205,7 @@ export class MapScene {
   setFloors(floors: FloorPlan[]) {
     if (floors === this.floors) return;
     this.floors = floors;
+    this.grids.clear();
     this.populate();
     this.show();
   }
@@ -186,8 +229,8 @@ export class MapScene {
     const wide = Math.max(1, this.host.clientWidth - (this.options.covered?.() ?? 0)) / Math.max(1, this.host.clientHeight);
     const half = Math.tan(((OVERVIEW_FOV / 2) * Math.PI) / 180);
     const above = this.view === "above";
-    const tall = above ? depth : depth * 0.8 + 2;
-    const away = Math.max(width / wide, tall) / (2 * half) + (above ? 0 : depth * 0.3);
+    const tall = above ? depth : depth * 0.8;
+    const away = Math.max((width * 0.86) / wide, tall) / (2 * half) + (above ? 0 : depth * 0.26);
     return this.middle.clone().add(above ? new THREE.Vector3(0, away, 0.01) : new THREE.Vector3(0, 0.8, 0.6).normalize().multiplyScalar(away));
   }
 
@@ -221,8 +264,6 @@ export class MapScene {
     this.camera.setViewOffset(w, h, (this.options.covered?.() ?? 0) / 2, 0, w, h);
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(w, h);
-    this.composer.setPixelRatio(this.ratio);
-    this.composer.setSize(w, h);
     if ((this.view === "overview" || this.view === "above") && this.time - this.handledAt > 5 && !this.flight) this.home();
   }
 
@@ -369,7 +410,7 @@ export class MapScene {
     this.draw(real);
   }
 
-  /** Lowers the resolution on slow computers until the movement is smooth, then drops the glow. */
+  /** Lowers the resolution on slow computers until the movement is smooth, then drops the shadows. */
   private tune(real: number) {
     // The first frames also prepare the shaders, and say little about the rest.
     if (this.frames++ < 5) return;
@@ -377,17 +418,10 @@ export class MapScene {
     this.slow = real > 0.028 ? this.slow + (real > 0.15 ? 13 : 1) : Math.max(0, this.slow - 1);
     if (this.slow <= 24) return;
     this.slow = 0;
-    if (real <= 0.15 && this.ratio > 0.75) {
-      this.ratio = Math.max(0.75, this.ratio * 0.8);
+    if (this.ratio > 1) {
+      this.ratio = Math.max(1, this.ratio * 0.8);
       this.resize();
-    } else if (this.bloom.enabled) {
-      this.bloom.enabled = false;
-      if (real > 0.15) this.ratio = 0.5;
-      this.resize();
-      this.sun.shadow.mapSize.set(2048, 2048);
-      this.sun.shadow.map?.dispose();
-      this.sun.shadow.map = null;
-    }
+    } else this.renderer.shadowMap.autoUpdate = false;
   }
 
   draw(real: number) {
@@ -400,17 +434,31 @@ export class MapScene {
     const own = this.view === "robot" ? this.current()?.id : undefined;
     for (const [id, m] of this.models) m.group.visible = id !== own;
     const marked = robots.find((r) => r.id === this.selected);
-    this.marks.update(marked, this.simulation, this.time, this.view !== "robot");
-
-    this.uv.render(this.renderer, robots, dt);
-    this.composer.render(real);
+    if (this.time - this.sweptAt > SWEEP) {
+      this.sweptAt = this.time;
+      const { grid } = this;
+      for (const r of robots) if (r.unit.running) grid.sweep(r, 200, this.layers.light && r.speed > 0 ? r.glow : 0);
+      if (this.time - this.fadedAt > (this.layers.light ? 0.5 : 0)) {
+        this.fadedAt = this.time;
+        for (let i = 0; i < (this.layers.light ? 1 : 20); i++) grid.fade();
+      }
+      this.ground?.update();
+    }
+    this.marks.update(marked, this.simulation, this.grid, this.layers, this.view !== "robot");
+    this.renderer.render(this.scene, this.camera);
     this.placeLabels(robots);
     if (this.time - this.readAt > 0.2) {
       this.readAt = this.time;
-      this.options.onRead(
-        this.simulations.flatMap((s) => s.robots.map((r) => ({ id: r.id, activity: s.activity(r), lamp: r.unit.running, speed: r.speed, progress: s.progress(r) }))),
-      );
+      this.options.onRead(this.simulations.flatMap((s) => s.robots.map((r) => this.read(s, r))));
     }
+  }
+
+  private read(s: Simulation, r: Robot): Reading {
+    const degrees = Math.round((90 + (r.heading * 180) / Math.PI - 180 + 360) % 360);
+    return {
+      ...{ id: r.id, activity: s.activity(r), lamp: r.lamp, speed: r.speed, progress: s.progress(r) },
+      ...{ x: r.x, y: s.floor.depth - r.z, heading: degrees, drift: s.drift(r).metres, match: r.id === this.selected ? this.marks.match : null },
+    };
   }
 
   private placeLabels(robots: Robot[]) {
@@ -433,11 +481,10 @@ export class MapScene {
     this.renderer.setAnimationLoop(null);
     this.watcher.disconnect();
     this.controls.dispose();
-    this.uv.dispose();
+    this.ground?.dispose();
     this.models.forEach((m) => m.dispose());
     free(this.scene);
     this.scene.environment?.dispose();
-    this.composer.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.labelLayer.remove();
@@ -480,84 +527,96 @@ function ribbon(line: Point[], half: number, y: number): THREE.BufferGeometry {
   return g;
 }
 
-/** What belongs to the chosen robot: a ring, the way ahead of it, and its laser scan. */
+/** Bright enough on every theme: the marks are drawn over the ground without light. */
+const flat = (color: THREE.Color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+
+/** Dashes of 25 cm along a line. */
+function dashes(line: Point[], half: number, y: number): THREE.BufferGeometry {
+  const g = ribbon(line, half, y);
+  const along = g.getAttribute("along") as THREE.BufferAttribute;
+  const index = g.getIndex();
+  if (index) g.setIndex([...index.array].filter((_, i) => (along.getX(index.getX(i - (i % 6))) / 0.45) % 1 < 0.55));
+  return g;
+}
+
+/** What belongs to the chosen robot: its place, the way ahead of it, its laser scan, and the way behind it by laser and by wheels. */
 class Marks {
   readonly group = new THREE.Group();
-  private ring: THREE.Mesh;
-  private way: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private scan: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private hits: THREE.Points;
+  /** The share of laser points that fit the map. */
+  match = 0;
+  private pose = new THREE.Group();
+  private way: THREE.Mesh;
+  private fan: THREE.Mesh;
+  private hits: THREE.InstancedMesh;
+  private been: THREE.Mesh;
+  private wheels: THREE.Mesh;
+  private ghost: THREE.Mesh;
 
-  constructor() {
-    const glow = (o: THREE.ShaderMaterialParameters) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, ...o });
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.68, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color("#7fe3ff").multiplyScalar(1.6), transparent: true, opacity: 0.9, depthWrite: false }));
-    this.ring.position.y = 0.014;
-    this.way = new THREE.Mesh(
-      new THREE.BufferGeometry(),
-      glow({
-        uniforms: { time: { value: 0 } },
-        vertexShader: "attribute vec2 along; varying vec2 v; void main() { v = along; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-        fragmentShader: `varying vec2 v; uniform float time;
-          void main() { float edge = 1.0 - smoothstep(0.5, 1.0, abs(v.y)); float run = smoothstep(0.0, 1.0, fract(v.x * 0.9 - time * 0.8));
-            float far = smoothstep(0.3, 1.2, v.x) * exp(-v.x * 0.045); gl_FragColor = vec4(vec3(0.25, 0.85, 1.0) * (0.35 + run * 0.9), edge * far); }`,
-      }),
-    );
-    const g = new THREE.BufferGeometry();
+  constructor(colors: Palette) {
+    const empty = () => new THREE.BufferGeometry();
+    this.way = new THREE.Mesh(empty(), flat(colors.accent, 0.9));
+    this.been = new THREE.Mesh(empty(), flat(colors.accent));
+    this.wheels = new THREE.Mesh(empty(), flat(colors.odometry));
+    this.ghost = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.33, 40).rotateX(-Math.PI / 2), flat(colors.odometry));
+    const g = empty();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array((RAYS + 1) * 3), 3).setUsage(THREE.DynamicDrawUsage));
     g.setIndex(Array.from({ length: RAYS }, (_, k) => [0, k + 1, ((k + 1) % RAYS) + 1]).flat());
-    this.scan = new THREE.Mesh(
-      g,
-      glow({
-        uniforms: { time: { value: 0 } },
-        vertexShader: "varying vec2 p; void main() { p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-        fragmentShader: `varying vec2 p; uniform float time;
-          void main() { float d = length(p); float sweep = fract((atan(p.x, p.y) / 6.2831853) - time * 0.55); 
-            gl_FragColor = vec4(0.35, 1.0, 0.82, (0.018 + 0.13 * pow(sweep, 7.0)) * (1.0 - d / ${REACH.toFixed(1)})); }`,
-      }),
-    );
-    this.scan.position.y = 0.335;
-    const dots = new THREE.BufferGeometry();
-    dots.setAttribute("position", new THREE.BufferAttribute(new Float32Array(RAYS * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    this.hits = new THREE.Points(dots, new THREE.PointsMaterial({ color: new THREE.Color("#5dffcf").multiplyScalar(1.5), size: 0.03, transparent: true, opacity: 0.9, depthWrite: false }));
-    this.hits.position.y = 0.335;
-    this.group.add(this.ring, this.way, this.scan, this.hits);
+    this.fan = new THREE.Mesh(g, flat(colors.laser, 0.07));
+    this.hits = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: colors.laser, depthTest: false, transparent: true }), RAYS);
+    // The place of the robot in the map: a ring, and the two axes of its frame.
+    this.pose.add(new THREE.Mesh(new THREE.RingGeometry(0.62, 0.69, 64).rotateX(-Math.PI / 2), flat(colors.accent)));
+    for (const [turn, color] of [[0, "#d23b30"], [Math.PI / 2, "#2e9e4b"]] as const) {
+      const axis = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.85).rotateX(-Math.PI / 2).translate(0, 0, 0.97), flat(new THREE.Color(color)));
+      axis.rotation.y = turn;
+      this.pose.add(axis);
+    }
+    this.group.add(this.fan, this.been, this.wheels, this.ghost, this.way, this.pose, this.hits);
     this.group.traverse((o) => (o.frustumCulled = false));
   }
 
-  update(r: Robot | undefined, simulation: Simulation, time: number, whole: boolean) {
-    for (const o of this.group.children) o.visible = r !== undefined && (whole || o === this.way);
+  update(r: Robot | undefined, simulation: Simulation, grid: Occupancy, layers: Record<Layer, boolean>, whole: boolean) {
+    this.group.visible = r !== undefined;
     if (!r) return;
-    this.ring.position.x = r.x;
-    this.ring.position.z = r.z;
-    this.ring.scale.setScalar(1 + Math.sin(time * 3) * 0.02);
-    for (const m of [this.way.material, this.scan.material]) if (m.uniforms.time) m.uniforms.time.value = time;
-
-    this.way.geometry.dispose();
-    this.way.geometry = ribbon(simulation.ahead(r, 60), 0.075, 0.012);
+    this.pose.visible = whole;
+    this.way.visible = layers.route;
+    this.fan.visible = layers.laser && whole;
+    this.hits.visible = layers.laser;
+    this.been.visible = this.wheels.visible = this.ghost.visible = layers.odometry && whole;
+    this.pose.position.set(r.x, 0.03, r.z);
+    this.pose.rotation.y = r.heading;
+    const redraw = (mesh: THREE.Mesh, g: THREE.BufferGeometry) => {
+      mesh.geometry.dispose();
+      mesh.geometry = g;
+    };
+    if (layers.route) redraw(this.way, ribbon(simulation.course(r, 12), 0.05, 0.016));
+    if (layers.odometry) {
+      const { line } = simulation.drift(r);
+      redraw(this.been, ribbon([...r.trail.map((t) => t.at), r], 0.035, 0.02));
+      redraw(this.wheels, dashes(line, 0.045, 0.024));
+      const end = line.at(-1);
+      if (end) this.ghost.position.set(end.x, 0.026, end.z);
+    }
 
     const found = simulation.scan(r, RAYS, REACH);
-    const fan = this.scan.geometry.getAttribute("position") as THREE.BufferAttribute;
-    const dots = this.hits.geometry.getAttribute("position") as THREE.BufferAttribute;
-    this.scan.position.x = this.hits.position.x = r.x;
-    this.scan.position.z = this.hits.position.z = r.z;
+    const fan = this.fan.geometry.getAttribute("position") as THREE.BufferAttribute;
+    fan.setXYZ(0, r.x, 0.012, r.z);
+    const m = new THREE.Matrix4();
+    let points = 0;
+    let fit = 0;
     found.forEach((d, i) => {
       const a = (i / RAYS) * Math.PI * 2;
-      const x = Math.sin(a) * d;
-      const z = Math.cos(a) * d;
-      fan.setXYZ(i + 1, x, 0, z);
-      // Rays that met nothing leave no dot: it is out of sight.
-      dots.setXYZ(i, x, d < REACH ? 0 : -1e5, z);
+      const at = (metres: number) => ({ x: r.x + Math.sin(a) * metres, z: r.z + Math.cos(a) * metres });
+      const end = at(d);
+      fan.setXYZ(i + 1, end.x, 0.012, end.z);
+      if (d >= REACH) return;
+      // The laser is a little unsure of every distance, as a real one is.
+      const seen = at(d + (Math.random() - 0.5) * 0.05 - 0.09);
+      if (grid.holds(seen)) fit++;
+      this.hits.setMatrixAt(points++, m.makeTranslation(seen.x, 0.34, seen.z));
     });
-    fan.needsUpdate = dots.needsUpdate = true;
+    this.hits.count = points;
+    this.hits.instanceMatrix.needsUpdate = true;
+    fan.needsUpdate = true;
+    this.match += ((points ? fit / points : 0) - this.match) * 0.1;
   }
 }
-
-/** Darker corners and a little film grain. */
-const FINISH = {
-  uniforms: { tDiffuse: { value: null } },
-  vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
-    float grain(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-    void main() { vec4 c = texture2D(tDiffuse, vUv); float d = distance(vUv, vec2(0.5));
-      c.rgb *= 1.0 - smoothstep(0.42, 0.95, d) * 0.5; c.rgb += (grain(gl_FragCoord.xy) - 0.5) * 0.012; gl_FragColor = c; }`,
-};

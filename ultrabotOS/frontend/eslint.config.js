@@ -9,7 +9,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.strict,
   {
-    files: ["src/**/*.{ts,tsx}", "demo/**/*.tsx", "demo/store.ts"],
+    files: ["src/**/*.{ts,tsx}", "demo/**/*.tsx", "demo/store.ts", "demo/server.ts"],
     plugins: { "react-hooks": reactHooks },
     extends: [jsxA11y.flatConfigs.strict],
     languageOptions: { globals: globals.browser },

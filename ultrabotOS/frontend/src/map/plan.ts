@@ -19,6 +19,12 @@ export interface Plan {
   lifts: Segment[];
   /** Where the robot drives. It is a loop when it ends where it starts; otherwise the robot turns around at the ends. */
   route: Point[];
+  /** Where a robot can be sent. Without them, the lifts, the doors and the start of the route have that role. */
+  places?: Place[];
+}
+
+export interface Place extends Point {
+  name: string;
 }
 
 export interface FloorPlan {
@@ -33,12 +39,15 @@ export interface Floor {
   walls: Segment[];
   doors: Segment[];
   lifts: Segment[];
+  /** What a laser meets beside the walls: doors that the route leaves closed, and the sides of lifts. */
+  shut: Segment[];
   /** One round of the robot, without its first point repeated at the end. */
   track: Point[];
+  places: Place[];
 }
 
 export const WALL = 0.15;
-const MARGIN = 3;
+const MARGIN = 1.5;
 
 export const segment = (ax: number, az: number, bx: number, bz: number): Segment => ({ ax, az, bx, bz });
 export const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -123,14 +132,34 @@ export function prepare(plan: Plan, apart = false): Floor {
     const back = [...there].reverse();
     track = apart ? [...keepRight(there, 0.36), ...keepRight(back, 0.36)] : [...there, ...back.slice(1, -1)];
   }
+  const sides = plan.lifts.flatMap((s) => [segment(s.ax, s.az, s.bx, s.az), segment(s.bx, s.az, s.bx, s.bz), segment(s.bx, s.bz, s.ax, s.bz), segment(s.ax, s.bz, s.ax, s.az)]);
   return {
+    shut: [...plan.doors, ...sides].map(move).filter((s) => !crossed(s, track)),
     width: Math.max(...xs) - x0 + MARGIN,
     depth: Math.max(...zs) - z0 + MARGIN,
     walls: plan.doors.reduce((walls, d) => walls.flatMap((w) => open(w, d)), plan.walls.filter((w) => length(w) > 0.05)).map(move),
     doors: plan.doors.map(move),
     lifts: plan.lifts.map(move),
     track,
+    places: placesOf(plan).map((p) => ({ name: p.name, x: p.x - x0, z: p.z - z0 })),
   };
+}
+
+/** Whether the route passes through a door or a side of a lift. */
+function crossed(s: Segment, track: Point[]): boolean {
+  return track.some((p, i) => {
+    const q = track[(i + 1) % track.length] ?? p;
+    const steps = Math.ceil(far(p, q) / 0.1);
+    for (let k = 0; k <= steps; k++) if (closest(s, { x: p.x + ((q.x - p.x) * k) / (steps || 1), z: p.z + ((q.z - p.z) * k) / (steps || 1) }).away < 0.12) return true;
+    return false;
+  });
+}
+
+function placesOf(plan: Plan): Place[] {
+  if (plan.places?.length) return plan.places;
+  const middle = (s: Segment) => ({ x: (s.ax + s.bx) / 2, z: (s.az + s.bz) / 2 });
+  const several = (name: string, all: Segment[]) => all.map((s, i) => ({ name: all.length > 1 ? `${name} ${i + 1}` : name, ...middle(s) }));
+  return [...plan.route.slice(0, 1).map((p) => ({ name: "Start of the route", ...p })), ...several("Lift", plan.lifts), ...several("Door", plan.doors)];
 }
 
 const line = (...at: number[]): Segment[] => at.slice(0, -2).flatMap((_, i) => (i % 2 ? [] : [segment(at[i] ?? 0, at[i + 1] ?? 0, at[i + 2] ?? 0, at[i + 3] ?? 0)]));
@@ -164,6 +193,14 @@ export const SAMPLE: Plan = {
     ...visit(COLUMN * 4.5, 20.8, 1, -1), ...visit(16.075, 17.4, -1, -1),
     { x: 1.7, z: 19.1 }, { x: 1.7, z: 8.7 },
   ],
+  places: [
+    ...[...columns.map((x) => [x, 3.5]), ...[7.625, 16.075, 27.925, 36.375].map((x) => [x, 13.9]), ...columns.map((x) => [x, 24.3])].map(([x = 0, z = 0], i) => ({ name: `Room ${i + 1}`, x, z })),
+    { name: "Lift", x: 22, z: 13.6 },
+    { name: "North corridor", x: 22, z: 8.7 },
+    { name: "South corridor", x: 22, z: 19.1 },
+    { name: "West corridor", x: 1.7, z: 13.9 },
+    { name: "East corridor", x: 42.3, z: 13.9 },
+  ],
 };
 
 /** A smaller invented floor around the same lift. The robot drives into the lift and back. */
@@ -178,6 +215,16 @@ const UPPER: Plan = {
   doors: [segment(20.8, 12.8, 20.8, 14.4), segment(23.2, 12.8, 23.2, 14.4), segment(25, 12.4, 26.6, 12.4), segment(25, 14.8, 26.6, 14.8)],
   lifts: [segment(20.8, 12.4, 23.2, 14.8)],
   route: [{ x: 22, z: 13.6 }, { x: 25.8, z: 13.6 }, { x: 25.8, z: 9 }, { x: 31, z: 9 }, { x: 25.8, z: 9 }, { x: 25.8, z: 13.6 }, { x: 31, z: 13.6 }, { x: 31, z: 19 }],
+  places: [
+    { name: "Lift", x: 22, z: 13.6 },
+    { name: "Corridor", x: 25.8, z: 13.6 },
+    { name: "Room 21", x: 15, z: 9.7 },
+    { name: "Room 22", x: 28, z: 9.7 },
+    { name: "Room 23", x: 31, z: 18 },
+    { name: "Room 24", x: 15, z: 17.8 },
+    { name: "Room 25", x: 25.8, z: 17.8 },
+    { name: "Store", x: 14, z: 13.6 },
+  ],
 };
 
 export const SAMPLES: FloorPlan[] = [{ name: "Floor 1", plan: SAMPLE }, { name: "Floor 2", plan: UPPER }];

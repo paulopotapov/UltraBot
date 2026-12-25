@@ -1,5 +1,14 @@
 import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from "react";
 
+/** Where the dashboard is: the address of the page, or, inside another page, an address of its own. */
+let own: URL | null = null;
+const here = () => own ?? location;
+
+/** For a demonstration inside another page, whose address belongs to that page. */
+export function keepAddress(start: string) {
+  own = new URL(start, "http://demonstration");
+}
+
 const subs = new Set<() => void>();
 const notify = () => subs.forEach((s) => s());
 window.addEventListener("popstate", notify);
@@ -10,30 +19,31 @@ function subscribe(cb: () => void) {
 }
 
 export function navigate(to: string, replace = false) {
-  if (to === location.pathname + location.search) return;
-  const pathChanged = new URL(to, location.href).pathname !== location.pathname;
-  history[replace ? "replaceState" : "pushState"](null, "", to);
+  if (to === here().pathname + here().search) return;
+  const pathChanged = new URL(to, here().href).pathname !== here().pathname;
+  if (own) own = new URL(to, own);
+  else history[replace ? "replaceState" : "pushState"](null, "", to);
   if (pathChanged) window.scrollTo(0, 0);
   notify();
 }
 
 export function usePath(): string {
-  return useSyncExternalStore(subscribe, () => location.pathname);
+  return useSyncExternalStore(subscribe, () => here().pathname);
 }
 
 export function useSearch(): URLSearchParams {
-  return new URLSearchParams(useSyncExternalStore(subscribe, () => location.search));
+  return new URLSearchParams(useSyncExternalStore(subscribe, () => here().search));
 }
 
 /** A filter kept in the address, so views can be shared and survive a reload. */
 export function useParam(name: string, fallback = ""): [string, (v: string) => void] {
   const value = useSearch().get(name) ?? fallback;
   const set = (v: string) => {
-    const q = new URLSearchParams(location.search);
+    const q = new URLSearchParams(here().search);
     if (v === fallback) q.delete(name);
     else q.set(name, v);
     const s = q.toString();
-    navigate(location.pathname + (s ? `?${s}` : ""), true);
+    navigate(here().pathname + (s ? `?${s}` : ""), true);
   };
   return [value, set];
 }
@@ -65,7 +75,7 @@ export function Link({ to, onClick, children, ...rest }: { to: string } & Anchor
     navigate(to);
   };
   return (
-    <a {...rest} href={to} onClick={click}>
+    <a {...rest} href={own ? `#${to}` : to} onClick={click}>
       {children}
     </a>
   );

@@ -3,10 +3,11 @@ import { servicesOf, type Items } from "../api/shapes";
 import { useQuery } from "../api/store";
 import type { Device } from "../api/types";
 import { plural } from "../lib/format";
+import { recorded } from "../lib/recorded";
 import { Link } from "../lib/router";
-import { INVENTED } from "../map/floors";
+import { CAPACITY, INVENTED } from "../map/floors";
 import { LiveMap } from "../map/LiveMap";
-import { MAX_ROBOTS, type Unit } from "../map/simulation";
+import type { Unit } from "../map/simulation";
 import { Loaded, PageHead, SimulatedTag, Version } from "../ui/bits";
 import { State } from "../ui/Status";
 
@@ -31,7 +32,7 @@ export function MapPage() {
 
 function Fleet({ devices }: { devices: Device[] }) {
   // The list changes with every telemetry message, the units only when a robot starts or stops.
-  const key = JSON.stringify(devices.slice(0, MAX_ROBOTS).map(unitOf));
+  const key = JSON.stringify(devices.slice(0, CAPACITY).map(unitOf));
   const units = useMemo(() => JSON.parse(key) as Unit[], [key]);
   if (devices.length === 0) return <p>No device is enrolled, so there is nothing to show on the map.</p>;
   return (
@@ -39,8 +40,8 @@ function Fleet({ devices }: { devices: Device[] }) {
       units={units}
       note={
         <>
-          Robot status is live. Positions and lamps are simulated in this browser, and the floor plan is {INVENTED ? "invented" : "drawn by hand"}.
-          {devices.length > MAX_ROBOTS && ` Showing ${MAX_ROBOTS} of ${plural(devices.length, "device")}.`}
+          {recorded.notice ? "Robot status is from a recording" : "Robot status is live"}. Positions, laser, odometry and lamps are simulated in this browser, and the floor plan is {INVENTED ? "invented" : "drawn by hand"}. Cells are 15 cm wide.
+          {devices.length > CAPACITY && ` Showing ${CAPACITY} of ${plural(devices.length, "device")}.`}
         </>
       }
       details={(id) => {

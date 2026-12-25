@@ -7,6 +7,7 @@ import { clearCommands } from "./api/commands";
 import { clock } from "./lib/format";
 import { Link, match, usePath } from "./lib/router";
 import { SessionContext, useSession } from "./lib/session";
+import { recorded } from "./lib/recorded";
 import { useTheme, type Theme } from "./lib/theme";
 import { Button, ErrorNotice, Notice, useAction } from "./ui/bits";
 import { Audit } from "./pages/Audit";
@@ -180,7 +181,7 @@ function Shell({ onSignedOut }: { onSignedOut: () => void }) {
       <div className={menu ? "rail rail-open" : "rail"}>
         <div className="brand">
           <Link to="/" onClick={() => setMenu(false)}>
-            <img src="/icon.svg" alt="" width="26" height="26" />
+            <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width="26" height="26" />
             ultrabotOS
           </Link>
           <Button kind="quiet" className="menu-button" aria-expanded={menu} aria-controls="rail-body" onClick={() => setMenu(!menu)}>
@@ -261,7 +262,7 @@ function StreamBar() {
   const s = useStream();
   return (
     <div className={`stream stream-${s.status}`} role="status">
-      {s.status === "live" && "Live updates on"}
+      {s.status === "live" && (recorded.notice || "Live updates on")}
       {s.status === "connecting" && "Connecting to live updates"}
       {s.status === "lost" && (
         <>

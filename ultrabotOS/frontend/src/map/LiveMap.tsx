@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StatusIcon } from "../ui/Status";
-import { FLOORS } from "./floors";
-import type { MapScene, Reading, View } from "./scene";
-import { MAX_ROBOTS, levelOf, type Unit } from "./simulation";
+import { CAPACITY, FLOORS, ROOM } from "./floors";
+import type { Layer, MapScene, Reading, View } from "./scene";
+import { spread, type Unit } from "./simulation";
 import "./map.css";
 
 const VIEWS: [View, string][] = [
@@ -12,15 +12,25 @@ const VIEWS: [View, string][] = [
   ["robot", "From the robot"],
 ];
 
+const CELLS = [["free", "Free"], ["occupied", "Occupied"], ["unknown", "Unknown"]] as const;
+
+const LAYERS: [Layer, string][] = [
+  ["laser", "Laser scan"],
+  ["route", "Route"],
+  ["odometry", "Position and odometry"],
+  ["light", "UV-C light"],
+];
+
 interface Props {
   units: Unit[];
-  /** Always visible on the picture: what of it is real. */
+  /** Always visible below the picture: what of it is real. */
   note: ReactNode;
   /** Facts from the server about the chosen robot. */
   details: (id: string) => ReactNode;
 }
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const signed = (v: number) => `${v.toFixed(2)} m`;
 
 export function LiveMap({ units, note, details }: Props) {
   const stage = useRef<HTMLDivElement>(null);
@@ -32,8 +42,10 @@ export function LiveMap({ units, note, details }: Props) {
   const [chosen, setChosen] = useState("");
   const [level, setLevel] = useState(0);
   const [readings, setReadings] = useState<Reading[]>([]);
-  const shown = units.slice(0, MAX_ROBOTS);
-  const floorOf = (robot: string) => levelOf(Math.max(0, shown.findIndex((u) => u.id === robot)), FLOORS.length);
+  const [layers, setLayers] = useState<Record<Layer, boolean>>({ laser: true, route: true, odometry: true, light: true });
+  const shown = units.slice(0, CAPACITY);
+  const levels = spread(shown.length, ROOM);
+  const floorOf = (robot: string) => levels[shown.findIndex((u) => u.id === robot)] ?? 0;
   const onFloor = shown.filter((u) => floorOf(u.id) === level);
   // The chosen robot is always on the floor that is shown, so that the camera can follow it.
   const id = (onFloor.find((u) => u.id === chosen) ?? onFloor[0])?.id ?? "";
@@ -49,7 +61,7 @@ export function LiveMap({ units, note, details }: Props) {
     Promise.all([import("./scene"), document.fonts.ready]).then(
       ([m]) => {
         if (gone || !host.current) return;
-        made = new m.MapScene(host.current, FLOORS, { onSelect: setChosen, onRead: setReadings, covered: () => (matchMedia("(min-width: 861px)").matches ? 280 : 0) });
+        made = new m.MapScene(host.current, FLOORS, { onSelect: setChosen, onRead: setReadings });
         setScene(made);
       },
     ).catch((error: unknown) => {
@@ -63,7 +75,20 @@ export function LiveMap({ units, note, details }: Props) {
     };
   }, []);
 
-  useEffect(() => scene?.setUnits(units), [scene, units]);
+  useEffect(() => scene?.setUnits(units.slice(0, CAPACITY)), [scene, units]);
+  useEffect(() => scene?.setLayers(layers), [scene, layers]);
+  useEffect(() => {
+    // The map takes its colours from the page: they change with the theme.
+    const change = () => scene?.recolor();
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    const chosenTheme = new MutationObserver(change);
+    system.addEventListener("change", change);
+    chosenTheme.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+    return () => {
+      system.removeEventListener("change", change);
+      chosenTheme.disconnect();
+    };
+  }, [scene]);
   useEffect(() => scene?.setLevel(level), [scene, level]);
   useEffect(() => scene?.select(id), [scene, id]);
   useEffect(() => scene?.setView(view), [scene, view]);
@@ -72,19 +97,6 @@ export function LiveMap({ units, note, details }: Props) {
   const reading = readings.find((r) => r.id === id);
   return (
     <div className="map" ref={stage}>
-      <div className="map-host" ref={host}>
-        {failed ? (
-          <p className="map-message" role="alert">
-            This browser could not start the 3D view. The list of robots still works.
-          </p>
-        ) : (
-          !scene && (
-            <p className="map-message" role="status">
-              Building the map
-            </p>
-          )
-        )}
-      </div>
       <div className="map-bar">
         <div className="map-views" role="group" aria-label="Camera">
           {VIEWS.map(([v, label]) => (
@@ -106,6 +118,9 @@ export function LiveMap({ units, note, details }: Props) {
           <button type="button" onClick={() => setPaused(!paused)}>
             {paused ? "Play" : "Pause"}
           </button>
+          <button type="button" disabled={!scene} onClick={() => scene?.mapAgain()}>
+            Map again
+          </button>
           {document.fullscreenEnabled && (
             <button
               type="button"
@@ -118,9 +133,22 @@ export function LiveMap({ units, note, details }: Props) {
           )}
         </div>
       </div>
+      <div className="map-host" ref={host}>
+        {failed ? (
+          <p className="map-message" role="alert">
+            This browser could not start the 3D view. The list of robots still works.
+          </p>
+        ) : (
+          !scene && (
+            <p className="map-message" role="status">
+              Building the map
+            </p>
+          )
+        )}
+      </div>
       <section className="map-side" aria-label="Robots">
         <ul>
-          {units.map((u) => (
+          {shown.map((u) => (
             <li key={u.id}>
               <button type="button" aria-pressed={u.id === id} onClick={() => choose(u.id)}>
                 <StatusIcon tone={u.tone} />
@@ -135,33 +163,52 @@ export function LiveMap({ units, note, details }: Props) {
             <h2>{id}</h2>
             {reading && (
               <dl>
-                <div>
-                  <dt>Now</dt>
-                  <dd>{reading.activity}</dd>
-                </div>
-                <div>
-                  <dt>Floor</dt>
-                  <dd>{FLOORS[level]?.name}</dd>
-                </div>
-                <div>
-                  <dt>UV-C lamp</dt>
-                  <dd className={reading.lamp ? "map-lamp-on" : undefined}>{reading.lamp ? "On" : "Off"}</dd>
-                </div>
-                <div>
-                  <dt>Speed</dt>
-                  <dd>{reading.speed.toFixed(1)} m/s</dd>
-                </div>
-                <div>
-                  <dt>Round done</dt>
-                  <dd>{Math.round(reading.progress * 100)}%</dd>
-                </div>
+                <Fact name="Now">{reading.activity}</Fact>
+                <Fact name="Floor">{FLOORS[level]?.name}</Fact>
+                <Fact name="Position x, y">
+                  {reading.x.toFixed(2)}, {signed(reading.y)}
+                </Fact>
+                <Fact name="Heading">{reading.heading}°</Fact>
+                <Fact name="Speed">{reading.speed.toFixed(1)} m/s</Fact>
+                {reading.match !== null && <Fact name="Laser fits map">{Math.round(reading.match * 100)}%</Fact>}
+                <Fact name="Odometry is off by">{signed(reading.drift)}</Fact>
+                <Fact name="UV-C lamp">{reading.lamp ? "On" : "Off"}</Fact>
+                <Fact name="Round done">{Math.round(reading.progress * 100)}%</Fact>
               </dl>
             )}
             {details(id)}
           </div>
         )}
       </section>
+      <div className="map-legend">
+        <ul aria-label="Cells of the map">
+          {CELLS.map(([kind, label]) => (
+            <li key={kind}>
+              <i className={`map-key map-key-${kind}`} aria-hidden="true" />
+              {label}
+            </li>
+          ))}
+        </ul>
+        <div role="group" aria-label="Layers">
+          {LAYERS.map(([layer, label]) => (
+            <label key={layer}>
+              <input type="checkbox" checked={layers[layer]} onChange={(e) => setLayers({ ...layers, [layer]: e.target.checked })} />
+              <i className={`map-key map-key-${layer}`} aria-hidden="true" />
+              {label}
+            </label>
+          ))}
+        </div>
+      </div>
       <p className="map-note">{note}</p>
+    </div>
+  );
+}
+
+function Fact({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt>{name}</dt>
+      <dd>{children}</dd>
     </div>
   );
 }

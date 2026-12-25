@@ -6,6 +6,7 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   root: import.meta.dirname,
   base: "./",
+  publicDir: "../public",
   plugins: [react()],
   build: {
     outDir: "../dist-demo",

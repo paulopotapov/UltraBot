@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { Kit, loft, type Cut } from "./kit";
-import { lit } from "./light";
 
 /**
  * The UltraBot, modelled after the product photo of MedRobots because no CAD file is available.
@@ -65,13 +64,11 @@ export interface RobotShape {
 }
 
 function materials(): Record<Part, THREE.MeshStandardMaterial> {
-  // The hull stands under its own lamp, which would otherwise wash it out.
-  const own = (m: THREE.MeshStandardMaterial) => lit(m, undefined, 0.16);
   return {
-    paint: own(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.12 })),
-    dark: own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 })),
-    metal: own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.85 })),
-    rubber: own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })),
+    paint: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.12 }),
+    dark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 }),
+    metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.85 }),
+    rubber: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }),
   };
 }
 
@@ -197,7 +194,7 @@ export class RobotModel {
     this.tube = new THREE.MeshStandardMaterial({ color: "#7fc4ee", roughness: 0.22 });
     const tubes = new THREE.Mesh(shape.tubes, this.tube);
     tubes.castShadow = true;
-    this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: shape.halo, color: "#2b8cff", blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: shape.halo, color: "#2b8cff", depthWrite: false, transparent: true }));
     this.halo.position.y = 1.05;
     this.halo.scale.set(1.5, 2.1, 1);
     this.hull.add(shape.body.clone(), tubes, new THREE.Mesh(shape.strip, this.strip));
@@ -233,7 +230,7 @@ export class RobotModel {
     this.tube.color.copy(OFF).lerp(ON, r.glow);
     this.tube.emissive.copy(ON);
     this.tube.emissiveIntensity = r.glow * 1.7;
-    this.halo.material.opacity = r.glow * 0.34;
+    this.halo.material.opacity = r.glow * 0.5;
     this.halo.visible = r.glow > 0.02;
     const pulse = r.unit.tone === "bad" ? 0.55 + 0.45 * Math.sin(time * 6) : r.unit.tone === "warn" ? 0.75 + 0.25 * Math.sin(time * 3) : 1;
     this.strip.color.set(TONES[r.unit.tone]).multiplyScalar(r.unit.tone === "off" ? 0.5 : 1.9 * pulse);
