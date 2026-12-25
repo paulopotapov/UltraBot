@@ -4,6 +4,7 @@ import "../src/styles/ui.css";
 import "./demo.css";
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { INVENTED } from "../src/map/floors";
 import { LiveMap } from "../src/map/LiveMap";
 import type { Unit } from "../src/map/simulation";
 import { State } from "../src/ui/Status";
@@ -33,7 +34,7 @@ function Demo() {
       <h1 className="sr-only">UltraBot live map</h1>
       <LiveMap
         units={units}
-        note="Demonstration. The floor plan, the robots' movement and their faults are simulated in this browser."
+        note={`Demonstration. The robots' movement and their faults are simulated in this browser, and the floor plan is ${INVENTED ? "invented" : "drawn by hand"}.`}
         details={(id) => (
           <>
             <dl>

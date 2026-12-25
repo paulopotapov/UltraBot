@@ -4,6 +4,7 @@ import { useQuery } from "../api/store";
 import type { Device } from "../api/types";
 import { plural } from "../lib/format";
 import { Link } from "../lib/router";
+import { INVENTED } from "../map/floors";
 import { LiveMap } from "../map/LiveMap";
 import { MAX_ROBOTS, type Unit } from "../map/simulation";
 import { Loaded, PageHead, SimulatedTag, Version } from "../ui/bits";
@@ -38,7 +39,7 @@ function Fleet({ devices }: { devices: Device[] }) {
       units={units}
       note={
         <>
-          Robot status is live. The floor plan, positions and lamps are simulated in this browser.
+          Robot status is live. Positions and lamps are simulated in this browser, and the floor plan is {INVENTED ? "invented" : "drawn by hand"}.
           {devices.length > MAX_ROBOTS && ` Showing ${MAX_ROBOTS} of ${plural(devices.length, "device")}.`}
         </>
       }

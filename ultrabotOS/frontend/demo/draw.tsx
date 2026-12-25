@@ -474,7 +474,7 @@ function Preview({ plan, shown }: { plan: Plan; shown: boolean }) {
     import("../src/map/scene")
       .then((m) => {
         if (gone || !host.current) return;
-        made = new m.MapScene(host.current, first.current, { onSelect: () => undefined, onRead: () => undefined });
+        made = new m.MapScene(host.current, [{ name: "", plan: first.current }], { onSelect: () => undefined, onRead: () => undefined });
         made.setUnits(UNITS);
         made.select("ubot-001");
         setScene(made);
@@ -490,7 +490,7 @@ function Preview({ plan, shown }: { plan: Plan; shown: boolean }) {
   }, []);
   useEffect(() => {
     // A pause in the drawing, so that the map is not built again for each of many quick changes.
-    const timer = setTimeout(() => scene?.setPlan(plan), 250);
+    const timer = setTimeout(() => scene?.setFloors([{ name: "", plan }]), 250);
     return () => clearTimeout(timer);
   }, [scene, plan]);
   useEffect(() => scene?.setView(view), [scene, view]);

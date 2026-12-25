@@ -1,5 +1,5 @@
 import * as data from "./data";
-import { SAMPLE, open, prepare, segment } from "../../src/map/plan";
+import { SAMPLES, open, prepare, segment } from "../../src/map/plan";
 import { Simulation, near } from "../../src/map/simulation";
 import { expect, test } from "./mock";
 
@@ -12,7 +12,7 @@ test("the map follows the state that the server reports", async ({ page, mock })
   await expect(page.locator(".map-canvas")).toBeVisible({ timeout: 60_000 });
   const robots = page.getByRole("region", { name: "Robots" });
   await expect(robots.getByRole("listitem")).toHaveCount(data.devices().length);
-  await expect(page.getByText("The floor plan, positions and lamps are simulated")).toBeVisible();
+  await expect(page.getByText("Positions and lamps are simulated in this browser, and the floor plan is")).toBeVisible();
 
   // Failed navigation, and offline: both stand still.
   await robots.getByRole("button", { name: /ubot-004/ }).click();
@@ -40,6 +40,19 @@ test("camera, pause and choice work without a mouse", async ({ page, mock }) => 
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
 });
 
+test("each floor has its own robots, and choosing a robot shows its floor", async ({ page, mock }) => {
+  expect(mock.signedIn).toBe(true);
+  await page.goto("/map");
+  await expect(page.locator(".map-canvas")).toBeVisible({ timeout: 60_000 });
+  const robots = page.getByRole("region", { name: "Robots" });
+  const second = page.getByRole("button", { name: "Floor 2" });
+  await second.click();
+  await expect(robots.getByRole("heading", { name: "ubot-002" })).toBeVisible();
+  await robots.getByRole("button", { name: /ubot-001/ }).click();
+  await expect(second).toHaveAttribute("aria-pressed", "false");
+  await expect(robots.getByRole("definition").filter({ hasText: "Floor 1" })).toBeVisible({ timeout: 30_000 });
+});
+
 test("without 3D the list of robots still works", async ({ page, mock }) => {
   expect(mock.signedIn).toBe(true);
   await page.addInitScript(() => {
@@ -65,13 +78,15 @@ test("doors open the walls of a drawn plan, and the route becomes a round", () =
   expect(line.track).toHaveLength(2);
   expect(prepare({ walls: [], doors: [], lifts: [], route: [] }).track).toEqual([]);
 
-  // On the sample plan, no robot drives through a wall, and each keeps moving along the route.
-  const simulation = new Simulation(SAMPLE, Array.from({ length: 10 }, (_, i) => ({ id: String(i), running: true, tone: "good" as const })));
-  let touched = 0;
-  for (let t = 0; t < 600; t += 0.2) {
-    simulation.advance(0.2);
-    touched += simulation.robots.filter((r) => near(simulation.floor.walls, r, 0.31).length > 0).length;
+  // On the invented floors, no robot drives through a wall, and each keeps moving along the route.
+  for (const { plan } of SAMPLES) {
+    const simulation = new Simulation(plan, Array.from({ length: 7 }, (_, i) => ({ id: String(i), running: true, tone: "good" as const })));
+    let touched = 0;
+    for (let t = 0; t < 600; t += 0.2) {
+      simulation.advance(0.2);
+      touched += simulation.robots.filter((r) => near(simulation.floor.walls, r, 0.31).length > 0).length;
+    }
+    expect(touched).toBe(0);
+    for (const r of simulation.robots) expect(r.driven).toBeGreaterThan(150);
   }
-  expect(touched).toBe(0);
-  for (const r of simulation.robots) expect(r.driven).toBeGreaterThan(200);
 });

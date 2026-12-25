@@ -1,3 +1,4 @@
+import { readPlan } from "../src/map/floors";
 import type { Plan } from "../src/map/plan";
 
 /** Keeps the drawings, one for each floor: in the browser, and where the page runs as an artifact also in its database. */
@@ -35,20 +36,15 @@ const OLD_KEY = "ultrabot-plan";
 const FIRST = "current";
 export const EMPTY: Plan = { walls: [], doors: [], lifts: [], route: [] };
 
-const number = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-
 function read(id: string, value: unknown): Sheet | null {
   const v = value as Partial<Sheet> | null | undefined;
-  const p = v?.plan as Partial<Plan> | undefined;
-  if (!v || !p || !number(v.at)) return null;
-  const lines = (s: unknown) => (Array.isArray(s) ? (s as Plan["walls"]).filter((l) => [l.ax, l.az, l.bx, l.bz].every(number)) : []);
-  const route = Array.isArray(p.route) ? p.route.filter((q) => number(q.x) && number(q.z)) : [];
+  if (!v?.plan || typeof v.at !== "number") return null;
   return {
     id,
     name: typeof v.name === "string" ? v.name : id === FIRST ? "Farmácia" : "Sem nome",
-    made: number(v.made) ? v.made : 0,
+    made: typeof v.made === "number" ? v.made : 0,
     at: v.at,
-    plan: { walls: lines(p.walls), doors: lines(p.doors), lifts: lines(p.lifts), route },
+    plan: readPlan(v.plan),
   };
 }
 

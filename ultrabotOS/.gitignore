@@ -11,3 +11,4 @@ secrets/
 __pycache__/
 test-results/
 playwright-report/
+floors.json

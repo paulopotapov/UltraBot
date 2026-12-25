@@ -54,6 +54,9 @@ export function cast(lines: Segment[], p: Point, dx: number, dz: number, reach: 
   return best;
 }
 
+/** Robots are spread over the floors in turn. */
+export const levelOf = (index: number, floors: number) => index % Math.max(1, floors);
+
 /** Robots that drive along the route of a plan, one behind the other. */
 export class Simulation {
   robots: Robot[] = [];
@@ -63,7 +66,7 @@ export class Simulation {
   private round = 0;
   private rest = 0;
 
-  constructor(plan: Plan, units: Unit[]) {
+  constructor(readonly plan: Plan, units: Unit[]) {
     this.floor = prepare(plan, units.length > 1);
     const { track } = this.floor;
     track.forEach((p, i) => {

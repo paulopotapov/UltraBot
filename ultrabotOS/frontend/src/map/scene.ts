@@ -8,9 +8,9 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { building } from "./building";
 import { UvLight } from "./light";
-import type { Plan, Point } from "./plan";
+import type { FloorPlan, Point } from "./plan";
 import { EYE, RobotModel, robotShape, type RobotShape } from "./robot";
-import { Simulation, type Robot, type Unit } from "./simulation";
+import { MAX_ROBOTS, Simulation, levelOf, type Robot, type Unit } from "./simulation";
 
 export type View = "overview" | "above" | "follow" | "robot";
 
@@ -34,7 +34,9 @@ const OVERVIEW_FOV = 34;
 const RAYS = 240;
 const REACH = 7;
 export class MapScene {
-  simulation: Simulation;
+  /** One for each floor: robots also move on the floors that are not shown. */
+  private simulations: Simulation[] = [];
+  private level = 0;
   private units: Unit[] = [];
   private middle = new THREE.Vector3();
   private renderer: THREE.WebGLRenderer;
@@ -67,7 +69,7 @@ export class MapScene {
 
   constructor(
     private host: HTMLElement,
-    private plan: Plan,
+    private floors: FloorPlan[],
     private options: Options,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
@@ -98,7 +100,7 @@ export class MapScene {
     s.radius = 3;
     this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight("#b9d6e6", "#26353c", 0.75), this.route, this.marks.group);
     this.shape = robotShape();
-    this.simulation = new Simulation(plan, []);
+    this.populate();
     this.uv = new UvLight(this.simulation.floor);
     this.build();
 
@@ -124,9 +126,23 @@ export class MapScene {
     r.setAnimationLoop((t) => this.frame(t));
   }
 
-  /** Puts the plan into the scene, in place of the one before. */
+  get simulation(): Simulation {
+    return this.simulations[this.level] ?? (this.simulations[0] as Simulation);
+  }
+
+  /** Gives each floor its robots. A floor whose robots need one lane more, or one less, starts again. */
+  private populate() {
+    this.simulations = this.floors.map(({ plan }, level) => {
+      const own = this.units.slice(0, MAX_ROBOTS).filter((_, i) => levelOf(i, this.floors.length) === level);
+      const now = this.simulations.find((s) => s.plan === plan);
+      if (!now || own.length > 1 !== now.robots.length > 1) return new Simulation(plan, own);
+      now.setUnits(own);
+      return now;
+    });
+  }
+
+  /** Puts the chosen floor into the scene, in place of the one before. */
   private build() {
-    this.simulation = new Simulation(this.plan, this.units);
     const { floor } = this.simulation;
     this.uv.dispose();
     this.uv = new UvLight(floor);
@@ -144,9 +160,21 @@ export class MapScene {
     this.sun.shadow.camera.updateProjectionMatrix();
   }
 
-  setPlan(plan: Plan) {
-    if (plan === this.plan) return;
-    this.plan = plan;
+  setFloors(floors: FloorPlan[]) {
+    if (floors === this.floors) return;
+    this.floors = floors;
+    this.populate();
+    this.show();
+  }
+
+  setLevel(level: number) {
+    if (level === this.level) return;
+    this.level = level;
+    this.show();
+    if (this.view === "overview" || this.view === "above") this.home();
+  }
+
+  private show() {
     this.build();
     this.dress();
     if ((this.view === "overview" || this.view === "above") && this.time - this.handledAt > 5) this.home();
@@ -199,11 +227,10 @@ export class MapScene {
   }
 
   setUnits(units: Unit[]) {
-    // Several robots on a route with two ends need two lanes.
-    const lanes = units.length > 1 !== this.units.length > 1;
     this.units = units;
-    if (lanes) this.build();
-    else this.simulation.setUnits(units);
+    const before = this.simulation;
+    this.populate();
+    if (this.simulation !== before) this.build();
     this.dress();
   }
 
@@ -366,7 +393,7 @@ export class MapScene {
   draw(real: number) {
     const dt = this.paused ? 0 : real;
     this.time += real;
-    this.simulation.advance(dt);
+    for (const s of this.simulations) s.advance(dt);
     const { robots } = this.simulation;
     for (const r of robots) this.models.get(r.id)?.update(r, this.time, dt);
     this.moveCamera(real);
@@ -381,7 +408,7 @@ export class MapScene {
     if (this.time - this.readAt > 0.2) {
       this.readAt = this.time;
       this.options.onRead(
-        robots.map((r) => ({ id: r.id, activity: this.simulation.activity(r), lamp: r.unit.running, speed: r.speed, progress: this.simulation.progress(r) })),
+        this.simulations.flatMap((s) => s.robots.map((r) => ({ id: r.id, activity: s.activity(r), lamp: r.unit.running, speed: r.speed, progress: s.progress(r) }))),
       );
     }
   }

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StatusIcon } from "../ui/Status";
-import { SAMPLE, type Plan } from "./plan";
+import { FLOORS } from "./floors";
 import type { MapScene, Reading, View } from "./scene";
-import type { Unit } from "./simulation";
+import { MAX_ROBOTS, levelOf, type Unit } from "./simulation";
 import "./map.css";
 
 const VIEWS: [View, string][] = [
@@ -14,7 +14,6 @@ const VIEWS: [View, string][] = [
 
 interface Props {
   units: Unit[];
-  plan?: Plan;
   /** Always visible on the picture: what of it is real. */
   note: ReactNode;
   /** Facts from the server about the chosen robot. */
@@ -23,17 +22,25 @@ interface Props {
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function LiveMap({ units, plan = SAMPLE, note, details }: Props) {
+export function LiveMap({ units, note, details }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
-  const first = useRef(plan);
   const [scene, setScene] = useState<MapScene | null>(null);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<View>("overview");
   const [paused, setPaused] = useState(still);
   const [chosen, setChosen] = useState("");
+  const [level, setLevel] = useState(0);
   const [readings, setReadings] = useState<Reading[]>([]);
-  const id = units.some((u) => u.id === chosen) ? chosen : (units[0]?.id ?? "");
+  const shown = units.slice(0, MAX_ROBOTS);
+  const floorOf = (robot: string) => levelOf(Math.max(0, shown.findIndex((u) => u.id === robot)), FLOORS.length);
+  const onFloor = shown.filter((u) => floorOf(u.id) === level);
+  // The chosen robot is always on the floor that is shown, so that the camera can follow it.
+  const id = (onFloor.find((u) => u.id === chosen) ?? onFloor[0])?.id ?? "";
+  const choose = (robot: string) => {
+    setChosen(robot);
+    setLevel(floorOf(robot));
+  };
 
   useEffect(() => {
     let made: MapScene | undefined;
@@ -42,7 +49,7 @@ export function LiveMap({ units, plan = SAMPLE, note, details }: Props) {
     Promise.all([import("./scene"), document.fonts.ready]).then(
       ([m]) => {
         if (gone || !host.current) return;
-        made = new m.MapScene(host.current, first.current, { onSelect: setChosen, onRead: setReadings, covered: () => (matchMedia("(min-width: 861px)").matches ? 280 : 0) });
+        made = new m.MapScene(host.current, FLOORS, { onSelect: setChosen, onRead: setReadings, covered: () => (matchMedia("(min-width: 861px)").matches ? 280 : 0) });
         setScene(made);
       },
     ).catch((error: unknown) => {
@@ -56,8 +63,8 @@ export function LiveMap({ units, plan = SAMPLE, note, details }: Props) {
     };
   }, []);
 
-  useEffect(() => scene?.setPlan(plan), [scene, plan]);
   useEffect(() => scene?.setUnits(units), [scene, units]);
+  useEffect(() => scene?.setLevel(level), [scene, level]);
   useEffect(() => scene?.select(id), [scene, id]);
   useEffect(() => scene?.setView(view), [scene, view]);
   useEffect(() => scene?.setPaused(paused), [scene, paused]);
@@ -86,6 +93,15 @@ export function LiveMap({ units, plan = SAMPLE, note, details }: Props) {
             </button>
           ))}
         </div>
+        {FLOORS.length > 1 && (
+          <div className="map-views" role="group" aria-label="Floor">
+            {FLOORS.map((f, i) => (
+              <button key={i} type="button" aria-pressed={level === i} onClick={() => setLevel(i)}>
+                {f.name}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="map-views">
           <button type="button" onClick={() => setPaused(!paused)}>
             {paused ? "Play" : "Pause"}
@@ -106,7 +122,7 @@ export function LiveMap({ units, plan = SAMPLE, note, details }: Props) {
         <ul>
           {units.map((u) => (
             <li key={u.id}>
-              <button type="button" aria-pressed={u.id === id} onClick={() => setChosen(u.id)}>
+              <button type="button" aria-pressed={u.id === id} onClick={() => choose(u.id)}>
                 <StatusIcon tone={u.tone} />
                 <span className="map-id">{u.id}</span>
                 <span className="map-doing">{readings.find((r) => r.id === u.id)?.activity ?? ""}</span>
@@ -122,6 +138,10 @@ export function LiveMap({ units, plan = SAMPLE, note, details }: Props) {
                 <div>
                   <dt>Now</dt>
                   <dd>{reading.activity}</dd>
+                </div>
+                <div>
+                  <dt>Floor</dt>
+                  <dd>{FLOORS[level]?.name}</dd>
                 </div>
                 <div>
                   <dt>UV-C lamp</dt>

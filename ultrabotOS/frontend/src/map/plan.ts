@@ -21,6 +21,11 @@ export interface Plan {
   route: Point[];
 }
 
+export interface FloorPlan {
+  name: string;
+  plan: Plan;
+}
+
 /** A plan made ready for the scene: moved so that it starts near (0, 0), its walls opened by its doors. */
 export interface Floor {
   width: number;
@@ -151,7 +156,7 @@ export const SAMPLE: Plan = {
     ...[7.625, 27.925].map((x) => segment(x - 0.8, 10.4, x + 0.8, 10.4)),
     ...[16.075, 36.375].map((x) => segment(x - 0.8, 17.4, x + 0.8, 17.4)),
   ],
-  lifts: [],
+  lifts: [segment(20.8, 12.4, 23.2, 14.8)],
   route: [
     { x: 1.7, z: 8.7 },
     ...visit(COLUMN * 1.5, 7, -1, 1), ...visit(COLUMN * 3.5, 7, -1, 1),
@@ -160,3 +165,19 @@ export const SAMPLE: Plan = {
     { x: 1.7, z: 19.1 }, { x: 1.7, z: 8.7 },
   ],
 };
+
+/** A smaller invented floor around the same lift. The robot drives into the lift and back. */
+const UPPER: Plan = {
+  walls: [
+    ...line(11, 7, 33, 7, 33, 20.8, 11, 20.8, 11, 7),
+    ...line(11, 12.4, 20.8, 12.4, 20.8, 14.8, 11, 14.8),
+    ...line(23.2, 7, 23.2, 12.4, 33, 12.4),
+    ...line(23.2, 14.8, 23.2, 20.8),
+    ...line(23.2, 14.8, 28.6, 14.8, 28.6, 20.8),
+  ],
+  doors: [segment(20.8, 12.8, 20.8, 14.4), segment(23.2, 12.8, 23.2, 14.4), segment(25, 12.4, 26.6, 12.4), segment(25, 14.8, 26.6, 14.8)],
+  lifts: [segment(20.8, 12.4, 23.2, 14.8)],
+  route: [{ x: 22, z: 13.6 }, { x: 25.8, z: 13.6 }, { x: 25.8, z: 9 }, { x: 31, z: 9 }, { x: 25.8, z: 9 }, { x: 25.8, z: 13.6 }, { x: 31, z: 13.6 }, { x: 31, z: 19 }],
+};
+
+export const SAMPLES: FloorPlan[] = [{ name: "Floor 1", plan: SAMPLE }, { name: "Floor 2", plan: UPPER }];
