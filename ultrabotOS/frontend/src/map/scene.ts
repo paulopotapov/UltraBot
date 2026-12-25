@@ -230,7 +230,7 @@ export class MapScene {
     const half = Math.tan(((OVERVIEW_FOV / 2) * Math.PI) / 180);
     const above = this.view === "above";
     const tall = above ? depth : depth * 0.8;
-    const away = Math.max((width * 0.86) / wide, tall) / (2 * half) + (above ? 0 : depth * 0.26);
+    const away = Math.max((width * 0.93) / wide, tall) / (2 * half) + (above ? 0 : depth * 0.26);
     return this.middle.clone().add(above ? new THREE.Vector3(0, away, 0.01) : new THREE.Vector3(0, 0.8, 0.6).normalize().multiplyScalar(away));
   }
 
@@ -421,7 +421,7 @@ export class MapScene {
     if (this.ratio > 1) {
       this.ratio = Math.max(1, this.ratio * 0.8);
       this.resize();
-    } else this.renderer.shadowMap.autoUpdate = false;
+    } else this.sun.castShadow = false;
   }
 
   draw(real: number) {
