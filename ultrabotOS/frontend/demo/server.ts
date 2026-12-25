@@ -1,11 +1,9 @@
-import address from "./recording.json?url";
-
 /**
  * A stand-in for the server, inside the browser. It answers with what a real server said during a run with ten
  * virtual robots, with every time moved to today, and refuses everything that would change something.
  */
 export async function startServer() {
-  const { at, answers } = (await (await fetch(address)).json()) as { at: number; answers: Record<string, unknown> };
+  const { at, answers } = (await import("./recording.json")).default as { at: number; answers: Record<string, unknown> };
   const texts = new Map(Object.entries(answers).map(([path, answer]) => [path, JSON.stringify(answer)]));
   const today = (text: string) => {
     const later = Date.now() - at;
