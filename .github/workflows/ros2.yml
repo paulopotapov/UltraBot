@@ -56,7 +56,7 @@ jobs:
       - run: ros2/scripts/prepare.sh
       - run: |
           # Its server refuses connections when it is busy
-          for wait in 15 60 120 0; do
+          for wait in 15 60 120 240 300 300 0; do
             rosdep update && break
             [ "$wait" != 0 ] || exit 1
             sleep "$wait"
