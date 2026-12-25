@@ -4,6 +4,7 @@ import { test, expect } from "./mock";
 const dir = process.env.SHOTS;
 const PAGES: [string, string][] = [
   ["overview", "/"],
+  ["map", "/map"],
   ["devices", "/devices"],
   ["device", "/devices/ubot-002"],
   ["services", "/services"],

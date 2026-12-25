@@ -1,0 +1,307 @@
+/* The scene is a night view, so its panels keep the dark colours in both themes. */
+.map {
+  --ink: #e9f2f1;
+  --ink-2: #b3c6c4;
+  --line: rgb(190 225 230 / 18%);
+  --accent: #8fdcf5;
+  --accent-hover: #c2ecfa;
+  --good: #72d48c;
+  --warn: #f0b64e;
+  --bad: #ff938a;
+  --active: #78cdcb;
+  --off: #9fb1ae;
+  --surface: #101d22;
+  --focus: #ffffff;
+  position: relative;
+  overflow: hidden;
+  height: clamp(30rem, calc(100vh - 10.5rem), 70rem);
+  border-radius: 8px;
+  background: #0a1418;
+  color: var(--ink);
+}
+
+.map:fullscreen {
+  height: 100vh;
+  border-radius: 0;
+}
+
+.map-host,
+.map-labels {
+  position: absolute;
+  inset: 0;
+}
+
+.map-labels {
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.map-canvas {
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+
+.map-canvas:active {
+  cursor: grabbing;
+}
+
+.map-message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  text-align: center;
+}
+
+.map-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.1rem 0.45rem 0.1rem 0.35rem;
+  border-radius: 4px;
+  background: rgb(9 20 24 / 78%);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.map-label i {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--good);
+}
+
+.map-label[data-tone="warn"] i {
+  border-radius: 1px;
+  background: var(--warn);
+}
+
+.map-label[data-tone="bad"] i {
+  border-radius: 0;
+  background: var(--bad);
+}
+
+.map-label[data-tone="off"] i {
+  background: none;
+  border: 2px solid var(--off);
+}
+
+.map-label-on {
+  z-index: 1;
+  background: #dff5fd;
+  color: #0b2027;
+  font-weight: 650;
+}
+
+.map-bar {
+  position: absolute;
+  top: 0.9rem;
+  left: 0.9rem;
+  right: 18.4rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  pointer-events: none;
+}
+
+.map-views {
+  display: flex;
+  border-radius: 6px;
+  background: rgb(12 25 30 / 86%);
+  pointer-events: auto;
+}
+
+.map button {
+  min-height: 2.5rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.map-views button {
+  padding: 0 0.95rem;
+  border-radius: 6px;
+}
+
+.map button:hover {
+  background: rgb(190 225 230 / 12%);
+}
+
+.map-views button[aria-pressed="true"] {
+  background: #dff5fd;
+  color: #0b2027;
+  font-weight: 650;
+}
+
+.map-side {
+  position: absolute;
+  top: 0.9rem;
+  right: 0.9rem;
+  bottom: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  width: 16.6rem;
+  overflow-y: auto;
+  border-radius: 6px;
+  background: rgb(12 25 30 / 86%);
+}
+
+.map-side li button {
+  display: grid;
+  grid-template-columns: 1rem auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.1rem;
+  padding: 0.25rem 0.8rem;
+  font-size: 0.8125rem;
+  text-align: left;
+}
+
+.map-side li button[aria-pressed="true"] {
+  background: rgb(143 220 245 / 20%);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.map-id {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.map-doing {
+  overflow: hidden;
+  color: var(--ink-2);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-details {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: auto;
+  padding: 0.9rem 0.8rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+
+.map-details dl {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.map-details dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.map-details dt {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.map-details dd {
+  text-align: right;
+}
+
+.map-details dd .status {
+  justify-content: flex-end;
+}
+
+.map-lamp-on {
+  color: #8fdcf5;
+}
+
+.map-lamp-person {
+  color: var(--warn);
+}
+
+.map-plan {
+  position: absolute;
+  left: 0.9rem;
+  bottom: 2.9rem;
+  width: min(17rem, 40%);
+  aspect-ratio: 44 / 27.8;
+  padding: 0;
+  border-radius: 6px;
+  background: rgb(12 25 30 / 80%);
+}
+
+.map-note {
+  position: absolute;
+  left: 0.9rem;
+  right: 18.4rem;
+  bottom: 0.9rem;
+  font-size: 0.8125rem;
+  text-shadow: 0 1px 3px #000000;
+}
+
+@media (max-width: 860px) {
+  .map {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    overflow: visible;
+  }
+
+  .map:fullscreen {
+    overflow-y: auto;
+  }
+
+  .map-host {
+    position: relative;
+    inset: auto;
+    height: max(24rem, 62vh);
+    overflow: hidden;
+    border-radius: 8px 8px 0 0;
+  }
+
+  .map-bar {
+    right: 0.6rem;
+    left: 0.6rem;
+    top: 0.6rem;
+    gap: 0.4rem;
+  }
+
+  .map-views button {
+    min-height: 2.75rem;
+    padding: 0 0.65rem;
+    font-size: 0.875rem;
+  }
+
+  .map-side {
+    position: static;
+    width: 100%;
+    overflow: visible;
+    background: #0f1d22;
+  }
+
+  .map-side li button {
+    min-height: 2.75rem;
+  }
+
+  .map-plan {
+    top: calc(max(24rem, 62vh) - 0.6rem);
+    bottom: auto;
+    left: 0.6rem;
+    width: 8.5rem;
+    transform: translateY(-100%);
+  }
+
+  .map-note {
+    position: static;
+    order: 1;
+    padding: 0.7rem 0.8rem;
+    background: #0f1d22;
+  }
+}

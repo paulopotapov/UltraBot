@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./mock";
 
 const PAGES = [
-  "/", "/devices", "/devices/ubot-002", "/services", "/services/ubot-002/nav-core", "/releases", "/releases/1.2.0", "/releases/compare",
+  "/", "/map", "/devices", "/devices/ubot-002", "/services", "/services/ubot-002/nav-core", "/releases", "/releases/1.2.0", "/releases/compare",
   "/deployments", "/deployments/0f6c2b1e-dep-1", "/deployments/7a11d0c4-dep-0", "/deployments/new?version=1.9.0", "/lab", "/lab/exp-1", "/lab/compare?runs=exp-1,exp-2",
   "/observability?device=ubot-001", "/audit",
 ];

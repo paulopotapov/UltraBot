@@ -5,11 +5,11 @@ import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", "test-results", "playwright-report", "screenshots"] },
+  { ignores: ["dist", "dist-demo", "test-results", "playwright-report", "screenshots"] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {
-    files: ["src/**/*.{ts,tsx}"],
+    files: ["src/**/*.{ts,tsx}", "demo/**/*.tsx"],
     plugins: { "react-hooks": reactHooks },
     extends: [jsxA11y.flatConfigs.strict],
     languageOptions: { globals: globals.browser },
