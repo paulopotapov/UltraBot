@@ -6,15 +6,16 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { SAMPLE, closest, far, length, open, part, prepare, segment, type Plan, type Point, type Segment } from "../src/map/plan";
 import type { MapScene, View } from "../src/map/scene";
-import { EMPTY, Store, type Saved } from "./store";
+import { EMPTY, Store, create, type Saved, type Sheet } from "./store";
 
 /** Draw a floor plan and a route by hand, and see the 3D map of it at once. In Portuguese, for the person who draws. */
-type Tool = "wall" | "room" | "door" | "route" | "erase" | "move";
+type Tool = "wall" | "room" | "door" | "lift" | "route" | "erase" | "move";
 
 const TOOLS: [Tool, string, string][] = [
-  ["wall", "Parede", "Arrasta de um ponto ao outro para fazer uma parede."],
+  ["wall", "Parede", "Arrasta de um ponto ao outro para fazer uma parede. Quase a direito fica a direito."],
   ["room", "Sala ou corredor", "Arrasta na diagonal para fazer um retângulo com quatro paredes."],
   ["door", "Porta", "Carrega em cima de uma parede para pôr uma porta."],
+  ["lift", "Elevador", "Carrega no sítio do elevador, ou arrasta na diagonal para lhe dar o tamanho."],
   ["route", "Percurso", "Carrega ponto a ponto por onde o robô passa. Acaba no primeiro ponto para ele andar em círculo. Arrasta um ponto para o mudar."],
   ["erase", "Apagar", "Carrega numa coisa para a apagar. Arrasta ao longo de uma parede para lhe abrir um buraco."],
   ["move", "Mover a folha", "Arrasta a folha. Com a roda do rato ou dois dedos aproximas e afastas."],
@@ -25,7 +26,7 @@ const VIEWS: [View, string][] = [["overview", "De longe"], ["above", "De cima"],
 const UNITS = [{ id: "ubot-001", running: true, tone: "good" as const }];
 const SNAP = 0.25;
 
-interface Sheet {
+interface Area {
   x: number;
   z: number;
   /** Metres across the drawing area. */
@@ -41,11 +42,14 @@ const corners = (a: Point, b: Point): Segment[] => [segment(a.x, a.z, b.x, a.z),
 /** A door belongs to the wall under it, and goes away with it. */
 const onWall = (walls: Segment[], d: Segment) => walls.some((w) => closest(w, { x: d.ax, z: d.az }).away < 0.02 && closest(w, { x: d.bx, z: d.bz }).away < 0.02);
 
-function fit(plan: Plan, wide: number): Sheet {
-  if (plan === EMPTY || plan.walls.length + plan.route.length === 0) return { x: -1, z: -1, span: 24 };
+const isEmpty = (p: Plan) => p.walls.length + p.route.length + p.lifts.length === 0;
+const box = (s: Segment) => ({ x0: Math.min(s.ax, s.bx), x1: Math.max(s.ax, s.bx), z0: Math.min(s.az, s.bz), z1: Math.max(s.az, s.bz) });
+
+function fit(plan: Plan, wide: number): Area {
+  if (isEmpty(plan)) return { x: -1, z: -1, span: 24 };
   const f = prepare(plan);
-  const xs = [...plan.walls.flatMap((w) => [w.ax, w.bx]), ...plan.route.map((p) => p.x)];
-  const zs = [...plan.walls.flatMap((w) => [w.az, w.bz]), ...plan.route.map((p) => p.z)];
+  const xs = [...[...plan.walls, ...plan.lifts].flatMap((w) => [w.ax, w.bx]), ...plan.route.map((p) => p.x)];
+  const zs = [...[...plan.walls, ...plan.lifts].flatMap((w) => [w.az, w.bz]), ...plan.route.map((p) => p.z)];
   const span = Math.max(f.width - 3, (f.depth - 3) * wide, 12);
   return { x: (Math.min(...xs) + Math.max(...xs) - span) / 2, z: (Math.min(...zs) + Math.max(...zs) - span / wide) / 2, span };
 }
@@ -53,7 +57,10 @@ function fit(plan: Plan, wide: number): Sheet {
 function Page() {
   const [saved, setSaved] = useState<Saved | null>(null);
   const [store] = useState(() => new Store(setSaved));
-  const [plan, setPlan] = useState(store.plan);
+  const [sheets, setSheets] = useState<Sheet[]>(() => (store.sheets.length > 0 ? store.sheets : [create("Andar 1")]));
+  const [chosen, setChosen] = useState("");
+  const sheet = sheets.find((s) => s.id === chosen) ?? (sheets[0] as Sheet);
+  const { plan } = sheet;
   const [past, setPast] = useState<Plan[]>([]);
   const [tool, setTool] = useState<Tool>("wall");
   const [door, setDoor] = useState(1.2);
@@ -61,24 +68,32 @@ function Page() {
   const [fitted, setFitted] = useState(0);
 
   useEffect(() => {
-    void store.connect((p) => {
-      setPlan(p);
+    void store.connect((all) => {
+      if (all.length > 0) setSheets(all);
       setPast([]);
       setFitted((n) => n + 1);
     });
   }, [store]);
 
+  /** From the first change on, the floor that is shown stays the chosen one. */
+  const keep = (next: Sheet) => {
+    setSheets(store.save(next));
+    setChosen(next.id);
+  };
+  const choose = (id: string) => {
+    setChosen(id);
+    setPast([]);
+    setFitted((n) => n + 1);
+  };
   const change = (next: Plan) => {
     setPast((all) => [...all.slice(-80), plan]);
-    setPlan(next);
-    store.save(next);
+    keep({ ...sheet, plan: next });
   };
   const undo = () => {
     const last = past.at(-1);
     if (!last) return;
     setPast(past.slice(0, -1));
-    setPlan(last);
-    store.save(last);
+    keep({ ...sheet, plan: last });
   };
   const undoing = useRef(undo);
   useEffect(() => {
@@ -94,7 +109,7 @@ function Page() {
     return () => removeEventListener("keydown", key);
   }, []);
 
-  const empty = plan.walls.length + plan.route.length === 0;
+  const empty = isEmpty(plan);
   const loop = plan.route.length > 3 && far(plan.route[0] as Point, plan.route.at(-1) as Point) < 0.3;
   return (
     <main className={`draw draw-${side}`}>
@@ -110,6 +125,27 @@ function Page() {
           </button>
         </div>
       </header>
+      <nav className="draw-floors" aria-label="Andares">
+        {sheets.map((s) => (
+          <button key={s.id} type="button" aria-pressed={s.id === sheet.id} onClick={() => choose(s.id)}>
+            {s.name || "Sem nome"}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => {
+            const next = create(`Andar ${sheets.length + 1}`);
+            keep(next);
+            choose(next.id);
+          }}
+        >
+          + Novo andar
+        </button>
+        <label>
+          Nome deste andar
+          <input value={sheet.name} maxLength={40} onChange={(e) => keep({ ...sheet, name: e.target.value })} />
+        </label>
+      </nav>
       <section className="draw-sheet" aria-label="Desenho">
         <div className="draw-tools" role="group" aria-label="Ferramentas">
           {TOOLS.map(([t, name]) => (
@@ -179,7 +215,7 @@ type Drag = { from: Point; to: Point; point: number } | null;
 function Drawing({ plan, tool, door, loop, fitted, onChange }: DrawingProps) {
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 600, h: 500 });
-  const [sheet, setSheet] = useState<Sheet>(() => fit(plan, 1.2));
+  const [sheet, setSheet] = useState<Area>(() => fit(plan, 1.2));
   const [drag, setDrag] = useState<Drag>(null);
   const [over, setOver] = useState<Point | null>(null);
   const fingers = useRef(new Map<number, { x: number; y: number }>());
@@ -232,13 +268,34 @@ function Drawing({ plan, tool, door, loop, fitted, onChange }: DrawingProps) {
   };
   const reach = Math.max(0.25, 14 * pixel);
 
+  /** The end of a wall that is close by, or else the grid. */
+  const pin = (p: Point): Point => {
+    const ends = plan.walls.flatMap((w) => [{ x: w.ax, z: w.az }, { x: w.bx, z: w.bz }]).filter((q) => far(p, q) < Math.max(0.3, 10 * pixel));
+    return ends.sort((a, b) => far(p, a) - far(p, b))[0] ?? snap(p);
+  };
+  /** The other end of a wall: almost level or upright becomes exactly so. */
+  const straight = (a: Point, p: Point): Point => {
+    const b = pin(p);
+    if (Math.abs(b.x - a.x) < Math.abs(b.z - a.z) * 0.1) return { x: a.x, z: b.z };
+    return Math.abs(b.z - a.z) < Math.abs(b.x - a.x) * 0.1 ? { x: b.x, z: a.z } : b;
+  };
+  const framed = tool === "wall" || tool === "room" || tool === "lift";
+  const place = (from: Point, p: Point) => (tool === "wall" ? straight(from, p) : framed ? pin(p) : p);
+
+  /** The free place on a wall that is closest to p. Doors do not lie on top of each other. */
   const doorAt = (p: Point): Segment | null => {
     const hit = nearest(plan.walls, p, Math.max(0.6, reach));
     if (!hit) return null;
     const l = length(hit.s);
     const w = Math.min(door, l);
-    const middle = Math.max(w / 2, Math.min(l - w / 2, Math.round(hit.along / SNAP) * SNAP));
-    return part(hit.s, middle - w / 2, middle + w / 2);
+    const taken = plan.doors
+      .filter((d) => closest(hit.s, { x: (d.ax + d.bx) / 2, z: (d.az + d.bz) / 2 }).away < 0.05)
+      .map((d) => [closest(hit.s, { x: d.ax, z: d.az }).along, closest(hit.s, { x: d.bx, z: d.bz }).along].sort((a, b) => a - b) as [number, number]);
+    const wanted = Math.max(0, Math.min(l - w, Math.round(hit.along / SNAP) * SNAP - w / 2));
+    const from = [wanted, ...taken.flatMap(([a, b]) => [a - w - 0.1, b + 0.1])]
+      .filter((t) => t > -0.001 && t + w < l + 0.001 && taken.every(([a, b]) => t + w <= a + 0.001 || t >= b - 0.001))
+      .sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))[0];
+    return from === undefined ? null : part(hit.s, from, from + w);
   };
 
   const down = (e: PointerEvent<SVGSVGElement>) => {
@@ -249,7 +306,8 @@ function Drawing({ plan, tool, door, loop, fitted, onChange }: DrawingProps) {
     if (fingers.current.size > 1) return void setDrag(null);
     const p = at(e);
     const point = tool === "route" ? plan.route.findIndex((q) => far(p, q) < reach) : -1;
-    setDrag({ from: tool === "wall" || tool === "room" ? snap(p) : p, to: tool === "wall" || tool === "room" ? snap(p) : p, point });
+    const start = framed ? pin(p) : p;
+    setDrag({ from: start, to: start, point });
   };
 
   const move = (e: PointerEvent<SVGSVGElement>) => {
@@ -270,7 +328,7 @@ function Drawing({ plan, tool, door, loop, fitted, onChange }: DrawingProps) {
       }
       return;
     }
-    if (drag) setDrag({ ...drag, to: tool === "wall" || tool === "room" ? snap(p) : p });
+    if (drag) setDrag({ ...drag, to: place(drag.from, p) });
   };
 
   const up = (e: PointerEvent<SVGSVGElement>) => {
@@ -282,6 +340,10 @@ function Drawing({ plan, tool, door, loop, fitted, onChange }: DrawingProps) {
     const moved = far(from, to) > 6 * pixel;
     if (tool === "wall" && far(from, to) > 0.1) onChange({ ...plan, walls: [...plan.walls, segment(from.x, from.z, to.x, to.z)] });
     if (tool === "room" && Math.abs(from.x - to.x) > 0.1 && Math.abs(from.z - to.z) > 0.1) onChange({ ...plan, walls: [...plan.walls, ...corners(from, to)] });
+    if (tool === "lift") {
+      const sized = Math.abs(from.x - to.x) > 0.6 && Math.abs(from.z - to.z) > 0.6;
+      onChange({ ...plan, lifts: [...plan.lifts, sized ? segment(from.x, from.z, to.x, to.z) : segment(from.x - 1, from.z - 1, from.x + 1, from.z + 1)] });
+    }
     if (tool === "door") {
       const d = doorAt(to);
       if (d) onChange({ ...plan, doors: [...plan.doors, d] });
@@ -325,8 +387,13 @@ function Drawing({ plan, tool, door, loop, fitted, onChange }: DrawingProps) {
     if (gap) return onChange({ ...plan, doors: plan.doors.filter((d) => d !== gap.s) });
     if (wall) {
       const walls = plan.walls.filter((w) => w !== wall.s);
-      onChange({ ...plan, walls, doors: plan.doors.filter((d) => onWall(walls, d)) });
+      return onChange({ ...plan, walls, doors: plan.doors.filter((d) => onWall(walls, d)) });
     }
+    const lift = plan.lifts.findLast((s) => {
+      const b = box(s);
+      return from.x > b.x0 && from.x < b.x1 && from.z > b.z0 && from.z < b.z1;
+    });
+    if (lift) onChange({ ...plan, lifts: plan.lifts.filter((s) => s !== lift) });
   };
 
   const walls = useMemo(() => plan.doors.reduce((all, d) => all.flatMap((w) => open(w, d)), plan.walls), [plan]);
@@ -340,6 +407,10 @@ function Drawing({ plan, tool, door, loop, fitted, onChange }: DrawingProps) {
       {text}
     </text>
   );
+  const lift = (s: Segment, key: number, name = "") => {
+    const { x0, x1, z0, z1 } = box(s);
+    return <path key={`lift${key}`} className={`d-lift ${name}`} d={`M${x0} ${z0}H${x1}V${z1}H${x0}ZL${x1} ${z1}M${x1} ${z0}L${x0} ${z1}`} strokeWidth={Math.max(0.06, 1.5 * pixel)} />;
+  };
   return (
     <svg
       ref={svg}
@@ -365,6 +436,7 @@ function Drawing({ plan, tool, door, loop, fitted, onChange }: DrawingProps) {
       {["grid", "grid5"].map((id) => (
         <rect key={id} x={sheet.x} y={sheet.z} width={sheet.span} height={sheet.span / wide} fill={`url(#${id})`} />
       ))}
+      {plan.lifts.map((s, i) => lift(s, i))}
       {walls.map((w, i) => line(w, i, "d-wall"))}
       {plan.doors.map((d, i) => line(d, i, "d-door"))}
       {route.length > 1 && <polyline className="d-route" points={route.map((p) => `${p.x},${p.z}`).join(" ")} strokeWidth={Math.max(0.14, 3 * pixel)} />}
@@ -378,9 +450,9 @@ function Drawing({ plan, tool, door, loop, fitted, onChange }: DrawingProps) {
           {label((drawn.from.x + drawn.to.x) / 2, (drawn.from.z + drawn.to.z) / 2 - 12 * pixel, metres(far(drawn.from, drawn.to)))}
         </>
       )}
-      {drawn && tool === "room" && (
+      {drawn && (tool === "room" || tool === "lift") && (
         <>
-          {corners(drawn.from, drawn.to).map((w, i) => line(w, i, "d-wall d-ghost"))}
+          {tool === "lift" ? lift(segment(drawn.from.x, drawn.from.z, drawn.to.x, drawn.to.z), -1, "d-ghost") : corners(drawn.from, drawn.to).map((w, i) => line(w, i, "d-wall d-ghost"))}
           {label((drawn.from.x + drawn.to.x) / 2, (drawn.from.z + drawn.to.z) / 2, `${metres(Math.abs(drawn.from.x - drawn.to.x))} × ${metres(Math.abs(drawn.from.z - drawn.to.z))}`)}
         </>
       )}

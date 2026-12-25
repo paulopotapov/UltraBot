@@ -5,7 +5,7 @@ body {
 
 .draw {
   display: grid;
-  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+  grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
   width: 100%;
   max-width: none;
   height: 100vh;
@@ -64,6 +64,48 @@ body {
 .draw-sides button[aria-pressed="true"] {
   background: #dff5fd;
   color: #0b2027;
+}
+
+.draw-floors {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.6rem 0.6rem;
+  overflow-x: auto;
+}
+
+.draw-floors button,
+.draw-floors label {
+  flex: none;
+}
+
+.draw-floors button[aria-pressed="true"] {
+  background: #f4f7f7;
+  color: #12282e;
+  font-weight: 650;
+}
+
+.draw-floors label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+  padding-left: 1rem;
+  color: #b3c6c4;
+  font-size: 0.875rem;
+}
+
+.draw-floors input {
+  width: 11rem;
+  min-height: 2.5rem;
+  padding: 0 0.6rem;
+  border: 1px solid #56707a;
+  border-radius: 6px;
+  background: #10222a;
+  color: #ffffff;
+  font: inherit;
+  font-size: 1rem;
 }
 
 .draw-sheet {
@@ -149,6 +191,11 @@ body {
   stroke-width: 0.24;
 }
 
+.d-lift {
+  fill: rgb(90 169 230 / 28%);
+  stroke: #2b6ea6;
+}
+
 .d-erase {
   stroke: #d23b2f;
   stroke-width: 0.35;
@@ -195,7 +242,7 @@ body {
 
 @media (max-width: 900px) {
   .draw {
-    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
   }
 
   .draw header {

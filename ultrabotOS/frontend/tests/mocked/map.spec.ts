@@ -61,9 +61,9 @@ test("doors open the walls of a drawn plan, and the route becomes a round", () =
   expect(open(wall, segment(4, 1, 5, 1))).toEqual([wall]);
   expect(open(wall, segment(4, -1, 4, 1))).toEqual([wall]);
 
-  const line = prepare({ walls: [wall], doors: [], route: [{ x: 0, z: 2 }, { x: 10, z: 2 }] });
+  const line = prepare({ walls: [wall], doors: [], lifts: [], route: [{ x: 0, z: 2 }, { x: 10, z: 2 }] });
   expect(line.track).toHaveLength(2);
-  expect(prepare({ walls: [], doors: [], route: [] }).track).toEqual([]);
+  expect(prepare({ walls: [], doors: [], lifts: [], route: [] }).track).toEqual([]);
 
   // On the sample plan, no robot drives through a wall, and each keeps moving along the route.
   const simulation = new Simulation(SAMPLE, Array.from({ length: 10 }, (_, i) => ({ id: String(i), running: true, tone: "good" as const })));

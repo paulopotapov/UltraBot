@@ -4,10 +4,11 @@ import { lit } from "./light";
 import { WALL, length, type Floor, type Point } from "./plan";
 import { cast, near } from "./simulation";
 
-type Part = "wall" | "cap" | "door";
+type Part = "wall" | "cap" | "door" | "lift" | "glass";
 
 const WALL_HEIGHT = 1.2;
 const DOOR_HEIGHT = 2.05;
+const LIFT_HEIGHT = 2.3;
 const UNKNOWN = "#0f1c22";
 const FREE = "#41555f";
 /** How far the scanner that makes the map sees, and the size of the cells it is kept in. */
@@ -82,7 +83,7 @@ function paintFloor(floor: Floor, maxTexture: number): THREE.CanvasTexture {
   return map;
 }
 
-/** Walls, door frames and the floor of a plan. Nothing else: this is a map, not a place. */
+/** Walls, door frames, lifts and the floor of a plan. Nothing else: this is a map, not a place. */
 export function building(floor: Floor, maxTexture: number, trail: THREE.Texture): THREE.Group {
   const kit = new Kit<Part>();
   const along = (s: Floor["walls"][number], draw: (l: number) => void) =>
@@ -100,6 +101,23 @@ export function building(floor: Floor, maxTexture: number, trail: THREE.Texture)
       kit.box("door", [l, 0.012, WALL], "#7d6433", [0, 0, 0], [0, 0, 0], 0.004);
     });
   }
+  // A lift is open on all sides here: the walls around it are drawn like any other.
+  for (const s of floor.lifts) {
+    const w = Math.abs(s.bx - s.ax);
+    const d = Math.abs(s.bz - s.az);
+    kit.within((s.ax + s.bx) / 2, 0, (s.az + s.bz) / 2, 0, () => {
+      kit.box("lift", [w, 0.01, d], "#2b5c86", [0, 0, 0], [0, 0, 0], 0.004);
+      for (const turn of [1, -1]) kit.box("lift", [Math.hypot(w, d) - 0.15, 0.008, 0.06], "#9fd0f5", [0, 0.008, 0], [0, turn * Math.atan2(d, w), 0], 0.003);
+      for (const y of [0, LIFT_HEIGHT]) {
+        for (const side of [-1, 1]) {
+          kit.box("lift", [w, 0.07, 0.07], "#5aa9e6", [0, y, (side * d) / 2], [0, 0, 0], 0.01);
+          kit.box("lift", [0.07, 0.07, d], "#5aa9e6", [(side * w) / 2, y, 0], [0, 0, 0], 0.01);
+        }
+      }
+      for (const x of [-1, 1]) for (const z of [-1, 1]) kit.box("lift", [0.07, LIFT_HEIGHT, 0.07], "#5aa9e6", [(x * w) / 2, 0, (z * d) / 2], [0, 0, 0], 0.01);
+      kit.add("glass", new THREE.BoxGeometry(w, LIFT_HEIGHT, d), "#ffffff", [0, LIFT_HEIGHT / 2, 0]);
+    });
+  }
   const group = kit.build({
     wall: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), (s) => {
       // Darker near the floor, as corners are.
@@ -107,6 +125,8 @@ export function building(floor: Floor, maxTexture: number, trail: THREE.Texture)
     }),
     cap: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })),
     door: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 })),
+    lift: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 })),
+    glass: new THREE.MeshBasicMaterial({ color: "#5aa9e6", transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }),
   });
 
   const material = lit(new THREE.MeshStandardMaterial({ map: paintFloor(floor, maxTexture), roughness: 0.7 }), (s) => {

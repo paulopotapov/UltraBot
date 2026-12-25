@@ -15,6 +15,8 @@ export interface Plan {
   walls: Segment[];
   /** Each lies on a wall, and opens it. */
   doors: Segment[];
+  /** Each is a rectangle, given by two opposite corners. */
+  lifts: Segment[];
   /** Where the robot drives. It is a loop when it ends where it starts; otherwise the robot turns around at the ends. */
   route: Point[];
 }
@@ -25,6 +27,7 @@ export interface Floor {
   depth: number;
   walls: Segment[];
   doors: Segment[];
+  lifts: Segment[];
   /** One round of the robot, without its first point repeated at the end. */
   track: Point[];
 }
@@ -98,7 +101,7 @@ export function round(line: Point[], loop: boolean, cut = 0.6): Point[] {
 /** With `apart`, robots that drive in opposite directions keep to their right. */
 export function prepare(plan: Plan, apart = false): Floor {
   const ends = (s: Segment): Point[] => [{ x: s.ax, z: s.az }, { x: s.bx, z: s.bz }];
-  const all = [...plan.walls.flatMap(ends), ...plan.doors.flatMap(ends), ...plan.route];
+  const all = [...plan.walls.flatMap(ends), ...plan.doors.flatMap(ends), ...plan.lifts.flatMap(ends), ...plan.route];
   const xs = all.length ? all.map((p) => p.x) : [0, 14];
   const zs = all.length ? all.map((p) => p.z) : [0, 8];
   const x0 = Math.min(...xs) - MARGIN;
@@ -120,6 +123,7 @@ export function prepare(plan: Plan, apart = false): Floor {
     depth: Math.max(...zs) - z0 + MARGIN,
     walls: plan.doors.reduce((walls, d) => walls.flatMap((w) => open(w, d)), plan.walls.filter((w) => length(w) > 0.05)).map(move),
     doors: plan.doors.map(move),
+    lifts: plan.lifts.map(move),
     track,
   };
 }
@@ -147,6 +151,7 @@ export const SAMPLE: Plan = {
     ...[7.625, 27.925].map((x) => segment(x - 0.8, 10.4, x + 0.8, 10.4)),
     ...[16.075, 36.375].map((x) => segment(x - 0.8, 17.4, x + 0.8, 17.4)),
   ],
+  lifts: [],
   route: [
     { x: 1.7, z: 8.7 },
     ...visit(COLUMN * 1.5, 7, -1, 1), ...visit(COLUMN * 3.5, 7, -1, 1),
