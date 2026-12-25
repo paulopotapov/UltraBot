@@ -20,6 +20,8 @@ class Process:
 DRIVER_TOPICS = ('odom', 'tf', 'safety/fault_events')
 OPERATOR_TOPICS = ('deadman_status', 'safety/fault_events', 'cmd_vel_manual')
 
+LOCALIZATION = ('map_server', 'amcl', 'slam_toolbox')
+
 PROCESSES = {
     # agv-platform. It publishes diagnostics with these names
     'driver': Process('somanet_driver', DRIVER_TOPICS),
@@ -46,6 +48,17 @@ PROCESSES = {
     # Where each part of the robot is. Its numbers are assumptions, so it is not for a robot yet
     'description': Process(
         'robot_state_publisher', ('robot_description', 'tf', 'tf_static'), simulation=True),
+    # Where the robot is. It needs a scanner, and nobody knows whether the robot has one
+    'odometry': Process('wheel_odometry', ('odometry', 'tf'), simulation=True),
+    'slam': Process('slam_toolbox', ('tf', 'map', 'map_metadata', 'pose', 'slam_toolbox/*'), simulation=True),
+    'map_server': Process('map_server', ('map', 'bond'), simulation=True),
+    'amcl': Process('amcl', ('tf', 'amcl_pose', 'particle_cloud', 'bond'), simulation=True,
+                    serves=('reinitialize_global_localization', 'request_nomotion_update', 'set_initial_pose')),
+    'localization_manager': Process(
+        'localization_manager', ('diagnostics',), calls=tuple(f'{node}/{service}' for node in LOCALIZATION
+                                                              for service in ('change_state', 'get_state')),
+        simulation=True),
+    'map_saver': Process('map_saver', simulation=True),
     'virtual_operator': Process(
         'operator', OPERATOR_TOPICS, serves=('operator/reset', 'operator/hold_button'), simulation=True),
     'simulation_panel': Process(

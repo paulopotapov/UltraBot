@@ -6,6 +6,7 @@ simulator  gazebo: physics, lidar and IMU of Gazebo Harmonic (Jazzy only)
            virtual: ultrabot_drivers alone. No physics, no simulator, the robot goes through walls
 world      a file of worlds/: clinic or corridor
 gui        true shows the window of Gazebo
+driver_tf  false when something else says where base_link is, as in ultrabot_localization
 keystore, drive_fault_at_start  as in virtual_robot.launch.py
 
 The supervisor holds the robot until somebody calls /operator/reset.
@@ -34,6 +35,7 @@ def setup(context):
                               mappings={'gazebo': str(simulator == 'gazebo').lower()}).toxml()
     chain = Chain(context)
     parameters = dict(zip(('start_x', 'start_y', 'start_yaw'), map(float, layout['start'])))
+    parameters['publish_tf'] = LaunchConfiguration('driver_tf').perform(context) == 'true'
     actions = [chain.node('robot_state_publisher', 'robot_state_publisher', 'description',
                           parameters=[{'robot_description': urdf}])]
     if simulator == 'virtual':
@@ -80,5 +82,6 @@ def generate_launch_description():
         DeclareLaunchArgument('simulator', default_value='gazebo'),
         DeclareLaunchArgument('world', default_value='clinic'),
         DeclareLaunchArgument('gui', default_value='false'),
+        DeclareLaunchArgument('driver_tf', default_value='true'),
         OpaqueFunction(function=setup),
     ])

@@ -1,0 +1,27 @@
+# The ranges are those of the assumed scanner: ultrabot_description/config/geometry.yaml
+slam_toolbox:
+  ros__parameters:
+    mode: mapping
+    odom_frame: odom
+    map_frame: map
+    base_frame: base_link
+    scan_topic: scan
+    resolution: 0.05
+    min_laser_range: 0.1
+    max_laser_range: 12.0
+    map_update_interval: 2.0
+    transform_publish_period: 0.05
+    transform_timeout: 0.3
+    minimum_time_interval: 0.3
+    minimum_travel_distance: 0.15
+    minimum_travel_heading: 0.15
+    use_scan_matching: true
+    do_loop_closing: true
+    loop_search_maximum_distance: 3.0
+    solver_plugin: solver_plugins::CeresSolver
+
+# slam_toolbox makes a second node for the transforms, with a random name. Its key does not cover the
+# service that describes types there, and nothing uses it
+/**:
+  ros__parameters:
+    start_type_description_service: false

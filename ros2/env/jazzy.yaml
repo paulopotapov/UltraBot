@@ -24,11 +24,15 @@ dependencies:
   - ros-jazzy-image-transport
   - ros-jazzy-joy
   - ros-jazzy-launch-testing-ament-cmake
+  - ros-jazzy-nav2-amcl
+  - ros-jazzy-nav2-lifecycle-manager
+  - ros-jazzy-nav2-map-server
   - ros-jazzy-rmw-cyclonedds-cpp
   - ros-jazzy-robot-state-publisher
   - ros-jazzy-ros-base
   - ros-jazzy-ros-gz-bridge
   - ros-jazzy-ros-gz-sim
+  - ros-jazzy-slam-toolbox
   - ros-jazzy-sros2
   - ros-jazzy-tf2-geometry-msgs
   - ros-jazzy-vision-msgs
