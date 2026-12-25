@@ -222,21 +222,6 @@
   color: #8fdcf5;
 }
 
-.map-lamp-person {
-  color: var(--warn);
-}
-
-.map-plan {
-  position: absolute;
-  left: 0.9rem;
-  bottom: 2.9rem;
-  width: min(17rem, 40%);
-  aspect-ratio: 44 / 27.8;
-  padding: 0;
-  border-radius: 6px;
-  background: rgb(12 25 30 / 80%);
-}
-
 .map-note {
   position: absolute;
   left: 0.9rem;
@@ -288,14 +273,6 @@
 
   .map-side li button {
     min-height: 2.75rem;
-  }
-
-  .map-plan {
-    top: calc(max(24rem, 62vh) - 0.6rem);
-    bottom: auto;
-    left: 0.6rem;
-    width: 8.5rem;
-    transform: translateY(-100%);
   }
 
   .map-note {

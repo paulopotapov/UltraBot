@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StatusIcon } from "../ui/Status";
+import { SAMPLE, type Plan } from "./plan";
 import type { MapScene, Reading, View } from "./scene";
 import type { Unit } from "./simulation";
 import "./map.css";
 
 const VIEWS: [View, string][] = [
-  ["overview", "Whole floor"],
+  ["overview", "Whole map"],
+  ["above", "From above"],
   ["follow", "Follow"],
   ["robot", "From the robot"],
-  ["tour", "Film"],
 ];
-
-const LAMP = { on: "On", person: "Off, person within 3 m", off: "Off" } as const;
 
 interface Props {
   units: Unit[];
+  plan?: Plan;
   /** Always visible on the picture: what of it is real. */
   note: ReactNode;
   /** Facts from the server about the chosen robot. */
@@ -23,10 +23,10 @@ interface Props {
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function LiveMap({ units, note, details }: Props) {
+export function LiveMap({ units, plan = SAMPLE, note, details }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
-  const plan = useRef<HTMLCanvasElement>(null);
+  const first = useRef(plan);
   const [scene, setScene] = useState<MapScene | null>(null);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<View>("overview");
@@ -41,8 +41,8 @@ export function LiveMap({ units, note, details }: Props) {
     // The 3D code is large, so it is loaded only when somebody opens the map.
     Promise.all([import("./scene"), document.fonts.ready]).then(
       ([m]) => {
-        if (gone || !host.current || !plan.current) return;
-        made = new m.MapScene(host.current, plan.current, { onSelect: setChosen, onRead: setReadings, covered: () => (matchMedia("(min-width: 861px)").matches ? 280 : 0) });
+        if (gone || !host.current) return;
+        made = new m.MapScene(host.current, first.current, { onSelect: setChosen, onRead: setReadings, covered: () => (matchMedia("(min-width: 861px)").matches ? 280 : 0) });
         setScene(made);
       },
     ).catch((error: unknown) => {
@@ -56,6 +56,7 @@ export function LiveMap({ units, note, details }: Props) {
     };
   }, []);
 
+  useEffect(() => scene?.setPlan(plan), [scene, plan]);
   useEffect(() => scene?.setUnits(units), [scene, units]);
   useEffect(() => scene?.select(id), [scene, id]);
   useEffect(() => scene?.setView(view), [scene, view]);
@@ -72,7 +73,7 @@ export function LiveMap({ units, note, details }: Props) {
         ) : (
           !scene && (
             <p className="map-message" role="status">
-              Building the hospital
+              Building the map
             </p>
           )
         )}
@@ -124,15 +125,15 @@ export function LiveMap({ units, note, details }: Props) {
                 </div>
                 <div>
                   <dt>UV-C lamp</dt>
-                  <dd className={`map-lamp map-lamp-${reading.lamp}`}>{LAMP[reading.lamp]}</dd>
+                  <dd className={reading.lamp ? "map-lamp-on" : undefined}>{reading.lamp ? "On" : "Off"}</dd>
                 </div>
                 <div>
                   <dt>Speed</dt>
                   <dd>{reading.speed.toFixed(1)} m/s</dd>
                 </div>
                 <div>
-                  <dt>Room covered</dt>
-                  <dd>{reading.covered === null ? "Not in its room" : `${Math.round(reading.covered * 100)}%`}</dd>
+                  <dt>Round done</dt>
+                  <dd>{Math.round(reading.progress * 100)}%</dd>
                 </div>
               </dl>
             )}
@@ -140,7 +141,6 @@ export function LiveMap({ units, note, details }: Props) {
           </div>
         )}
       </section>
-      <canvas className="map-plan" ref={plan} aria-hidden="true" />
       <p className="map-note">{note}</p>
     </div>
   );

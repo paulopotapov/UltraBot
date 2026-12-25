@@ -18,5 +18,5 @@
     "noEmit": true,
     "tsBuildInfoFile": "./node_modules/.tmp/app.tsbuildinfo"
   },
-  "include": ["src", "demo/main.tsx"]
+  "include": ["src", "demo/*.tsx", "demo/store.ts"]
 }

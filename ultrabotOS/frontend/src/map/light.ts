@@ -1,14 +1,13 @@
 import * as THREE from "three";
-import { DEPTH, WALLS, WIDTH } from "./layout";
+import type { Floor } from "./plan";
 import { cast, near, UV_REACH, type Robot } from "./simulation";
 
 const RAYS = 180;
 
-/** Light that robots and ceiling lamps throw on the floor plan, read by every material of the scene. */
+/** Light that the robots' lamps throw on the floor plan, read by every material of the scene. */
 export const lightUniforms = {
   uvLight: { value: null as THREE.Texture | null },
-  roomLight: { value: null as THREE.Texture | null },
-  plan: { value: new THREE.Vector2(WIDTH, DEPTH) },
+  plan: { value: new THREE.Vector2(1, 1) },
 };
 
 /** Makes a material receive that light. Walls stop it, because the texture is drawn with rays that end at walls. */
@@ -19,14 +18,14 @@ export function lit<T extends THREE.MeshStandardMaterial>(material: T, extra?: (
       .replace("#include <common>", "#include <common>\nvarying vec3 vPlace; varying vec3 vFacing;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.0)).xyz; vFacing = normalize(mat3(modelMatrix) * objectNormal);");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vPlace; varying vec3 vFacing; uniform sampler2D uvLight; uniform sampler2D roomLight; uniform vec2 plan;")
+      .replace("#include <common>", "#include <common>\nvarying vec3 vPlace; varying vec3 vFacing; uniform sampler2D uvLight; uniform vec2 plan;")
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
         vec2 spot = (vPlace.xz + vFacing.xz * 0.16) / plan;
         float rays = texture2D(uvLight, spot).r * ${share.toFixed(2)};
         float up = 0.75 + 0.25 * vFacing.y;
-        totalEmissiveRadiance += diffuseColor.rgb * (rays * vec3(0.07, 0.36, 1.0) * 1.95 + texture2D(roomLight, spot).rgb) * up;`,
+        totalEmissiveRadiance += diffuseColor.rgb * rays * vec3(0.07, 0.36, 1.0) * 1.95 * up;`,
       )
       // At grazing angles an edge can return a huge or invalid value, which the glow would spread over the picture.
       .replace(
@@ -47,18 +46,23 @@ export class UvLight {
   readonly trail: THREE.WebGLRenderTarget;
   private scene = new THREE.Scene();
   private fadeScene = new THREE.Scene();
-  private camera = new THREE.OrthographicCamera(0, WIDTH, DEPTH, 0, -1, 1);
+  private camera: THREE.OrthographicCamera;
   private fans: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
   private fade: THREE.MeshBasicMaterial;
   private started = false;
 
-  constructor() {
+  constructor(private floor: Floor) {
+    const { width, depth } = floor;
+    this.camera = new THREE.OrthographicCamera(0, width, depth, 0, -1, 1);
+    lightUniforms.plan.value.set(width, depth);
+    const fine = Math.min(25, 1400 / Math.max(width, depth));
+    const size = [Math.ceil(width * fine), Math.ceil(depth * fine)] as const;
     const options = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false } as const;
-    this.target = new THREE.WebGLRenderTarget(1100, 695, options);
-    this.trail = new THREE.WebGLRenderTarget(1100, 695, options);
+    this.target = new THREE.WebGLRenderTarget(...size, options);
+    this.trail = new THREE.WebGLRenderTarget(...size, options);
     this.fade = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.02, depthTest: false });
-    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(WIDTH, DEPTH), this.fade);
-    sheet.position.set(WIDTH / 2, DEPTH / 2, 0);
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), this.fade);
+    sheet.position.set(width / 2, depth / 2, 0);
     sheet.material.side = THREE.DoubleSide;
     this.fadeScene.add(sheet);
     lightUniforms.uvLight.value = this.target.texture;
@@ -90,7 +94,7 @@ export class UvLight {
     robots.filter((r) => r.glow > 0.01).forEach((r, i) => {
       const fan = this.fan(i);
       fan.visible = true;
-      const lines = near(WALLS, r, UV_REACH);
+      const lines = near(this.floor.walls, r, UV_REACH);
       const at = fan.geometry.getAttribute("position") as THREE.BufferAttribute;
       at.setXYZ(0, r.x, r.z, 0);
       for (let k = 0; k < RAYS; k++) {
@@ -122,6 +126,7 @@ export class UvLight {
   dispose() {
     this.target.dispose();
     this.trail.dispose();
+    this.fade.dispose();
     for (const f of this.fans) {
       f.geometry.dispose();
       f.material.dispose();

@@ -38,7 +38,7 @@ function Fleet({ devices }: { devices: Device[] }) {
       units={units}
       note={
         <>
-          Robot status is live. Positions, the building, the people and the lamps are simulated in this browser.
+          Robot status is live. The floor plan, positions and lamps are simulated in this browser.
           {devices.length > MAX_ROBOTS && ` Showing ${MAX_ROBOTS} of ${plural(devices.length, "device")}.`}
         </>
       }

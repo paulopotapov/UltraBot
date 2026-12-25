@@ -6,22 +6,21 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { building, type Building } from "./building";
-import { DEPTH, ROOMS, WALLS, WIDTH, roomBox } from "./layout";
+import { building } from "./building";
 import { UvLight } from "./light";
-import { PersonModel } from "./people";
+import type { Plan, Point } from "./plan";
 import { EYE, RobotModel, robotShape, type RobotShape } from "./robot";
-import { Simulation, type Lamp, type Robot, type Unit } from "./simulation";
+import { Simulation, type Robot, type Unit } from "./simulation";
 
-export type View = "overview" | "follow" | "robot" | "tour";
+export type View = "overview" | "above" | "follow" | "robot";
 
 export interface Reading {
   id: string;
   activity: string;
-  lamp: Lamp;
+  lamp: boolean;
   speed: number;
-  /** Share of the room it is in that the light has reached, or null outside its target. */
-  covered: number | null;
+  /** How much of its round it has done, from 0 to 1. */
+  progress: number;
 }
 
 interface Options {
@@ -31,28 +30,25 @@ interface Options {
   covered?: () => number;
 }
 
+const OVERVIEW_FOV = 34;
 const RAYS = 240;
 const REACH = 7;
-const MIDDLE = new THREE.Vector3(WIDTH / 2, 0, DEPTH / 2 + 0.4);
-const SHOT_SECONDS = 9;
-const LAYER_MAIN_ONLY = 1;
-
 export class MapScene {
-  readonly simulation = new Simulation();
+  simulation: Simulation;
+  private units: Unit[] = [];
+  private middle = new THREE.Vector3();
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(34, 1, 0.08, 400);
-  private mirrorCamera = new THREE.PerspectiveCamera();
-  private mirrorTarget = new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
   private controls: OrbitControls;
-  private uv = new UvLight();
-  private house: Building;
+  private uv: UvLight;
+  private house = new THREE.Group();
+  private route = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: "#1f7fa8", transparent: true, opacity: 0.75, depthWrite: false }));
   private shape: RobotShape;
   private models = new Map<string, RobotModel>();
   private labels = new Map<string, HTMLElement>();
-  private people: PersonModel[];
   private sun: THREE.DirectionalLight;
   private marks = new Marks();
   private labelLayer = document.createElement("div");
@@ -64,8 +60,6 @@ export class MapScene {
   private time = 0;
   private readAt = 0;
   private handledAt = -10;
-  private shot = -1;
-  private shotStart = 0;
   private flight: { from: THREE.Vector3; to: THREE.Vector3; target: THREE.Vector3; end: THREE.Vector3; t: number } | null = null;
   private ratio = Math.min(devicePixelRatio, 2);
   private slow = 0;
@@ -73,7 +67,7 @@ export class MapScene {
 
   constructor(
     private host: HTMLElement,
-    private plan: HTMLCanvasElement,
+    private plan: Plan,
     private options: Options,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
@@ -90,31 +84,23 @@ export class MapScene {
 
     const pmrem = new THREE.PMREMGenerator(r);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.2;
+    this.scene.environmentIntensity = 0.32;
     pmrem.dispose();
     this.scene.background = new THREE.Color("#0a1418");
     this.scene.fog = new THREE.Fog("#0a1418", 110, 260);
 
-    this.sun = new THREE.DirectionalLight("#bcd7ff", 0.7);
-    this.sun.position.set(WIDTH / 2 - 15, 30, DEPTH / 2 - 13);
-    this.sun.target.position.copy(MIDDLE);
+    this.sun = new THREE.DirectionalLight("#dcebff", 1.5);
     this.sun.castShadow = true;
     const s = this.sun.shadow;
     s.mapSize.set(4096, 4096);
-    Object.assign(s.camera, { left: -27, right: 27, top: 20, bottom: -20, near: 5, far: 65 });
     s.bias = -0.0004;
     s.normalBias = 0.025;
     s.radius = 3;
-    this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight("#9fc6dc", "#1c2a30", 0.24));
-
-    this.house = building(r.capabilities.maxTextureSize, this.uv.trail.texture);
-    this.house.mirror.texture.value = this.mirrorTarget.texture;
-    this.scene.add(this.house.group, this.marks.group);
+    this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight("#b9d6e6", "#26353c", 0.75), this.route, this.marks.group);
     this.shape = robotShape();
-    this.people = this.simulation.people.map((_, i) => new PersonModel(i));
-    this.scene.add(...this.people.map((p) => p.group));
-    // Labels, lines and glass exist for the viewer only, not for the floor's reflection.
-    this.camera.layers.enable(LAYER_MAIN_ONLY);
+    this.simulation = new Simulation(plan, []);
+    this.uv = new UvLight(this.simulation.floor);
+    this.build();
 
     this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.34, 0.5, 1.0);
@@ -124,7 +110,7 @@ export class MapScene {
     this.composer.addPass(new ShaderPass(FINISH));
 
     this.controls = new OrbitControls(this.camera, r.domElement);
-    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.07, maxPolarAngle: 1.45, minDistance: 1.4, maxDistance: 160, zoomToCursor: false });
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.07, maxPolarAngle: 1.45, minDistance: 1.4, maxDistance: 400, zoomToCursor: false });
     this.controls.addEventListener("start", () => {
       this.handledAt = this.time;
       this.flight = null;
@@ -138,16 +124,48 @@ export class MapScene {
     r.setAnimationLoop((t) => this.frame(t));
   }
 
-  /** Far enough to see the whole floor, whatever the shape of the window. */
+  /** Puts the plan into the scene, in place of the one before. */
+  private build() {
+    this.simulation = new Simulation(this.plan, this.units);
+    const { floor } = this.simulation;
+    this.uv.dispose();
+    this.uv = new UvLight(floor);
+    this.scene.remove(this.house);
+    free(this.house);
+    this.house = building(floor, this.renderer.capabilities.maxTextureSize, this.uv.trail.texture);
+    this.scene.add(this.house);
+    this.route.geometry.dispose();
+    this.route.geometry = ribbon([...floor.track, ...floor.track.slice(0, 1)], 0.05, 0.008);
+    this.middle.set(floor.width / 2, 0, floor.depth / 2);
+    const reach = Math.hypot(floor.width, floor.depth) / 2;
+    this.sun.position.set(this.middle.x - reach * 0.5, reach + 10, this.middle.z - reach * 0.45);
+    this.sun.target.position.copy(this.middle);
+    Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 3 + 20 });
+    this.sun.shadow.camera.updateProjectionMatrix();
+  }
+
+  setPlan(plan: Plan) {
+    if (plan === this.plan) return;
+    this.plan = plan;
+    this.build();
+    this.dress();
+    if ((this.view === "overview" || this.view === "above") && this.time - this.handledAt > 5) this.home();
+  }
+
+  /** Far enough to see the whole floor, whatever its shape and that of the window. */
   private homePosition() {
-    const free = this.host.clientWidth - (this.options.covered?.() ?? 0);
-    const narrow = Math.max(1, 1.8 / (free / Math.max(1, this.host.clientHeight)));
-    return new THREE.Vector3(WIDTH / 2 + 5, 37 * narrow, DEPTH / 2 + 37 * narrow);
+    const { width, depth } = this.simulation.floor;
+    const wide = Math.max(1, this.host.clientWidth - (this.options.covered?.() ?? 0)) / Math.max(1, this.host.clientHeight);
+    const half = Math.tan(((OVERVIEW_FOV / 2) * Math.PI) / 180);
+    const above = this.view === "above";
+    const tall = above ? depth : depth * 0.8 + 2;
+    const away = Math.max(width / wide, tall) / (2 * half) + (above ? 0 : depth * 0.3);
+    return this.middle.clone().add(above ? new THREE.Vector3(0, away, 0.01) : new THREE.Vector3(0, 0.8, 0.6).normalize().multiplyScalar(away));
   }
 
   private home() {
     this.camera.position.copy(this.homePosition());
-    this.controls.target.copy(MIDDLE);
+    this.controls.target.copy(this.middle);
   }
 
   private listen() {
@@ -177,12 +195,20 @@ export class MapScene {
     this.renderer.setSize(w, h);
     this.composer.setPixelRatio(this.ratio);
     this.composer.setSize(w, h);
-    this.mirrorTarget.setSize(Math.round((w * this.ratio) / 2), Math.round((h * this.ratio) / 2));
-    if (this.view === "overview" && this.time - this.handledAt > 5 && !this.flight) this.home();
+    if ((this.view === "overview" || this.view === "above") && this.time - this.handledAt > 5 && !this.flight) this.home();
   }
 
   setUnits(units: Unit[]) {
-    this.simulation.setUnits(units);
+    // Several robots on a route with two ends need two lanes.
+    const lanes = units.length > 1 !== this.units.length > 1;
+    this.units = units;
+    if (lanes) this.build();
+    else this.simulation.setUnits(units);
+    this.dress();
+  }
+
+  /** One model and one label for each robot of the simulation. */
+  private dress() {
     const alive = new Set(this.simulation.robots.map((r) => r.id));
     for (const [id, m] of this.models) {
       if (alive.has(id)) continue;
@@ -222,15 +248,16 @@ export class MapScene {
   setView(view: View) {
     const before = this.view;
     this.view = view;
-    this.shot = -1;
-    this.controls.enabled = view === "overview" || view === "follow";
+    this.controls.enabled = view !== "robot";
+    this.controls.enableRotate = view !== "above";
+    this.controls.mouseButtons.LEFT = view === "above" ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    this.controls.touches.ONE = view === "above" ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
     this.controls.minDistance = view === "follow" ? 1.6 : 4;
-    this.controls.maxDistance = view === "follow" ? 14 : 160;
-    this.labelLayer.hidden = view === "robot" || view === "tour";
-    if (view === "overview") {
-      const to = this.homePosition();
-      if (before === "overview") this.home();
-      else this.fly(to, MIDDLE);
+    this.controls.maxDistance = view === "follow" ? 14 : 400;
+    this.labelLayer.hidden = view === "robot";
+    if (view === "overview" || view === "above") {
+      if (before === view) this.home();
+      else this.fly(this.homePosition(), this.middle);
     } else if (view === "follow") this.flyBehind();
     this.handledAt = -10;
   }
@@ -256,8 +283,8 @@ export class MapScene {
 
   private moveCamera(dt: number) {
     const r = this.current();
-    let fov = 34;
-    if (this.view === "overview") {
+    let fov = OVERVIEW_FOV;
+    if (this.view === "overview" || this.view === "above") {
       if (this.flight) this.advanceFlight(dt, null);
       this.controls.update(dt);
     } else if (r && this.view === "follow") {
@@ -287,9 +314,9 @@ export class MapScene {
       const cos = Math.cos(r.heading);
       this.camera.position.set(r.x + sin * 0.18, EYE, r.z + cos * 0.18);
       this.camera.lookAt(r.x + sin * 4, EYE - 1.05, r.z + cos * 4);
-    } else if (this.view === "tour") fov = this.film();
+    }
     if (Math.abs(this.camera.fov - fov) > 0.01) {
-      this.camera.fov = this.view === "robot" || this.view === "tour" ? fov : this.camera.fov + (fov - this.camera.fov) * (1 - Math.exp(-dt * 4));
+      this.camera.fov = this.view === "robot" ? fov : this.camera.fov + (fov - this.camera.fov) * (1 - Math.exp(-dt * 4));
       this.camera.updateProjectionMatrix();
     }
   }
@@ -308,47 +335,6 @@ export class MapScene {
     if (f.t === 1) this.flight = null;
   }
 
-  /** A film without an end: each shot takes a robot that is moving, with a camera of its own. */
-  private film(): number {
-    const index = Math.floor((this.time - this.shotStart) / SHOT_SECONDS);
-    if (this.shot < 0 || index > 0) {
-      this.shotStart = this.time;
-      this.shot = (this.shot + 1) % 5;
-      const moving = this.simulation.robots.filter((r) => r.glow > 0.5 && r.speed > 0.2);
-      const pick = moving[Math.floor(this.time) % Math.max(1, moving.length)];
-      if (pick && this.shot !== 0) this.selected = pick.id;
-    }
-    const r = this.current();
-    const t = (this.time - this.shotStart) / SHOT_SECONDS;
-    if (!r) return 34;
-    const at = new THREE.Vector3(r.x, 0.8, r.z);
-    if (this.shot === 0) {
-      const a = 0.35 + t * 0.35;
-      this.camera.position.set(WIDTH / 2 + Math.sin(a) * 27, 17 - t * 3, DEPTH / 2 + Math.cos(a) * 25);
-      this.camera.lookAt(WIDTH / 2, 0, DEPTH / 2);
-      return 36;
-    }
-    if (this.shot === 1) {
-      this.camera.position.copy(this.behind(r, -2.6 - t * 0.6, 1.0, 1.25));
-      this.camera.lookAt(at);
-      return 48;
-    }
-    if (this.shot === 2) {
-      const a = 0.4 + t * 1.1;
-      this.camera.position.set(r.x + Math.sin(a) * 6.5, 5.6 - t * 1.4, r.z + Math.cos(a) * 6.5);
-      this.camera.lookAt(at);
-      return 40;
-    }
-    if (this.shot === 3) {
-      this.camera.position.set(r.x + 0.01, 15 - t * 4, r.z + 4);
-      this.camera.lookAt(r.x, 0, r.z);
-      return 40;
-    }
-    this.camera.position.copy(this.behind(r, 2.7 + t, 1.55 + t * 0.9, -0.95));
-    this.camera.lookAt(at.setY(0.95));
-    return 50;
-  }
-
   private frame(now: number) {
     const real = Math.min(0.25, (now - this.last) / 1000 || 0.016);
     this.last = now;
@@ -356,7 +342,7 @@ export class MapScene {
     this.draw(real);
   }
 
-  /** Lowers the resolution on slow computers until the movement is smooth, then drops the reflections and the glow. */
+  /** Lowers the resolution on slow computers until the movement is smooth, then drops the glow. */
   private tune(real: number) {
     // The first frames also prepare the shaders, and say little about the rest.
     if (this.frames++ < 5) return;
@@ -367,8 +353,7 @@ export class MapScene {
     if (real <= 0.15 && this.ratio > 0.75) {
       this.ratio = Math.max(0.75, this.ratio * 0.8);
       this.resize();
-    } else if (this.house.mirror.strength.value > 0) {
-      this.house.mirror.strength.value = 0;
+    } else if (this.bloom.enabled) {
       this.bloom.enabled = false;
       if (real > 0.15) this.ratio = 0.5;
       this.resize();
@@ -382,62 +367,30 @@ export class MapScene {
     const dt = this.paused ? 0 : real;
     this.time += real;
     this.simulation.advance(dt);
-    const { robots, people } = this.simulation;
+    const { robots } = this.simulation;
     for (const r of robots) this.models.get(r.id)?.update(r, this.time, dt);
-    people.forEach((p, i) => this.people[i]?.update(p));
     this.moveCamera(real);
     const own = this.view === "robot" ? this.current()?.id : undefined;
     for (const [id, m] of this.models) m.group.visible = id !== own;
-    const marked = this.view === "tour" ? undefined : robots.find((r) => r.id === this.selected);
+    const marked = robots.find((r) => r.id === this.selected);
     this.marks.update(marked, this.simulation, this.time, this.view !== "robot");
 
     this.uv.render(this.renderer, robots, dt);
-    if (this.house.mirror.strength.value > 0) this.reflect();
     this.composer.render(real);
     this.placeLabels(robots);
     if (this.time - this.readAt > 0.2) {
       this.readAt = this.time;
-      this.drawPlan(robots);
       this.options.onRead(
-        robots.map((r) => ({ id: r.id, activity: this.simulation.activity(r), lamp: r.lamp, speed: r.speed, covered: r.dock < 0 && r.next >= r.inside ? this.simulation.coverage(r.target) : null })),
+        robots.map((r) => ({ id: r.id, activity: this.simulation.activity(r), lamp: r.unit.running, speed: r.speed, progress: this.simulation.progress(r) })),
       );
     }
-  }
-
-  /** The scene seen from below the floor, for its reflection. */
-  private reflect() {
-    const c = this.camera;
-    const m = this.mirrorCamera;
-    c.updateMatrixWorld();
-    const look = new THREE.Vector3(0, 0, -1).transformDirection(c.matrixWorld);
-    const up = new THREE.Vector3(0, 1, 0).transformDirection(c.matrixWorld);
-    m.position.set(c.position.x, -c.position.y, c.position.z);
-    m.up.set(up.x, -up.y, up.z);
-    m.lookAt(m.position.x + look.x, m.position.y - look.y, m.position.z + look.z);
-    m.updateMatrixWorld();
-    m.projectionMatrix.copy(c.projectionMatrix);
-    m.projectionMatrixInverse.copy(c.projectionMatrixInverse);
-    this.house.mirror.matrix.value
-      .set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
-      .multiply(m.projectionMatrix)
-      .multiply(m.matrixWorldInverse);
-    const hide = [...this.house.hidden, this.marks.group];
-    hide.forEach((o) => (o.visible = false));
-    this.renderer.setRenderTarget(this.mirrorTarget);
-    this.renderer.clear();
-    this.renderer.render(this.scene, m);
-    this.renderer.setRenderTarget(null);
-    hide.forEach((o) => (o.visible = true));
-    // The shadows were just drawn; the main picture can use them again.
-    this.renderer.shadowMap.autoUpdate = false;
-    queueMicrotask(() => (this.renderer.shadowMap.autoUpdate = true));
   }
 
   private placeLabels(robots: Robot[]) {
     if (this.labelLayer.hidden) return;
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
-    const crowded = this.view === "overview" && w < 600;
+    const crowded = this.view !== "follow" && w < 600;
     for (const r of robots) {
       const label = this.labels.get(r.id);
       if (!label) continue;
@@ -449,72 +402,55 @@ export class MapScene {
     }
   }
 
-  /** The small plan in the corner. */
-  private drawPlan(robots: Robot[]) {
-    const c = this.plan;
-    const g = c.getContext("2d");
-    if (!g || c.clientWidth === 0) return;
-    const w = Math.round(c.clientWidth * Math.min(devicePixelRatio, 2));
-    const h = Math.round((w * DEPTH) / WIDTH);
-    if (c.width !== w || c.height !== h) Object.assign(c, { width: w, height: h });
-    const k = w / WIDTH;
-    g.setTransform(k, 0, 0, k, 0, 0);
-    g.clearRect(0, 0, WIDTH, DEPTH);
-    for (const r of ROOMS) {
-      const b = roomBox(r);
-      const done = this.simulation.coverage(r);
-      g.fillStyle = `rgba(64,170,240,${(0.07 + done * 0.42).toFixed(3)})`;
-      g.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
-    }
-    g.strokeStyle = "rgba(214,232,236,.75)";
-    g.lineWidth = 0.22;
-    g.beginPath();
-    for (const s of WALLS) {
-      g.moveTo(s.ax, s.az);
-      g.lineTo(s.bx, s.bz);
-    }
-    g.stroke();
-    const mine = this.current();
-    if (mine && mine.id === this.selected) {
-      g.strokeStyle = "rgba(120,215,255,.95)";
-      g.lineWidth = 0.28;
-      g.beginPath();
-      g.moveTo(mine.x, mine.z);
-      for (const p of mine.path.slice(mine.next)) g.lineTo(p.x, p.z);
-      g.stroke();
-    }
-    const colors = { good: "#72d48c", warn: "#f0b64e", bad: "#ff938a", off: "#8b9a9d" };
-    for (const r of robots) {
-      const on = r === mine;
-      g.fillStyle = colors[r.unit.tone];
-      g.beginPath();
-      g.moveTo(r.x + Math.sin(r.heading) * (on ? 1.5 : 1), r.z + Math.cos(r.heading) * (on ? 1.5 : 1));
-      g.arc(r.x, r.z, on ? 0.85 : 0.55, Math.PI / 2 - r.heading + 0.7, Math.PI / 2 - r.heading - 0.7 + Math.PI * 2);
-      g.fill();
-    }
-  }
-
   dispose() {
     this.renderer.setAnimationLoop(null);
     this.watcher.disconnect();
     this.controls.dispose();
     this.uv.dispose();
     this.models.forEach((m) => m.dispose());
-    this.scene.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      (o.geometry as THREE.BufferGeometry).dispose();
-      for (const m of [o.material].flat() as THREE.Material[]) {
-        for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
-        m.dispose();
-      }
-    });
+    free(this.scene);
     this.scene.environment?.dispose();
-    this.mirrorTarget.dispose();
     this.composer.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.labelLayer.remove();
   }
+}
+
+function free(group: THREE.Object3D) {
+  group.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    (o.geometry as THREE.BufferGeometry).dispose();
+    for (const m of [o.material].flat() as THREE.Material[]) {
+      for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
+      m.dispose();
+    }
+  });
+}
+
+/** A flat strip along a line. `along` holds the metres from its start, and the side: 1 or -1. */
+function ribbon(line: Point[], half: number, y: number): THREE.BufferGeometry {
+  const position: number[] = [];
+  const along: number[] = [];
+  const index: number[] = [];
+  let run = 0;
+  line.forEach((p, i) => {
+    const a = line[i - 1] ?? p;
+    const b = line[i + 1] ?? p;
+    const d = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const nx = (-(b.z - a.z) / d) * half;
+    const nz = ((b.x - a.x) / d) * half;
+    run += Math.hypot(p.x - a.x, p.z - a.z);
+    position.push(p.x + nx, y, p.z + nz, p.x - nx, y, p.z - nz);
+    along.push(run, 1, run, -1);
+    // Wound so that the strip faces up.
+    if (i > 0) index.push(i * 2 - 2, i * 2, i * 2 - 1, i * 2 - 1, i * 2, i * 2 + 1);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute("along", new THREE.Float32BufferAttribute(along, 2));
+  g.setIndex(index);
+  return g;
 }
 
 /** What belongs to the chosen robot: a ring, the way ahead of it, and its laser scan. */
@@ -569,28 +505,8 @@ class Marks {
     this.ring.scale.setScalar(1 + Math.sin(time * 3) * 0.02);
     for (const m of [this.way.material, this.scan.material]) if (m.uniforms.time) m.uniforms.time.value = time;
 
-    const line = [{ x: r.x, z: r.z }, ...r.path.slice(r.next)];
-    const position: number[] = [];
-    const along: number[] = [];
-    const index: number[] = [];
-    let run = 0;
-    line.forEach((p, i) => {
-      const a = line[i - 1] ?? p;
-      const b = line[i + 1] ?? p;
-      const d = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-      const nx = (-(b.z - a.z) / d) * 0.065;
-      const nz = ((b.x - a.x) / d) * 0.065;
-      run += Math.hypot(p.x - a.x, p.z - a.z);
-      position.push(p.x + nx, 0.012, p.z + nz, p.x - nx, 0.012, p.z - nz);
-      along.push(run, 1, run, -1);
-      if (i > 0) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
-    });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
-    g.setAttribute("along", new THREE.Float32BufferAttribute(along, 2));
-    g.setIndex(index);
     this.way.geometry.dispose();
-    this.way.geometry = g;
+    this.way.geometry = ribbon(simulation.ahead(r, 60), 0.075, 0.012);
 
     const found = simulation.scan(r, RAYS, REACH);
     const fan = this.scan.geometry.getAttribute("position") as THREE.BufferAttribute;
@@ -602,8 +518,8 @@ class Marks {
       const x = Math.sin(a) * d;
       const z = Math.cos(a) * d;
       fan.setXYZ(i + 1, x, 0, z);
-      // Rays that met nothing leave no dot.
-      dots.setXYZ(i, x, d < REACH ? 0 : -50, z);
+      // Rays that met nothing leave no dot: it is out of sight.
+      dots.setXYZ(i, x, d < REACH ? 0 : -1e5, z);
     });
     fan.needsUpdate = dots.needsUpdate = true;
   }

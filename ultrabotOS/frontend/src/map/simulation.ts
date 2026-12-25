@@ -1,4 +1,4 @@
-import { CHARGING, DOCKS, DOCK_V, OBSTACLES, ROOMS, SWEEPS, WALLS, keepRight, place, roomAt, roomBox, round, route, type Point, type Room, type Segment } from "./layout";
+import { far, prepare, type Floor, type Plan, type Point, type Segment } from "./plan";
 
 /** What the server knows about a robot, reduced to what the map needs. */
 export interface Unit {
@@ -8,22 +8,13 @@ export interface Unit {
   tone: "good" | "warn" | "bad" | "off";
 }
 
-export type Lamp = "on" | "person" | "off";
-
 export interface Robot extends Point {
   id: string;
   unit: Unit;
   heading: number;
   speed: number;
-  path: Point[];
+  /** The point of the track that it drives to. */
   next: number;
-  /** From this point of the path on, the robot is inside its target. */
-  inside: number;
-  target: Room;
-  dock: number;
-  docked: number;
-  roomsDone: number;
-  lamp: Lamp;
   /** 0 to 1, follows the lamp with a short fade. */
   glow: number;
   blocked: number;
@@ -31,39 +22,11 @@ export interface Robot extends Point {
   driven: number;
 }
 
-export interface Person extends Point {
-  heading: number;
-  speed: number;
-  pace: number;
-  stride: number;
-  path: Point[];
-  next: number;
-  wait: number;
-  room: Room;
-}
-
 export const MAX_ROBOTS = 14;
-/** MedRobots states that the lamp goes off when a person is within 3 m. */
-export const PERSON_LIMIT = 3;
 export const UV_REACH = 5;
 const TOP_SPEED = 0.8;
-const CELL = 0.5;
-const COVER = 1.9;
-/** Closer than this, a person walks around. */
-const ASIDE = 0.56;
-
-/** The same start every time, so that a picture or a fault can be repeated. */
-function randomFrom(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function near(lines: Segment[], p: Point, reach: number): Segment[] {
   return lines.filter((s) => {
@@ -91,137 +54,46 @@ export function cast(lines: Segment[], p: Point, dx: number, dz: number, reach: 
   return best;
 }
 
-export function sees(a: Point, b: Point): boolean {
-  const d = far(a, b);
-  return d < 0.01 || cast(near(WALLS, a, d), a, (b.x - a.x) / d, (b.z - a.z) / d, d) >= d;
-}
-
-/** One value for each half metre of a room: whether the light has reached it. */
-interface Cover {
-  cells: Uint8Array;
-  columns: number;
-  done: number;
-}
-
+/** Robots that drive along the route of a plan, one behind the other. */
 export class Simulation {
   robots: Robot[] = [];
-  people: Person[] = [];
-  private covers = new Map<Room, Cover>();
-  private random = randomFrom(20);
+  readonly floor: Floor;
+  /** Metres from the start of the track to each of its points, and once around. */
+  private marks: number[] = [];
+  private round = 0;
   private rest = 0;
 
-  constructor(people = 5) {
-    const rooms = ROOMS.filter((r) => r.kind !== "charging");
-    for (let i = 0; i < people; i++) {
-      const room = rooms[(i * 5 + 3) % rooms.length] as Room;
-      const p: Person = { ...place(room, 0, 1.6), heading: 0, speed: 0, pace: 0.95 + this.random() * 0.35, stride: 0, path: [], next: 0, wait: 0, room };
-      this.sendPerson(p);
-      const start = p.path[Math.floor(p.path.length * this.random() * 0.8)];
-      if (start) {
-        p.next = p.path.indexOf(start);
-        p.x = start.x;
-        p.z = start.z;
-      }
-      this.people.push(p);
-    }
+  constructor(plan: Plan, units: Unit[]) {
+    this.floor = prepare(plan, units.length > 1);
+    const { track } = this.floor;
+    track.forEach((p, i) => {
+      this.marks.push(this.round);
+      this.round += far(p, track[(i + 1) % track.length] ?? p);
+    });
+    this.setUnits(units);
   }
 
   setUnits(units: Unit[]) {
+    if (this.round === 0) return;
+    const shown = units.slice(0, MAX_ROBOTS);
     const known = new Map(this.robots.map((r) => [r.id, r]));
-    this.robots = units.slice(0, MAX_ROBOTS).map((unit) => {
+    this.robots = shown.map((unit, i) => {
       const robot = known.get(unit.id);
-      if (!robot) return this.create(unit);
+      if (!robot) return this.create(unit, i / shown.length);
       robot.unit = unit;
       return robot;
     });
   }
 
-  private create(unit: Unit): Robot {
-    const target = this.freeRoom();
-    const path = this.sweep(target);
-    const next = Math.floor(path.length * (0.1 + this.random() * 0.75));
-    const at = path[next - 1] ?? target.door;
-    const to = path[next] ?? at;
-    const robot: Robot = {
-      id: unit.id, unit, x: at.x, z: at.z, heading: Math.atan2(to.x - at.x, to.z - at.z), speed: 0, path, next, inside: 0, target,
-      dock: -1, docked: 0, roomsDone: Math.floor(this.random() * 3), lamp: "off", glow: 0, blocked: 0, ghost: 0, driven: 0,
-    };
-    this.robots.push(robot);
-    return robot;
-  }
-
-  private sweep(room: Room): Point[] {
-    return round(SWEEPS[room.kind].map(([u, v]) => place(room, u, v)));
-  }
-
-  /** A room that no robot has as its target, preferring the ones with the least light so far. */
-  private freeRoom(): Room {
-    const taken = new Set(this.robots.map((r) => r.target));
-    const free = ROOMS.filter((r) => r.kind !== "charging" && !taken.has(r));
-    const least = Math.min(...free.map((r) => Math.floor(this.coverage(r) * 4)));
-    const best = free.filter((r) => Math.floor(this.coverage(r) * 4) === least);
-    return best[Math.floor(this.random() * best.length)] ?? (ROOMS[0] as Room);
-  }
-
-  private assign(robot: Robot) {
-    const from = robot.target;
-    const out: Point[] = [{ x: robot.x, z: robot.z }];
-    if (robot.dock >= 0) out.push(place(from, DOCKS[robot.dock] ?? 0, 3.6), place(from, 0, 1.6));
-    out.push(place(from, 0, 0.5));
-    robot.roomsDone++;
-    const used = new Set(this.robots.filter((r) => r !== robot).map((r) => r.dock));
-    const dock = DOCKS.findIndex((_, i) => !used.has(i));
-    const charging = ROOMS[CHARGING] as Room;
-    robot.dock = -1;
-    let inside: Point[];
-    if (robot.roomsDone % 3 === 0 && dock >= 0) {
-      robot.dock = dock;
-      robot.target = charging;
-      const u = DOCKS[dock] ?? 0;
-      inside = [place(charging, 0, 0.9), place(charging, 0, 1.8), place(charging, u, 3.6), place(charging, u, DOCK_V)];
-    } else {
-      robot.target = this.freeRoom();
-      inside = SWEEPS[robot.target.kind].map(([u, v]) => place(robot.target, u, v));
-      this.covers.delete(robot.target);
-    }
-    const way = [...out, ...keepRight(route(from, robot.target), 0.75), place(robot.target, 0, 0)];
-    const driven = round(way);
-    robot.path = [...driven, ...round(inside)];
-    robot.inside = driven.length;
-    robot.next = 1;
-  }
-
-  private sendPerson(p: Person) {
-    const rooms = ROOMS.filter((r) => r !== p.room && r.kind !== "charging" && !this.robots.some((b) => b.target === r));
-    const to = rooms[Math.floor(this.random() * rooms.length)] ?? p.room;
-    p.path = round([{ x: p.x, z: p.z }, place(p.room, 0, 0.3), ...keepRight(route(p.room, to), 1.2), place(to, 0, 0.3), place(to, (this.random() - 0.5) * 1.2, 1.5 + this.random() * 0.6)], 0.4);
-    p.next = 1;
-    p.room = to;
-  }
-
-  coverage(room: Room): number {
-    const c = this.covers.get(room);
-    return c ? c.done / c.cells.length : 0;
-  }
-
-  private cover(robot: Robot) {
-    const room = roomAt(robot);
-    if (!room || room.kind === "charging") return;
-    const box = roomBox(room);
-    let c = this.covers.get(room);
-    if (!c) {
-      const columns = Math.floor(room.width / CELL);
-      c = { columns, cells: new Uint8Array(columns * Math.floor((box.z1 - box.z0) / CELL)), done: 0 };
-      this.covers.set(room, c);
-    }
-    for (let i = 0; i < c.cells.length; i++) {
-      const x = box.x0 + ((i % c.columns) + 0.5) * CELL;
-      const z = box.z0 + (Math.floor(i / c.columns) + 0.5) * CELL;
-      if (!c.cells[i] && Math.hypot(x - robot.x, z - robot.z) < COVER) {
-        c.cells[i] = 1;
-        c.done++;
-      }
-    }
+  private create(unit: Unit, share: number): Robot {
+    const { track } = this.floor;
+    const at = share * this.round;
+    const next = this.marks.findIndex((m) => m > at);
+    const to = track[Math.max(0, next)] as Point;
+    const from = track.at(next < 0 ? -1 : next - 1) as Point;
+    const heading = Math.atan2(to.x - from.x, to.z - from.z);
+    const on = at - (this.marks.at(next < 0 ? -1 : next - 1) ?? 0);
+    return { id: unit.id, unit, x: from.x + Math.sin(heading) * on, z: from.z + Math.cos(heading) * on, heading, speed: 0, next: Math.max(0, next), glow: 0, blocked: 0, ghost: 0, driven: 0 };
   }
 
   /** Fixed steps, so that the movement does not depend on the speed of the display. */
@@ -230,38 +102,24 @@ export class Simulation {
     const dt = 1 / 60;
     while (this.rest >= dt) {
       this.rest -= dt;
-      for (const r of this.robots) this.stepRobot(r, dt);
-      for (const p of this.people) this.stepPerson(p, dt);
+      for (const r of this.robots) this.step(r, dt);
     }
   }
 
-  private stepRobot(r: Robot, dt: number) {
-    const person = this.people.some((p) => far(p, r) < PERSON_LIMIT && sees(r, p));
-    const working = r.unit.running && r.target.kind !== "charging";
-    r.lamp = !working ? "off" : person ? "person" : "on";
-    r.glow += ((r.lamp === "on" ? 1 : 0) - r.glow) * Math.min(1, dt * (r.lamp === "on" ? 2.5 : 9));
-    if (r.glow > 0.5) this.cover(r);
-
+  private step(r: Robot, dt: number) {
+    const { track } = this.floor;
+    r.glow += ((r.unit.running ? 1 : 0) - r.glow) * Math.min(1, dt * (r.unit.running ? 2.5 : 9));
     let wish = 0;
-    if (r.unit.running) {
-      if (r.docked > 0) {
-        r.docked -= dt;
-        if (r.docked <= 0) this.assign(r);
-      } else {
-        const last = r.next >= r.path.length - 1;
-        const to = r.path[r.next];
-        if (!to) this.assign(r);
-        else if (far(r, to) < (last ? 0.1 : 0.28)) {
-          r.next++;
-          if (last && r.dock >= 0) r.docked = 18 + this.random() * 14;
-        } else {
-          const turn = wrap(Math.atan2(to.x - r.x, to.z - r.z) - r.heading);
-          r.heading = wrap(r.heading + Math.max(-1.5 * dt, Math.min(1.5 * dt, turn * 4 * dt)));
-          wish = Math.abs(turn) > 0.9 ? 0 : TOP_SPEED * Math.cos(turn) ** 2;
-          if (last) wish = Math.min(wish, far(r, to) + 0.08);
-          if (this.mustWait(r, dt)) wish = 0;
-        }
+    let to = track[r.next];
+    if (r.unit.running && to) {
+      // The points of a rounded corner are close together: several can be behind at once.
+      for (let i = 0; i < track.length && far(r, to) < 0.28; i++) {
+        r.next = (r.next + 1) % track.length;
+        to = track[r.next] as Point;
       }
+      const turn = wrap(Math.atan2(to.x - r.x, to.z - r.z) - r.heading);
+      r.heading = wrap(r.heading + Math.max(-1.5 * dt, Math.min(1.5 * dt, turn * 4 * dt)));
+      wish = Math.abs(turn) > 0.9 || this.mustWait(r, dt) ? 0 : TOP_SPEED * Math.cos(turn) ** 2;
     }
     r.speed += Math.max(-2.2 * dt, Math.min(0.9 * dt, wish - r.speed));
     if (r.speed < 0.002 && wish === 0) r.speed = 0;
@@ -271,69 +129,51 @@ export class Simulation {
   }
 
   private mustWait(r: Robot, dt: number): boolean {
-    const ahead = (p: Point, reach: number) => {
-      const d = far(r, p);
-      return d < reach && Math.abs(wrap(Math.atan2(p.x - r.x, p.z - r.z) - r.heading)) < 0.75;
-    };
-    if (this.people.some((p) => ahead(p, 1.15))) return true;
     if (r.ghost > 0) {
       r.ghost -= dt;
       return false;
     }
-    const other = this.robots.find((o) => o !== r && ahead(o, 1.35) && sees(r, o));
-    if (!other) {
+    const sin = Math.sin(r.heading);
+    const cos = Math.cos(r.heading);
+    const ahead = this.robots.some((o) => {
+      const front = (o.x - r.x) * sin + (o.z - r.z) * cos;
+      const d = far(r, o);
+      return o !== r && front > 0.1 && front < 1.4 && Math.abs((o.x - r.x) * cos - (o.z - r.z) * sin) < 0.55 && cast(near(this.floor.walls, r, d), r, (o.x - r.x) / d, (o.z - r.z) / d, d) >= d;
+    });
+    // Two robots that wait for each other, or one that stopped for good: after a while the way is free again.
+    r.blocked = ahead ? r.blocked + dt : 0;
+    if (r.blocked > 6 + this.robots.indexOf(r) * 0.4) {
       r.blocked = 0;
-      return false;
+      r.ghost = 5;
     }
-    // Two robots that wait for each other: after a while one of them goes.
-    r.blocked += dt;
-    if (r.blocked > 3 + this.robots.indexOf(r) * 0.4) {
-      r.blocked = 0;
-      r.ghost = 4;
-    }
-    return true;
+    return ahead;
   }
 
-  private stepPerson(p: Person, dt: number) {
-    let wish = 0;
-    if (p.wait > 0) {
-      p.wait -= dt;
-      if (p.wait <= 0) this.sendPerson(p);
-    } else {
-      const to = p.path[p.next];
-      if (!to) p.wait = 5 + this.random() * 14;
-      else if (far(p, to) < 0.3) p.next++;
-      else {
-        const turn = wrap(Math.atan2(to.x - p.x, to.z - p.z) - p.heading);
-        p.heading = wrap(p.heading + Math.max(-4 * dt, Math.min(4 * dt, turn * 6 * dt)));
-        wish = p.pace * Math.max(0.15, Math.cos(turn));
-      }
+  /** The way in front of a robot. */
+  ahead(r: Robot, metres: number): Point[] {
+    const { track } = this.floor;
+    const way: Point[] = [{ x: r.x, z: r.z }];
+    let left = metres;
+    for (let i = 0; i < track.length && left > 0; i++) {
+      const p = track[(r.next + i) % track.length] as Point;
+      left -= far(p, way.at(-1) as Point);
+      way.push(p);
     }
-    p.speed += (wish - p.speed) * Math.min(1, dt * 5);
-    p.x += Math.sin(p.heading) * p.speed * dt;
-    p.z += Math.cos(p.heading) * p.speed * dt;
-    p.stride += p.speed * dt;
-    // People step aside, to their right, for whoever is in front of them; walls still win.
-    for (const q of [...this.robots, ...this.people]) {
-      const d = far(p, q);
-      if (q === p || d > ASIDE || d < 0.01) continue;
-      const away = { x: (p.x - q.x) / d, z: (p.z - q.z) / d };
-      const push = Math.min(ASIDE - d, dt * 1.2);
-      const slide = dt * 0.9 * Math.min(1, wish);
-      this.shift(p, away.x * push, away.z * push);
-      this.shift(p, -Math.cos(p.heading) * slide, Math.sin(p.heading) * slide);
-    }
+    return way;
   }
 
-  private shift(p: Person, dx: number, dz: number) {
-    const to = { x: p.x + dx, z: p.z + dz };
-    if (near(WALLS, to, 0.22).length === 0) Object.assign(p, to);
+  /** How much of its round a robot has done, from 0 to 1. */
+  progress(r: Robot): number {
+    const to = this.floor.track[r.next];
+    if (!to) return 0;
+    const at = (this.marks[r.next] || this.round) - far(r, to);
+    return Math.max(0, Math.min(1, at / this.round));
   }
 
   /** What a flat laser scanner in the robot would see: distances all around it. */
   scan(r: Robot, rays: number, reach: number): Float32Array {
-    const lines = near(WALLS, r, reach).concat(near(OBSTACLES, r, reach));
-    for (const p of [...this.people, ...this.robots]) {
+    const lines = near(this.floor.walls, r, reach);
+    for (const p of this.robots) {
       const d = far(p, r);
       if (p === r || d > reach || d < 0.01) continue;
       const w = 0.24 / d;
@@ -345,10 +185,6 @@ export class Simulation {
   /** One line for a person: what this robot is doing, in the simulation. */
   activity(r: Robot): string {
     if (!r.unit.running) return "Stopped where it was";
-    if (r.docked > 0) return "Charging";
-    if (r.speed === 0 && r.blocked > 0.5) return "Waiting for another robot";
-    const name = r.target.name;
-    if (r.dock >= 0) return "Going to charge";
-    return r.next >= r.inside ? `Disinfecting ${name}` : `On the way to ${name}`;
+    return r.speed === 0 && r.blocked > 0.5 ? "Waiting for another robot" : "Driving its route";
   }
 }

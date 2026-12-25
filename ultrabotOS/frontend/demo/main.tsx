@@ -9,7 +9,7 @@ import type { Unit } from "../src/map/simulation";
 import { State } from "../src/ui/Status";
 
 /** The map of the dashboard without a server: sample robots, one of which stops from time to time. */
-const IDS = Array.from({ length: 10 }, (_, i) => `ubot-${String(i + 1).padStart(3, "0")}`);
+const IDS = Array.from({ length: 3 }, (_, i) => `ubot-${String(i + 1).padStart(3, "0")}`);
 const EVERY = 45_000;
 const FOR = 9_000;
 
@@ -19,8 +19,8 @@ function Demo() {
   const [stopped, setStopped] = useState("");
   const units = useMemo(() => fleet(stopped), [stopped]);
   useEffect(() => {
-    let n = 3;
-    const timer = setInterval(() => setStopped(IDS[(n += 4) % IDS.length] ?? ""), EVERY);
+    let n = 0;
+    const timer = setInterval(() => setStopped(IDS[(n += 1) % IDS.length] ?? ""), EVERY);
     return () => clearInterval(timer);
   }, []);
   useEffect(() => {
@@ -33,7 +33,7 @@ function Demo() {
       <h1 className="sr-only">UltraBot live map</h1>
       <LiveMap
         units={units}
-        note="Demonstration. The building, the robots' movement and their faults are simulated in this browser."
+        note="Demonstration. The floor plan, the robots' movement and their faults are simulated in this browser."
         details={(id) => (
           <>
             <dl>

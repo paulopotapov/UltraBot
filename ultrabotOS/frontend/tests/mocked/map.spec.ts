@@ -1,4 +1,6 @@
 import * as data from "./data";
+import { SAMPLE, open, prepare, segment } from "../../src/map/plan";
+import { Simulation, near } from "../../src/map/simulation";
 import { expect, test } from "./mock";
 
 // Drawing in software is slow, so the map gets more time than other pages.
@@ -10,7 +12,7 @@ test("the map follows the state that the server reports", async ({ page, mock })
   await expect(page.locator(".map-canvas")).toBeVisible({ timeout: 60_000 });
   const robots = page.getByRole("region", { name: "Robots" });
   await expect(robots.getByRole("listitem")).toHaveCount(data.devices().length);
-  await expect(page.getByText("Positions, the building, the people and the lamps are simulated")).toBeVisible();
+  await expect(page.getByText("The floor plan, positions and lamps are simulated")).toBeVisible();
 
   // Failed navigation, and offline: both stand still.
   await robots.getByRole("button", { name: /ubot-004/ }).click();
@@ -49,4 +51,27 @@ test("without 3D the list of robots still works", async ({ page, mock }) => {
   await expect(page.getByRole("alert")).toContainText("could not start the 3D view");
   await page.getByRole("button", { name: /ubot-002/ }).click();
   await expect(page.getByRole("heading", { name: "ubot-002" })).toBeVisible();
+});
+
+test("doors open the walls of a drawn plan, and the route becomes a round", () => {
+  const wall = segment(0, 0, 10, 0);
+  expect(open(wall, segment(4, 0, 5, 0))).toEqual([segment(0, 0, 4, 0), segment(5, 0, 10, 0)]);
+  expect(open(wall, segment(0, 0, 2, 0))).toEqual([segment(2, 0, 10, 0)]);
+  // Beside the wall, and across it.
+  expect(open(wall, segment(4, 1, 5, 1))).toEqual([wall]);
+  expect(open(wall, segment(4, -1, 4, 1))).toEqual([wall]);
+
+  const line = prepare({ walls: [wall], doors: [], route: [{ x: 0, z: 2 }, { x: 10, z: 2 }] });
+  expect(line.track).toHaveLength(2);
+  expect(prepare({ walls: [], doors: [], route: [] }).track).toEqual([]);
+
+  // On the sample plan, no robot drives through a wall, and each keeps moving along the route.
+  const simulation = new Simulation(SAMPLE, Array.from({ length: 10 }, (_, i) => ({ id: String(i), running: true, tone: "good" as const })));
+  let touched = 0;
+  for (let t = 0; t < 600; t += 0.2) {
+    simulation.advance(0.2);
+    touched += simulation.robots.filter((r) => near(simulation.floor.walls, r, 0.31).length > 0).length;
+  }
+  expect(touched).toBe(0);
+  for (const r of simulation.robots) expect(r.driven).toBeGreaterThan(200);
 });
