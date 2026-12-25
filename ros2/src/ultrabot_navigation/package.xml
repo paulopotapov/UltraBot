@@ -33,6 +33,7 @@
   <test_depend>ament_cmake_pytest</test_depend>
   <test_depend>python3-yaml</test_depend>
   <test_depend>rmw_cyclonedds_cpp</test_depend>
+  <test_depend>std_srvs</test_depend>
   <test_depend>ultrabot_description</test_depend>
   <test_depend>ultrabot_simulation</test_depend>
   <export><build_type>ament_cmake</build_type></export>

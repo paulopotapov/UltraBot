@@ -35,7 +35,9 @@ if(BUILD_TESTING)
   ament_add_gtest(test_command_gate test/test_command_gate.cpp)
   target_include_directories(test_command_gate PRIVATE include)
   ament_add_pytest_test(test_configuration test/test_configuration.py)
-  ament_add_pytest_test(test_navigation test/test_navigation.py TIMEOUT 2400
+  ament_add_pytest_test(test_navigation test/test_navigation.py TIMEOUT 1800
+    ENV "RMW_IMPLEMENTATION=rmw_cyclonedds_cpp")
+  ament_add_pytest_test(test_obstacles test/test_obstacles.py TIMEOUT 1200
     ENV "RMW_IMPLEMENTATION=rmw_cyclonedds_cpp")
 endif()
 
