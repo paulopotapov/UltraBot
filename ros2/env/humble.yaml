@@ -20,8 +20,16 @@ dependencies:
   - ros-humble-joy
   - ros-humble-launch-testing-ament-cmake
   - ros-humble-nav2-amcl
+  - ros-humble-nav2-behaviors
+  - ros-humble-nav2-bt-navigator
+  - ros-humble-nav2-collision-monitor
+  - ros-humble-nav2-controller
   - ros-humble-nav2-lifecycle-manager
   - ros-humble-nav2-map-server
+  - ros-humble-nav2-navfn-planner
+  - ros-humble-nav2-planner
+  - ros-humble-nav2-regulated-pure-pursuit-controller
+  - ros-humble-nav2-velocity-smoother
   - ros-humble-rmw-cyclonedds-cpp
   - ros-humble-robot-state-publisher
   - ros-humble-ros-base

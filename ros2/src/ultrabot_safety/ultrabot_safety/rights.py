@@ -14,6 +14,8 @@ class Process:
     calls: tuple = ()
     serves: tuple = ()
     reads: tuple = ('*',)
+    acts: tuple = ()    # actions that it offers
+    asks: tuple = ()    # actions that it may ask for
     simulation: bool = False  # only gets a key when a keystore for simulation is asked for
 
 
@@ -21,6 +23,12 @@ DRIVER_TOPICS = ('odom', 'tf', 'safety/fault_events')
 OPERATOR_TOPICS = ('deadman_status', 'safety/fault_events', 'cmd_vel_manual')
 
 LOCALIZATION = ('map_server', 'amcl', 'slam_toolbox')
+# The servers of Nav2. They share a process and a key, which has no right to `cmd_vel_auto`
+NAV2 = ('controller_server', 'planner_server', 'behavior_server', 'velocity_smoother', 'collision_monitor',
+        'bt_navigator')
+COSTMAPS = ('local_costmap', 'global_costmap')
+NAV2_ACTIONS = ('compute_path_to_pose', 'compute_path_through_poses', 'follow_path', 'spin', 'backup',
+                'drive_on_heading', 'wait', 'navigate_to_pose', 'navigate_through_poses')
 
 PROCESSES = {
     # agv-platform. It publishes diagnostics with these names
@@ -31,7 +39,7 @@ PROCESSES = {
     'operator': Process('operator', OPERATOR_TOPICS, serves=('operator/reset',)),
     'operator_panel': Process('operator_panel', calls=('operator/reset',)),
     # The one autonomous source. The last filter before the arbitrator holds this key
-    'navigation': Process('navigation', ('cmd_vel_auto',)),
+    'navigation': Process('navigation', ('cmd_vel_auto',), asks=('navigate_to_pose',)),
     'monitor': Process('graph_audit'),
     # Asks for missions, which the robot may refuse. Those services come with a later phase
     'ultrabotos': Process('ultrabotos', calls=('request_mission', 'control_mission'),
@@ -58,12 +66,24 @@ PROCESSES = {
         'localization_manager', ('diagnostics',), calls=tuple(f'{node}/{service}' for node in LOCALIZATION
                                                               for service in ('change_state', 'get_state')),
         simulation=True),
+    'nav2': Process(
+        'navigation_manager', (
+            'cmd_vel_nav', 'cmd_vel_smoothed', 'cmd_vel_checked', 'collision_monitor_state', 'plan',
+            'received_global_plan', 'lookahead_point', 'curvature_lookahead_point', 'lookahead_collision_arc',
+            'is_rotating_to_heading', 'collision_monitor/collision_points_marker', 'behavior_tree_log', 'bond',
+            'diagnostics',
+            *(f'{node}/transition_event' for node in NAV2), *(f'{costmap}/*' for costmap in COSTMAPS)),
+        calls=(*(f'{node}/{service}' for node in NAV2 for service in ('change_state', 'get_state')),
+               'is_path_valid', *(f'{costmap}/*' for costmap in COSTMAPS)),
+        serves=('nav2/*', 'bt_navigator_*', *(f'{node}/*' for node in NAV2), 'is_path_valid',
+                *(f'{costmap}/*' for costmap in COSTMAPS)),
+        acts=NAV2_ACTIONS, asks=NAV2_ACTIONS, simulation=True),
     'map_saver': Process('map_saver', simulation=True),
     'virtual_operator': Process(
         'operator', OPERATOR_TOPICS, serves=('operator/reset', 'operator/hold_button'), simulation=True),
     'simulation_panel': Process(
         'simulation_panel', calls=('operator/reset', 'operator/hold_button', 'sim/inject_fault'),
-        simulation=True),
+        asks=('navigate_to_pose',), simulation=True),
 }
 
 # These move the robot, hold it or release it. Topics that no process publishes are closed to all.

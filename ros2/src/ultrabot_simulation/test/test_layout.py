@@ -8,7 +8,7 @@ from ultrabot_simulation import layout as layouts
 LIDAR_HEIGHT = 0.35
 
 
-@pytest.mark.parametrize('name', ['clinic', 'corridor'])
+@pytest.mark.parametrize('name', ['clinic', 'corridor', 'clinic_changed'])
 def test_the_world_has_every_wall_and_box(name):
     layout = layouts.load(name)
     models = {model.get('name') for model in ElementTree.fromstring(layouts.world(layout)).iter('model')}

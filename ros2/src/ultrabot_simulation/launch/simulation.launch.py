@@ -4,7 +4,7 @@
 
 simulator  gazebo: physics, lidar and IMU of Gazebo Harmonic (Jazzy only)
            virtual: ultrabot_drivers alone. No physics, no simulator, the robot goes through walls
-world      a file of worlds/: clinic or corridor
+world      a file of worlds/: clinic, corridor, or clinic_changed with a trolley and a closed door
 gui        true shows the window of Gazebo
 driver_tf  false when something else says where base_link is, as in ultrabot_localization
 keystore, drive_fault_at_start  as in virtual_robot.launch.py

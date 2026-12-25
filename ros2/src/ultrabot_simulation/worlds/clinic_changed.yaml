@@ -1,0 +1,5 @@
+# The clinic after its map was made: a trolley in the corridor, and the door of room B is closed.
+like: clinic
+more_boxes:                   # x, y of the centre, length, width, height
+  trolley: [4.6, 2.75, 0.5, 0.6, 1.0]        # leaves 0.9 m of the corridor
+  closed_door: [6.2, 2.4, 1.2, 0.1, 1.0]
