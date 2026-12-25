@@ -80,6 +80,26 @@ class Robot:
         self.clients = {name: panel.create_client(kind, name) for name, kind in {
             'operator/reset': Trigger, 'operator/hold_button': SetBool, 'sim/inject_fault': InjectFault}.items()}
 
+    def unheard(self):
+        """Return the topics and services of the robot that do not reach this process."""
+        def hold(button):
+            return self.call('operator/hold_button', SetBool.Request(data=button))
+
+        # The supervisor says something about the stop only when it changes: release it, and cause one
+        for ask in (lambda: hold(True), lambda: self.fault('imu', 'none'), lambda: self.spin(1), self.reset,
+                    lambda: hold(False), lambda: self.spin(1), lambda: hold(True)):
+            try:
+                ask()
+            except AssertionError as error:
+                assert self.process.poll() is None, 'the launch file ended'
+                return [str(error)]
+
+        def missing():
+            return [topic for topic, count in self.seen.items() if not count] + [
+                name for name in ('truth', 'odom', 'stop') if getattr(self, name) is None]
+        self.spin(20, lambda: not missing())
+        return missing()
+
     def close(self):
         self.navigation.kill()
         self.navigation.wait()
@@ -169,7 +189,17 @@ def running(folder, package, file, *arguments):
         process = launch(log, package, file, f'keystore:={folder / "keys"}', *arguments)
     robot = None
     try:
-        robot = Robot(folder / 'keys', process)
+        # When the computer stalls while two processes exchange keys, Cyclone DDS can lose some of their
+        # topics for good. Between this process and the robot that says nothing about the robot
+        for _ in range(3):
+            robot = Robot(folder / 'keys', process)
+            unheard = robot.unheard()
+            if not unheard:
+                break
+            print('The test connects again, because it did not hear', *unheard)
+            robot.close()
+            robot = None
+        assert robot, 'the test cannot hear all of the robot'
         yield robot
     finally:
         end(process)
