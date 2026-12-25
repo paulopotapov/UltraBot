@@ -36,7 +36,7 @@ public:
   };
 
   VirtualDrive();
-  explicit VirtualDrive(Geometry geometry, double time_constant_s = 0.05);
+  explicit VirtualDrive(Geometry geometry, double time_constant_s = 0.05, Pose2D start = {});
   ~VirtualDrive() override;
 
   bool initialize(const std::string & interface_name) override;

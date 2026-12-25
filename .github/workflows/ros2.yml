@@ -20,7 +20,7 @@ jobs:
   # The exact packages of ros2/env/*.lock: the same result today and next year.
   pinned:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -39,7 +39,7 @@ jobs:
   # The official Ubuntu packages, whatever their version is today: what a robot would install.
   official:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

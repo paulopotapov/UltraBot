@@ -2,8 +2,9 @@
 
 Compiles agv-platform without changing its repository, runs its tests, puts keys and rights around
 its safety chain ([docs/security.md](docs/security.md)), and runs that chain without hardware
-([docs/hardware.md](docs/hardware.md)). No physics simulator, no navigation, no missions. For
-development only. It is **not** approved for a robot: read [docs/blockers.md](docs/blockers.md).
+([docs/hardware.md](docs/hardware.md)), also in Gazebo ([docs/simulation.md](docs/simulation.md)). No
+navigation, no missions. For development only. It is **not** approved for a robot: read
+[docs/blockers.md](docs/blockers.md).
 
 ## Build and test
 
@@ -29,7 +30,8 @@ ros2/scripts/build.sh && ros2/scripts/test.sh
 After the build, in a shell with ROS 2 and `ros2/ws/<version>/install/local_setup.bash`:
 
 ```bash
-ros2 launch ultrabot_bringup virtual_robot.launch.py
+ros2 launch ultrabot_simulation simulation.launch.py gui:=true   # Gazebo, on Jazzy
+ros2 launch ultrabot_bringup virtual_robot.launch.py             # or without a simulator
 ros2 service call /operator/reset std_srvs/srv/Trigger        # it starts stopped
 ros2 topic pub -r 20 /cmd_vel_auto geometry_msgs/msg/Twist '{linear: {x: 0.1}}'
 ```
@@ -48,6 +50,8 @@ ros2 topic pub -r 20 /cmd_vel_auto geometry_msgs/msg/Twist '{linear: {x: 0.1}}'
 | `src/ultrabot_drivers` | The interfaces for motors, encoders and sensors, and devices without hardware behind them |
 | `src/ultrabot_interfaces` | The one service that breaks a virtual device |
 | `src/ultrabot_bringup` | Starts the whole chain on the virtual devices |
+| `src/ultrabot_description` | The model of the robot. Each number says where it comes from |
+| `src/ultrabot_simulation` | Two invented buildings, and the robot in them, in Gazebo or without it |
 | `known-failures.txt` | Tests of agv-platform that fail, and the exact messages. [docs/investigations.md](docs/investigations.md) explains them |
 | `excluded-tests.txt` | What does not run, and why |
 | `expected-tests.txt` | How many tests each package must run |

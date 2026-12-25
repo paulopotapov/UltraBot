@@ -1,6 +1,10 @@
 # How many tests each package runs. More or fewer is an error, so none can disappear unnoticed.
+# A line with a version counts for that version only: Gazebo only runs on Jazzy.
 somanet 41
 agv_platform_checks 70
 ultrabot_safety 83
-ultrabot_drivers 15
-ultrabot_bringup 10
+ultrabot_drivers 21
+ultrabot_bringup 11
+ultrabot_description 3
+ultrabot_simulation 28 jazzy
+ultrabot_simulation 16 humble

@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>ultrabot_simulation</name>
+  <version>0.1.0</version>
+  <description>The robot in an invented clinic, in Gazebo or in a light simulation without physics.</description>
+  <maintainer email="noreply@example.invalid">UltraBot</maintainer>
+  <license>Proprietary</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>ament_cmake_python</buildtool_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>ros2launch</exec_depend>
+  <!-- Gazebo Harmonic comes with Jazzy; on Humble only the light simulation runs. -->
+  <exec_depend condition="$ROS_DISTRO == jazzy">ros_gz_bridge</exec_depend>
+  <exec_depend condition="$ROS_DISTRO == jazzy">ros_gz_sim</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>ultrabot_bringup</exec_depend>
+  <exec_depend>ultrabot_description</exec_depend>
+  <exec_depend>xacro</exec_depend>
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>rclpy</test_depend>
+  <test_depend>rmw_cyclonedds_cpp</test_depend>
+  <test_depend>tf2_ros</test_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

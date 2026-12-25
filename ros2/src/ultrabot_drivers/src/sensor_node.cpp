@@ -28,7 +28,7 @@ void SensorNode::publishWheels()
     return;
   }
   sensor_msgs::msg::JointState message;
-  message.header.stamp = now();
+  message.header.stamp = now() - rclcpp::Duration::from_seconds(reading.age);
   message.name = {"left_wheel_joint", "right_wheel_joint"};
   message.position = {reading.left_angle, reading.right_angle};
   message.velocity = {reading.left_speed, reading.right_speed};
@@ -42,7 +42,7 @@ void SensorNode::publishScan()
     return;
   }
   sensor_msgs::msg::LaserScan message;
-  message.header.stamp = now();
+  message.header.stamp = now() - rclcpp::Duration::from_seconds(scan.age);
   message.header.frame_id = "lidar_link";
   message.angle_min = static_cast<float>(scan.angle_min);
   message.angle_increment = static_cast<float>(scan.angle_increment);
@@ -62,7 +62,7 @@ void SensorNode::publishInertia()
     return;
   }
   sensor_msgs::msg::Imu message;
-  message.header.stamp = now();
+  message.header.stamp = now() - rclcpp::Duration::from_seconds(reading.age);
   message.header.frame_id = "imu_link";
   message.orientation_covariance[0] = -1.0;  // this sensor gives no orientation
   message.angular_velocity.z = reading.yaw_rate;

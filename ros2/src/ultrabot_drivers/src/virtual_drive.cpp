@@ -32,8 +32,8 @@ bool parseFault(const std::string & name, DriveFault & fault)
 VirtualDrive::VirtualDrive()
 : VirtualDrive(Geometry{}) {}
 
-VirtualDrive::VirtualDrive(Geometry geometry, double time_constant_s)
-: geometry_(geometry), time_constant_s_(time_constant_s)
+VirtualDrive::VirtualDrive(Geometry geometry, double time_constant_s, Pose2D start)
+: geometry_(geometry), time_constant_s_(time_constant_s), pose_(start)
 {
   if (!(geometry.wheel_separation > 0.0 && geometry.wheel_diameter > 0.0 && time_constant_s > 0.0)) {
     throw std::invalid_argument("wheel separation, wheel diameter and time constant must be positive");
