@@ -7,6 +7,7 @@ import { clearCommands } from "./api/commands";
 import { clock } from "./lib/format";
 import { Link, match, usePath } from "./lib/router";
 import { SessionContext, useSession } from "./lib/session";
+import { recorded } from "./lib/recorded";
 import { useTheme, type Theme } from "./lib/theme";
 import { Button, ErrorNotice, Notice, useAction } from "./ui/bits";
 import { Audit } from "./pages/Audit";
@@ -16,6 +17,7 @@ import { DevicePage } from "./pages/Device";
 import { Devices } from "./pages/Devices";
 import { ComparePage, ExperimentPage, Lab } from "./pages/Lab";
 import { Login } from "./pages/Login";
+import { MapPage } from "./pages/Map";
 import { Observability } from "./pages/Observability";
 import { Overview } from "./pages/Overview";
 import { ReleaseCompare, ReleasePage, Releases } from "./pages/Releases";
@@ -29,6 +31,7 @@ interface Route {
 
 const ROUTES: Route[] = [
   { pattern: "/", title: "Fleet overview", view: () => <Overview /> },
+  { pattern: "/map", title: "Live map", view: () => <MapPage /> },
   { pattern: "/devices", title: "Devices", view: () => <Devices /> },
   { pattern: "/devices/:id", title: "Device", view: (p) => <DevicePage key={p.id} id={p.id ?? ""} /> },
   { pattern: "/services", title: "Services", view: () => <Services /> },
@@ -48,6 +51,7 @@ const ROUTES: Route[] = [
 
 const NAV: [string, string][] = [
   ["/", "Fleet overview"],
+  ["/map", "Live map"],
   ["/devices", "Devices"],
   ["/services", "Services"],
   ["/releases", "Releases"],
@@ -177,7 +181,7 @@ function Shell({ onSignedOut }: { onSignedOut: () => void }) {
       <div className={menu ? "rail rail-open" : "rail"}>
         <div className="brand">
           <Link to="/" onClick={() => setMenu(false)}>
-            <img src="/icon.svg" alt="" width="26" height="26" />
+            <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width="26" height="26" />
             ultrabotOS
           </Link>
           <Button kind="quiet" className="menu-button" aria-expanded={menu} aria-controls="rail-body" onClick={() => setMenu(!menu)}>
@@ -258,7 +262,7 @@ function StreamBar() {
   const s = useStream();
   return (
     <div className={`stream stream-${s.status}`} role="status">
-      {s.status === "live" && "Live updates on"}
+      {s.status === "live" && (recorded.notice || "Live updates on")}
       {s.status === "connecting" && "Connecting to live updates"}
       {s.status === "lost" && (
         <>

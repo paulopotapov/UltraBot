@@ -11,6 +11,7 @@
     "typecheck": "tsc -b",
     "lint": "eslint . --max-warnings 0",
     "build": "tsc -b && vite build",
+    "build:demo": "vite build --config demo/vite.config.ts",
     "preview": "vite preview",
     "test": "playwright test --project=mocked",
     "test:live": "playwright test --project=live"
@@ -19,7 +20,8 @@
     "@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.1",
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -28,6 +30,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.4.0",
     "eslint": "^9.39.5",
     "eslint-plugin-jsx-a11y": "^6.10.2",

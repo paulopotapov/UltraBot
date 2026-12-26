@@ -1,0 +1,283 @@
+body {
+  background: #0a1418;
+  color: #e9f2f1;
+}
+
+.draw {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+  width: 100%;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+}
+
+.draw header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  padding: 0.7rem 1rem;
+}
+
+.draw h1 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.draw header p {
+  margin: 0;
+  color: #b3c6c4;
+  font-size: 0.875rem;
+}
+
+.draw button,
+.draw select {
+  min-height: 2.75rem;
+  padding: 0 0.85rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.draw button:focus-visible,
+.draw select:focus-visible {
+  outline: 3px solid #1b7fa6;
+  outline-offset: 1px;
+}
+
+.draw button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.draw-sides {
+  display: none;
+  margin-left: auto;
+}
+
+.draw-sides button[aria-pressed="true"] {
+  background: #dff5fd;
+  color: #0b2027;
+}
+
+.draw-floors {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.6rem 0.6rem;
+  overflow-x: auto;
+}
+
+.draw-floors button,
+.draw-floors label {
+  flex: none;
+}
+
+.draw-floors button[aria-pressed="true"] {
+  background: #f4f7f7;
+  color: #12282e;
+  font-weight: 650;
+}
+
+.draw-floors label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+  padding-left: 1rem;
+  color: #b3c6c4;
+  font-size: 0.875rem;
+}
+
+.draw-floors input {
+  width: 11rem;
+  min-height: 2.5rem;
+  padding: 0 0.6rem;
+  border: 1px solid #56707a;
+  border-radius: 6px;
+  background: #10222a;
+  color: #ffffff;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.draw-sheet {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: #f4f7f7;
+  color: #12282e;
+}
+
+.draw-tools,
+.draw-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.5rem 0.6rem;
+}
+
+.draw-tools button[aria-pressed="true"] {
+  background: #12495c;
+  color: #ffffff;
+  font-weight: 650;
+}
+
+.draw-tools button:not([aria-pressed="true"]):hover,
+.draw-actions button:not(:disabled):hover {
+  background: #dde7e9;
+}
+
+.draw-actions span {
+  margin-left: auto;
+  padding-right: 0.4rem;
+  color: #4a6067;
+  font-size: 0.875rem;
+}
+
+.draw-hint {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 3.2rem;
+  margin: 0;
+  padding: 0 1.1rem 0.4rem;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+.draw-hint label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.draw-hint select {
+  background: #dde7e9;
+}
+
+.draw-paper {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  background: #ffffff;
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+}
+
+.draw-paper-move {
+  cursor: grab;
+}
+
+.d-wall {
+  stroke: #16323a;
+  stroke-width: 0.18;
+  stroke-linecap: square;
+}
+
+.d-door {
+  stroke: #d98a12;
+  stroke-width: 0.24;
+}
+
+.d-lift {
+  fill: rgb(90 169 230 / 28%);
+  stroke: #2b6ea6;
+}
+
+.d-erase {
+  stroke: #d23b2f;
+  stroke-width: 0.35;
+}
+
+.d-ghost {
+  opacity: 0.55;
+}
+
+.d-route {
+  fill: none;
+  stroke: #1488c4;
+  stroke-linejoin: round;
+}
+
+.d-point {
+  fill: #ffffff;
+  stroke: #1488c4;
+}
+
+.d-first {
+  fill: #1488c4;
+  stroke: #ffffff;
+}
+
+.d-size {
+  fill: #12282e;
+  stroke: #ffffff;
+  paint-order: stroke;
+  font-weight: 650;
+  text-anchor: middle;
+}
+
+.draw .draw-map {
+  height: auto;
+  min-height: 0;
+  border-radius: 0;
+}
+
+.draw-map .map-bar,
+.draw-map .map-note {
+  right: 0.9rem;
+}
+
+@media (max-width: 900px) {
+  .draw {
+    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .draw header {
+    flex-wrap: wrap;
+    gap: 0.2rem 0.8rem;
+    padding: 0.5rem 0.7rem;
+  }
+
+  .draw h1 {
+    font-size: 1.1rem;
+  }
+
+  .draw header p {
+    order: 1;
+    width: 100%;
+    min-height: 1.4em;
+  }
+
+  .draw-sides {
+    display: flex;
+  }
+
+  .draw-draw .draw-map,
+  .draw-see .draw-sheet {
+    display: none;
+  }
+
+  .draw .draw-map .map-host {
+    height: 100%;
+    border-radius: 0;
+  }
+
+  .draw-tools button,
+  .draw-actions button {
+    padding: 0 0.65rem;
+    font-size: 0.9375rem;
+  }
+}

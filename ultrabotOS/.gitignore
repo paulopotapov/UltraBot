@@ -2,6 +2,7 @@ build/
 build-*/
 node_modules/
 dist/
+dist-demo/
 .env
 secrets/
 *.key
@@ -10,3 +11,4 @@ secrets/
 __pycache__/
 test-results/
 playwright-report/
+floors.json
