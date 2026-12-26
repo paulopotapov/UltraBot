@@ -162,7 +162,8 @@ function placesOf(plan: Plan): Place[] {
   return [...plan.route.slice(0, 1).map((p) => ({ name: "Start of the route", ...p })), ...several("Lift", plan.lifts), ...several("Door", plan.doors)];
 }
 
-const line = (...at: number[]): Segment[] => at.slice(0, -2).flatMap((_, i) => (i % 2 ? [] : [segment(at[i] ?? 0, at[i + 1] ?? 0, at[i + 2] ?? 0, at[i + 3] ?? 0)]));
+/** Walls from corner to corner: x and z of each. */
+export const line = (...at: number[]): Segment[] => at.slice(0, -2).flatMap((_, i) => (i % 2 ? [] : [segment(at[i] ?? 0, at[i + 1] ?? 0, at[i + 2] ?? 0, at[i + 3] ?? 0)]));
 
 /** In at a door, once around the room, and out again. `turn` is 1 when the corridor is driven towards larger x. */
 const visit = (x: number, door: number, into: 1 | -1, turn: 1 | -1): Point[] =>

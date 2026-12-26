@@ -95,7 +95,7 @@ The floor plan, the route, the lamps, the laser scan, the odometry and the peopl
 - For the chosen robot it shows the laser points, how many of them fit the map, the estimated position, and the way that its wheels alone would report, which drifts from the true one by an invented error.
 - **Fastest route:** choose a place and the map draws the shortest free way there (A*), with metres and seconds next to those of the usual round. The button sends only the robot of the simulation.
 - **People encountered:** invented people walk on the floors. A simulated robot switches its lamp off while it sees one, waits, or goes around, and the page lists each meeting. No robot detects people today, and this is not a safety function.
-- The plans in `src/map/plan.ts` are invented. `frontend/floors.json`, which Git ignores, replaces them with the plan of a real building.
+- The plans in `src/map/plan.ts` are invented. `frontend/floors.json`, which Git ignores, replaces them with the plan of a real building. The demonstration always has the invented floors in `demo/plans.ts`, whether that file exists or not.
 - The robot model was drawn from the product photo, because no CAD file is available. Only the wheel distance and diameter come from its configuration; every other size is an estimate.
 - `npm run build:demo` in `frontend/` builds the whole dashboard without a server into `dist-demo/`. It shows a recorded run of the lab with 10 virtual robots and refuses every change. The same build makes `draw.html`, a page in Portuguese for drawing walls, doors and a route by hand and seeing the 3D map of them at once.
 

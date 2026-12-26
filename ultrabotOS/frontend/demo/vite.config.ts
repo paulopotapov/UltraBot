@@ -8,6 +8,8 @@ export default defineConfig({
   base: "./",
   publicDir: "../public",
   plugins: [react()],
+  // Anybody may open the demonstration, so it gets its own invented floors and never `floors.json`.
+  resolve: { alias: [{ find: /^\.\/plans$/, replacement: resolve(import.meta.dirname, "plans.ts") }] },
   build: {
     outDir: "../dist-demo",
     emptyOutDir: true,

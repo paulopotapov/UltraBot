@@ -1,5 +1,6 @@
 import { MAX_ROBOTS, roomOn } from "./simulation";
-import { SAMPLES, type FloorPlan, type Place, type Plan, type Point, type Segment } from "./plan";
+import type { FloorPlan, Place, Plan, Point, Segment } from "./plan";
+import { invented, real } from "./plans";
 
 const number = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
@@ -17,14 +18,10 @@ export function readFloors(value: unknown): FloorPlan[] {
   return (value as Partial<FloorPlan>[]).map((f, i) => ({ name: typeof f?.name === "string" && f.name ? f.name : `Floor ${i + 1}`, plan: readPlan(f?.plan) })).filter((f) => f.plan.walls.length > 0);
 }
 
-/**
- * `floors.json` in the folder of the dashboard holds the plans of a real building. Git ignores it, because this
- * repository is public. Without it, the build has the invented floors.
- */
-const own = readFloors(Object.values(import.meta.glob("../../floors.json", { eager: true, import: "default" }))[0]);
+const own = readFloors(real);
 
 export const INVENTED = own.length === 0;
-export const FLOORS: FloorPlan[] = INVENTED ? SAMPLES : own;
+export const FLOORS: FloorPlan[] = INVENTED ? invented : own;
 
 /** How many robots each floor has room for, and all of them together. */
 export const ROOM = FLOORS.map((f) => roomOn(f.plan));
