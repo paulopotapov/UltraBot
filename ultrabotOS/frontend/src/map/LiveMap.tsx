@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { clock } from "../lib/format";
+import { recorded } from "../lib/recorded";
 import { Button, Section, SimulatedTag } from "../ui/bits";
 import { DataTable, type Column } from "../ui/DataTable";
 import { StatusIcon } from "../ui/Status";
@@ -54,7 +55,7 @@ export function LiveMap({ units, note, details }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<MapScene | null>(null);
   const [failed, setFailed] = useState(false);
-  const [view, setView] = useState<View>("overview");
+  const [view, setView] = useState<View>(recorded.notice ? "follow" : "overview");
   const [paused, setPaused] = useState(still);
   const [chosen, setChosen] = useState("");
   const [level, setLevel] = useState(0);

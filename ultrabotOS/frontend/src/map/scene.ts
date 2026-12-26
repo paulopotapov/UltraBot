@@ -373,7 +373,7 @@ export class MapScene {
     return this.simulation.robots.find((r) => r.id === this.selected) ?? this.simulation.robots[0];
   }
 
-  private behind(r: Robot, back = 3.6, height = 2.35, side = 0.9) {
+  private behind(r: Robot, back = 2.7, height = 2.15, side = 2.1) {
     const sin = Math.sin(r.heading);
     const cos = Math.cos(r.heading);
     return new THREE.Vector3(r.x - sin * back + cos * side, height, r.z - cos * back - sin * side);
@@ -471,7 +471,11 @@ export class MapScene {
     for (const r of robots) this.models.get(r.id)?.update(r, this.time, dt);
     this.moveCamera(real);
     const own = this.view === "robot" ? this.current()?.id : undefined;
-    for (const [id, m] of this.models) m.group.visible = id !== own;
+    for (const [id, m] of this.models) {
+      // A robot that passes right in front of the camera would hide the one that it follows.
+      const close = this.view === "follow" && id !== this.current()?.id && m.group.position.distanceTo(this.camera.position) < 3.2;
+      m.group.visible = id !== own && !close;
+    }
     const marked = robots.find((r) => r.id === this.selected);
     if (this.time - this.sweptAt > SWEEP) {
       this.sweptAt = this.time;
@@ -487,7 +491,7 @@ export class MapScene {
       this.goalAt = this.time;
       this.goal = marked ? this.simulation.goal(marked.id, this.aimed) : null;
     }
-    this.marks.update(marked, this.simulation, this.grid, this.layers, this.view !== "robot");
+    this.marks.update(marked, this.simulation, this.grid, this.layers, this.view);
     this.marks.aim(marked, this.goal);
     this.walk();
     this.renderer.render(this.scene, this.camera);
@@ -670,9 +674,14 @@ class Marks {
     this.end.position.set(to.x, 0.032, to.z);
   }
 
-  update(r: Robot | undefined, simulation: Simulation, grid: Occupancy, layers: Record<Layer, boolean>, whole: boolean) {
+  update(r: Robot | undefined, simulation: Simulation, grid: Occupancy, layers: Record<Layer, boolean>, view: View) {
     this.group.visible = r !== undefined;
     if (!r) return;
+    const whole = view !== "robot";
+    // From far away the points are drawn large and over everything, from close by small and where they are.
+    const near = view === "follow" || view === "robot";
+    (this.hits.material as THREE.Material).depthTest = near;
+    const size = near ? 0.4 : 1;
     this.pose.visible = whole;
     this.way.visible = layers.route;
     this.fan.visible = layers.laser && whole;
@@ -708,7 +717,8 @@ class Marks {
       // The laser is a little unsure of every distance, as a real one is.
       const seen = at(d + (Math.random() - 0.5) * 0.05 - 0.09);
       if (grid.holds(seen)) fit++;
-      this.hits.setMatrixAt(points++, m.makeTranslation(seen.x, 0.34, seen.z));
+      const drawn = near ? at(d - 0.17) : seen;
+      this.hits.setMatrixAt(points++, m.makeScale(size, size, size).setPosition(drawn.x, 0.34, drawn.z));
     });
     this.hits.count = points;
     this.hits.instanceMatrix.needsUpdate = true;
