@@ -77,18 +77,21 @@ export class Grid {
     return best;
   }
 
-  /** The shortest way from one point to another that a robot fits through, or null when there is none. */
-  find(from: Point, to: Point, obstacles: Obstacle[] = []): Point[] | null {
+  /** The shortest way from one point to another that a robot fits through, or null when there is none of about `most` metres. */
+  find(from: Point, to: Point, obstacles: Obstacle[] = [], most = Infinity): Point[] | null {
     const start = this.nearest(from, obstacles);
     const goal = this.nearest(to, obstacles);
     if (start < 0 || goal < 0) return null;
     const end = this.middle(goal);
-    const cost = new Float32Array(this.room.length).fill(Infinity);
+    const cost = new Float64Array(this.room.length).fill(Infinity);
+    const done = new Uint8Array(this.room.length);
     const before = new Int32Array(this.room.length).fill(-1);
     const open = new Heap();
     cost[start] = 0;
     open.push(start, 0);
     for (let i = open.pop(); i !== undefined && i !== goal; i = open.pop()) {
+      if (done[i]) continue;
+      done[i] = 1;
       const own = cost[i] ?? 0;
       const column = i % this.columns;
       const row = Math.floor(i / this.columns);
@@ -96,11 +99,11 @@ export class Grid {
         for (let x = -1; x <= 1; x++) {
           if ((x === 0 && z === 0) || column + x < 0 || column + x >= this.columns || row + z < 0 || row + z >= this.rows) continue;
           const next = i + z * this.columns + x;
-          if (!this.free(next, obstacles)) continue;
+          if (done[next] || !this.free(next, obstacles)) continue;
           // Close to a wall is a little dearer, so that the way keeps its distance where it can.
           const tight = Math.max(0, COMFORT - (this.room[next] ?? 0));
           const sum = own + Math.hypot(x, z) * CELL * (1 + tight * 3);
-          if (sum >= (cost[next] ?? Infinity) - 1e-6) continue;
+          if (sum + far(this.middle(next), end) > most * 1.3 || sum >= (cost[next] ?? Infinity)) continue;
           cost[next] = sum;
           before[next] = i;
           open.push(next, sum + far(this.middle(next), end));

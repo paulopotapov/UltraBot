@@ -5,12 +5,13 @@ import { Ground, notes, paletteOf, type Palette } from "./building";
 import { Occupancy, REACH } from "./occupancy";
 import type { FloorPlan, Point } from "./plan";
 import { EYE, RobotModel, robotShape, type RobotShape } from "./robot";
-import { Simulation, roomOn, spread, type Robot, type Unit } from "./simulation";
+import { Kit } from "./kit";
+import { Simulation, peopleOn, roomOn, spread, type Encounter, type Goal, type Robot, type Unit } from "./simulation";
 
 export type View = "overview" | "above" | "follow" | "robot";
 
 /** What can be shown on top of the map, or left out. */
-export type Layer = "laser" | "odometry" | "route" | "light";
+export type Layer = "laser" | "odometry" | "route" | "light" | "people";
 
 export interface Reading {
   id: string;
@@ -29,9 +30,14 @@ export interface Reading {
   match: number | null;
 }
 
+/** A meeting of a robot and a person, on one of the floors. */
+export interface Met extends Encounter {
+  floor: string;
+}
+
 interface Options {
   onSelect: (id: string) => void;
-  onRead: (all: Reading[]) => void;
+  onRead: (all: Reading[], goal: Goal | null, met: Met[]) => void;
   /** Width in pixels that a panel covers on the right, so that the picture can move aside. */
   covered?: () => number;
 }
@@ -57,7 +63,12 @@ export class MapScene {
   private ground: Ground | undefined;
   private house = new THREE.Group();
   private route = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false }));
-  private layers: Record<Layer, boolean> = { laser: true, odometry: true, route: true, light: true };
+  private layers: Record<Layer, boolean> = { laser: true, odometry: true, route: true, light: true, people: false };
+  private aimed = "";
+  private goal: Goal | null = null;
+  private goalAt = -1;
+  private walkers: THREE.Group[] = [];
+  private pin = document.createElement("div");
   private sweptAt = 0;
   private fadedAt = 0;
   private shape: RobotShape;
@@ -92,6 +103,8 @@ export class MapScene {
     r.domElement.setAttribute("aria-hidden", "true");
     this.labelLayer.className = "map-labels";
     this.labelLayer.setAttribute("aria-hidden", "true");
+    this.pin.className = "map-pin";
+    this.labelLayer.append(this.pin);
     host.append(r.domElement, this.labelLayer);
 
     const pmrem = new THREE.PMREMGenerator(r);
@@ -143,6 +156,12 @@ export class MapScene {
       now.setUnits(own);
       return now;
     });
+    this.fill();
+  }
+
+  /** People walk on every floor, or on none. */
+  private fill() {
+    for (const s of this.simulations) s.setPeople(this.layers.people ? peopleOn(s.plan) : 0);
   }
 
   private get grid(): Occupancy {
@@ -170,12 +189,31 @@ export class MapScene {
     this.marks = new Marks(this.colors);
     this.scene.add(this.marks.group);
     this.tint();
+    this.walkers.splice(0).forEach((w) => {
+      this.scene.remove(w);
+      free(w);
+    });
     this.build();
   }
 
   setLayers(layers: Record<Layer, boolean>) {
     this.layers = layers;
     this.route.visible = layers.route;
+    this.fill();
+  }
+
+  /** Shows the fastest way of the chosen robot to a place of this floor. */
+  aim(place: string) {
+    this.aimed = place;
+    this.goalAt = -1;
+  }
+
+  /** Sends the chosen robot of this simulation to the place, or back to its round. Nothing leaves the browser. */
+  send(go: boolean) {
+    const r = this.current();
+    if (r && go) this.simulation.send(r.id, this.aimed);
+    else if (r) this.simulation.release(r.id);
+    this.goalAt = -1;
   }
 
   /** Forgets the grid of this floor. The robots find it again with their scanners. */
@@ -305,6 +343,7 @@ export class MapScene {
 
   select(id: string) {
     this.selected = id;
+    this.goalAt = -1;
     for (const [k, l] of this.labels) l.classList.toggle("map-label-on", k === id);
     if (this.view === "follow") this.flyBehind();
   }
@@ -444,13 +483,37 @@ export class MapScene {
       }
       this.ground?.update();
     }
+    if (this.time - this.goalAt > 0.5 || this.goalAt < 0) {
+      this.goalAt = this.time;
+      this.goal = marked ? this.simulation.goal(marked.id, this.aimed) : null;
+    }
     this.marks.update(marked, this.simulation, this.grid, this.layers, this.view !== "robot");
+    this.marks.aim(marked, this.goal);
+    this.walk();
     this.renderer.render(this.scene, this.camera);
     this.placeLabels(robots);
     if (this.time - this.readAt > 0.2) {
       this.readAt = this.time;
-      this.options.onRead(this.simulations.flatMap((s) => s.robots.map((r) => this.read(s, r))));
+      this.options.onRead(
+        this.simulations.flatMap((s) => s.robots.map((r) => this.read(s, r))),
+        this.goal,
+        this.simulations.flatMap((s, i) => s.encounters.map((e) => ({ ...e, floor: this.floors[i]?.name ?? "" }))).sort((a, b) => b.at - a.at).slice(0, 12),
+      );
     }
+  }
+
+  private walk() {
+    const { people } = this.simulation;
+    while (this.walkers.length < people.length) {
+      const w = figure(this.colors);
+      this.walkers.push(w);
+      this.scene.add(w);
+    }
+    this.walkers.forEach((w, i) => {
+      const p = people[i];
+      w.visible = p !== undefined;
+      if (p) w.position.set(p.x, 0, p.z);
+    });
   }
 
   private read(s: Simulation, r: Robot): Reading {
@@ -465,6 +528,13 @@ export class MapScene {
     if (this.labelLayer.hidden) return;
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
+    const to = this.goal && this.simulation.floor.places.find((p) => p.name === this.aimed);
+    this.pin.hidden = !to;
+    if (to) {
+      const p = new THREE.Vector3(to.x, 0.1, to.z).project(this.camera);
+      this.pin.textContent = to.name;
+      this.pin.style.transform = `translate(${(((p.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - p.y) / 2) * h).toFixed(1)}px) translate(-50%, 0.5rem)`;
+    }
     const crowded = this.view !== "follow" && w < 600;
     for (const r of robots) {
       const label = this.labels.get(r.id);
@@ -500,6 +570,17 @@ function free(group: THREE.Object3D) {
       m.dispose();
     }
   });
+}
+
+/** A person: only a shape and a circle around it, because the map knows no more than that somebody is there. */
+function figure(colors: Palette): THREE.Group {
+  const kit = new Kit<"body">();
+  kit.rod("body", 0.19, 1.15, "#ffffff", [0, 0, 0], [0, 0, 0], 20, 0.13);
+  kit.add("body", new THREE.SphereGeometry(0.15, 20, 14), "#ffffff", [0, 1.36, 0]);
+  const person = kit.build({ body: new THREE.MeshLambertMaterial({ color: colors.person }) });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.42, 40).rotateX(-Math.PI / 2), flat(colors.person));
+  ring.position.y = 0.03;
+  return person.add(ring);
 }
 
 /** A flat strip along a line. `along` holds the metres from its start, and the side: 1 or -1. */
@@ -551,6 +632,8 @@ class Marks {
   private been: THREE.Mesh;
   private wheels: THREE.Mesh;
   private ghost: THREE.Mesh;
+  private best: THREE.Mesh;
+  private end: THREE.Mesh;
 
   constructor(colors: Palette) {
     const empty = () => new THREE.BufferGeometry();
@@ -558,6 +641,8 @@ class Marks {
     this.been = new THREE.Mesh(empty(), flat(colors.accent));
     this.wheels = new THREE.Mesh(empty(), flat(colors.odometry));
     this.ghost = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.33, 40).rotateX(-Math.PI / 2), flat(colors.odometry));
+    this.best = new THREE.Mesh(empty(), flat(colors.goal, 0.95));
+    this.end = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.42, 40).rotateX(-Math.PI / 2), flat(colors.goal));
     const g = empty();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array((RAYS + 1) * 3), 3).setUsage(THREE.DynamicDrawUsage));
     g.setIndex(Array.from({ length: RAYS }, (_, k) => [0, k + 1, ((k + 1) % RAYS) + 1]).flat());
@@ -570,8 +655,19 @@ class Marks {
       axis.rotation.y = turn;
       this.pose.add(axis);
     }
-    this.group.add(this.fan, this.been, this.wheels, this.ghost, this.way, this.pose, this.hits);
+    this.group.add(this.fan, this.been, this.wheels, this.ghost, this.way, this.best, this.end, this.pose, this.hits);
     this.group.traverse((o) => (o.frustumCulled = false));
+  }
+
+  /** The fastest way to the place that somebody chose. */
+  aim(r: Robot | undefined, goal: Goal | null) {
+    const line = goal?.way?.line;
+    const to = line?.at(-1);
+    this.best.visible = this.end.visible = r !== undefined && to !== undefined;
+    if (!r || !line || !to) return;
+    this.best.geometry.dispose();
+    this.best.geometry = ribbon([r, ...line], 0.085, 0.028);
+    this.end.position.set(to.x, 0.032, to.z);
   }
 
   update(r: Robot | undefined, simulation: Simulation, grid: Occupancy, layers: Record<Layer, boolean>, whole: boolean) {

@@ -54,6 +54,8 @@ export interface Person extends Point {
   /** Seconds left before the next walk. */
   rest: number;
   blocked: number;
+  /** Seconds without a step since it last got on, whatever it tried. */
+  stuck: number;
 }
 
 /** What a robot did about a person that it saw close by. */
@@ -135,6 +137,19 @@ export function spread(robots: number, rooms: number[]): number[] {
 export function roomOn(plan: Plan): number {
   const { track } = prepare(plan);
   return track.length === 0 ? 0 : Math.max(1, Math.min(MAX_ROBOTS, Math.floor(metres([...track, ...track.slice(0, 1)]) / 20)));
+}
+
+/** How a robot stands to a place that somebody chose for it. */
+export interface Goal {
+  place: string;
+  /** "open": it could go there. "going" and "there": it was sent. "none": no way leads there. */
+  state: "open" | "going" | "there" | "none";
+  way: Way | null;
+}
+
+/** How many people walk on a floor when they are shown: few enough that robots still get on. */
+export function peopleOn(plan: Plan): number {
+  return Math.min(4, Math.max(1, Math.round(metres(prepare(plan).track) / 45)));
 }
 
 interface Body extends Point {
@@ -244,7 +259,7 @@ export class Simulation {
       // Far from every robot, so that nobody appears in front of one.
       const free = (p: Point) => Math.min(10, ...this.robots.map((r) => far(r, p)), ...this.people.map((q) => far(q, p)));
       const start = this.floor.places.reduce((a, b) => (free(b) > free(a) ? b : a));
-      this.people.push({ name: `Person ${i + 1}`, x: start.x, z: start.z, way: [], speed: 0, rest: 1 + i * 2, blocked: 0 });
+      this.people.push({ name: `Person ${i + 1}`, x: start.x, z: start.z, way: [], speed: 0, rest: 1 + i * 2, blocked: 0, stuck: 0 });
     }
   }
 
@@ -267,7 +282,7 @@ export class Simulation {
     }
     const to = p.way[0];
     if (!to) {
-      this.leave(p, []);
+      this.leave(p);
       return;
     }
     const d = far(p, to);
@@ -278,24 +293,32 @@ export class Simulation {
     }
     const dx = (to.x - p.x) / d;
     const dz = (to.z - p.z) / d;
-    const inWay = this.robots.filter((r) => far(r, p) < 1.05 && (r.x - p.x) * dx + (r.z - p.z) * dz > 0);
-    if (inWay.length > 0) {
+    const inWay = this.robots.filter((r) => {
+      const on = (r.x - p.x) * dx + (r.z - p.z) * dz;
+      return on > 0 && on < 1.05 && Math.abs((r.x - p.x) * dz - (r.z - p.z) * dx) < 0.55;
+    });
+    // With robots on every side there is no way around: after a while the person squeezes past them.
+    if (inWay.length > 0 && p.stuck < 8) {
+      p.stuck += dt;
+      // A person looks for a moment, and then walks past the robot or somewhere else.
       p.blocked += dt;
-      if (p.blocked > 4) this.leave(p, inWay);
+      if (p.blocked > 1.2) this.leave(p, p.way.at(-1));
       return;
     }
     p.blocked = 0;
+    p.stuck = inWay.length > 0 ? p.stuck : Math.max(0, p.stuck - dt * 4);
     p.speed = WALK;
     p.x += dx * Math.min(d, WALK * dt);
     p.z += dz * Math.min(d, WALK * dt);
   }
 
-  /** A person sets off to somewhere else: a place, or any point of the route, where robots come past. */
-  private leave(p: Person, robots: Robot[]) {
+  /** A person sets off past the robots: to where it was going, or to a place or any point of the route, where robots come past. */
+  private leave(p: Person, goal?: Point) {
     p.blocked = 0;
     const { places, track } = this.floor;
-    const to = this.random() < 0.6 ? places[Math.floor(this.random() * places.length)] : track[Math.floor(this.random() * track.length)];
-    p.way = (to && this.grid.find(p, to, robots.map((r) => ({ x: r.x, z: r.z, reach: 1.1 })))) ?? [];
+    const other = this.random() < 0.6 ? places[Math.floor(this.random() * places.length)] : track[Math.floor(this.random() * track.length)];
+    const robots = this.robots.filter((r) => far(r, p) < 6).map((r) => ({ x: r.x, z: r.z, reach: 0.68 }));
+    p.way = (goal && this.grid.find(p, goal, robots)) ?? (other && this.grid.find(p, other, robots)) ?? [];
     if (p.way.length === 0) p.rest = 1;
   }
 
@@ -383,11 +406,10 @@ export class Simulation {
       if (this.every(r.held, standing ? 2.5 : 5, dt)) this.goAround(r);
       return true;
     }
-    if (r.ghost > 0) {
-      r.ghost -= dt;
-      return false;
-    }
-    const robots = this.robots.filter((o) => o !== r && this.ahead(r, o, around ? 0.95 : 1.4, around ? 0.45 : 0.55));
+    if (r.ghost > 0) r.ghost -= dt;
+    // Robots that drive the same way queue up, always.
+    const passes = (o: Robot) => r.ghost > 0 && Math.cos(o.heading - r.heading) < 0.5;
+    const robots = this.robots.filter((o) => o !== r && !passes(o) && this.ahead(r, o, around ? 0.95 : 1.4, around ? 0.45 : 0.55));
     r.blocked = robots.length > 0 ? r.blocked + dt : 0;
     if (robots.length > 0) {
       const late = this.robots.indexOf(r) * 0.4;
@@ -423,8 +445,8 @@ export class Simulation {
         const share = d > 0 ? Math.min(1, t / d) : 1;
         const p = { x: from.x + (to.x - from.x) * share, z: from.z + (to.z - from.z) * share };
         if (run + share * d < 2.6 || obstacles.some((o) => far(o, p) < o.reach + 0.5)) continue;
-        const way = this.grid.find(r, p, obstacles);
-        if (!way || metres(way) > run + share * d + 12) return;
+        const way = this.grid.find(r, p, obstacles, run + share * d + 6);
+        if (!way) return;
         r.detour = way;
         if (r.trip) r.trip.way = main.slice(index);
         else r.next = index;
@@ -504,6 +526,18 @@ export class Simulation {
     r.detour = [];
     r.trip = { to, way: way.line, stay: STAY, back: false };
     return true;
+  }
+
+  /** What the map shows about a place that somebody chose for a robot. */
+  goal(id: string, place: string): Goal | null {
+    const r = this.robots.find((x) => x.id === id);
+    if (!r || !this.floor.places.some((p) => p.name === place)) return null;
+    if (r.trip && !r.trip.back && r.trip.to === place) {
+      const line = [...r.trip.way];
+      return { place, state: line.length > 0 ? "going" : "there", way: { line, metres: metres([r, ...line]), seconds: secondsFor(r, line), usual: null } };
+    }
+    const way = this.way(id, place);
+    return { place, state: way ? "open" : "none", way };
   }
 
   /** Lets a robot go back to its round, by the shortest way. */

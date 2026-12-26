@@ -14,6 +14,7 @@ export interface Palette {
   odometry: THREE.Color;
   light: THREE.Color;
   person: THREE.Color;
+  goal: THREE.Color;
 }
 
 export function paletteOf(host: HTMLElement): Palette {
@@ -29,6 +30,7 @@ export function paletteOf(host: HTMLElement): Palette {
     odometry: read("--series-2", "#c9561b"),
     light: read("--map-light", "#58b7ea"),
     person: read("--warn", "#8a5200"),
+    goal: read("--series-1", "#257de0"),
   };
 }
 

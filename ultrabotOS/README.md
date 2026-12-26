@@ -88,12 +88,16 @@ development certificate. `operator` and `viewer` have their own password files.
 ![The live map of the demonstration, whole floor](docs/screenshots/live-map.jpg)
 
 The page `/map` shows up to 14 robots of the fleet. **Status is real, movement is not:** connection, health, services and version come from the server as they change, but no robot reports a position.
-The floor plan, the route, the lamps and the laser scan are simulated in the browser, and the page says so. Nothing on it sends a command to a robot.
+The floor plan, the route, the lamps, the laser scan, the odometry and the people are simulated in the browser, and the page says so. Nothing on it sends a command to a robot.
 
 - A robot moves only while it is online and every critical service is healthy. A crash of `nav-core` in the reliability lab stops it on the map.
-- The map shows only what a mapping program would: walls, doors, the route, and in a lighter tone the floor that a scanner on that route can see. The plan in `src/map/plan.ts` is invented.
+- The map is an occupancy grid with cells of 15 cm: free, occupied or unknown. "Map again" forgets it, and the simulated scanners of the robots find it again.
+- For the chosen robot it shows the laser points, how many of them fit the map, the estimated position, and the way that its wheels alone would report, which drifts from the true one by an invented error.
+- **Fastest route:** choose a place and the map draws the shortest free way there (A*), with metres and seconds next to those of the usual round. The button sends only the robot of the simulation.
+- **People encountered:** invented people walk on the floors. A simulated robot switches its lamp off while it sees one, waits, or goes around, and the page lists each meeting. No robot detects people today, and this is not a safety function.
+- The plans in `src/map/plan.ts` are invented. `frontend/floors.json`, which Git ignores, replaces them with the plan of a real building.
 - The robot model was drawn from the product photo, because no CAD file is available. Only the wheel distance and diameter come from its configuration; every other size is an estimate.
-- `npm run build:demo` in `frontend/` builds the same map without a server, with sample robots, into `dist-demo/`. The same build makes `draw.html`, a page in Portuguese for drawing walls, doors and a route by hand and seeing the 3D map of them at once.
+- `npm run build:demo` in `frontend/` builds the whole dashboard without a server into `dist-demo/`. It shows a recorded run of the lab with 10 virtual robots and refuses every change. The same build makes `draw.html`, a page in Portuguese for drawing walls, doors and a route by hand and seeing the 3D map of them at once.
 
 ## Demonstration
 
@@ -174,12 +178,12 @@ An earlier build was measured in a GitHub Codespace (4 cores of an AMD EPYC 7763
 | --- | --- |
 | Agent and supervisor (C++) | 219 tests, 0 failed: 213 in the normal build and 6 inside a container |
 | Server (Go, with race detector and PostgreSQL) | All 8 packages with tests passed |
-| Dashboard against a mocked API (Playwright) | 77 passed; 4 picture jobs skipped by default |
+| Dashboard against a mocked API (Playwright) | 81 passed; 4 picture jobs skipped by default |
 | Dashboard against the running server | 11 passed: 8 workflow tests and 3 picture jobs |
 | System failure scenarios | 10 of 10 passed, `system-tests-20261224T132023Z.json` |
 | Shell scripts, Compose file, CI file and alert rules | Passed |
 
-Four of the dashboard tests, for the live map, were added later. The first three rows and the last otherwise come from the [test run](https://github.com/paulopotapov/UltraBot/actions/runs/51591502964) of the same commit.
+Eight of the dashboard tests, for the live map, were added later. The first three rows and the last otherwise come from the [test run](https://github.com/paulopotapov/UltraBot/actions/runs/51591502964) of the same commit.
 
 The system scenarios are: corrupted package, disconnect during deployment, failing health checks, invalid signature, network interruption, persistence after full restart, repeated crashes, restart during installation (in this run the robot was still downloading when it was stopped), server killed during rollout, unregistered device.
 

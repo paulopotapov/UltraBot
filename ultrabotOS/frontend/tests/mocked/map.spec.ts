@@ -1,7 +1,7 @@
 import * as data from "./data";
 import { SAMPLES, open, prepare, segment } from "../../src/map/plan";
 import { CELL, FREE, OCCUPIED, Occupancy } from "../../src/map/occupancy";
-import { Simulation, near, spread } from "../../src/map/simulation";
+import { Simulation, near, peopleOn, spread } from "../../src/map/simulation";
 import { expect, test } from "./mock";
 
 // Drawing in software is slow, so the map gets more time than other pages.
@@ -13,7 +13,7 @@ test("the map follows the state that the server reports", async ({ page, mock })
   await expect(page.locator(".map-canvas")).toBeVisible({ timeout: 60_000 });
   const robots = page.getByRole("region", { name: "Robots" });
   await expect(robots.getByRole("listitem")).toHaveCount(data.devices().length);
-  await expect(page.getByText("Positions, laser, odometry and lamps are simulated in this browser, and the floor plan is")).toBeVisible();
+  await expect(page.getByText("Positions, laser, odometry, lamps and people are simulated in this browser, and the floor plan is")).toBeVisible();
 
   // Failed navigation, and offline: both stand still.
   await robots.getByRole("button", { name: /ubot-004/ }).click();
@@ -52,6 +52,25 @@ test("each floor has its own robots, and choosing a robot shows its floor", asyn
   await robots.getByRole("button", { name: /ubot-001/ }).click();
   await expect(second).toHaveAttribute("aria-pressed", "false");
   await expect(robots.getByRole("definition").filter({ hasText: "Floor 1" })).toBeVisible({ timeout: 30_000 });
+});
+
+test("shows the fastest route to a place, and sends only the simulated robot", async ({ page, mock }) => {
+  expect(mock.signedIn).toBe(true);
+  await page.goto("/map");
+  await expect(page.locator(".map-canvas")).toBeVisible({ timeout: 60_000 });
+  const route = page.getByRole("group", { name: "Fastest route" });
+  await route.getByRole("combobox").selectOption("Room 16");
+  await expect(route).toContainText(/\d+\.\d m, \d+ s/, { timeout: 30_000 });
+  const writes: string[] = [];
+  page.on("request", (r) => r.method() !== "GET" && writes.push(r.url()));
+  await route.getByRole("button", { name: "Send in the simulation" }).click();
+  await expect(route).toContainText("to go", { timeout: 30_000 });
+  await route.getByRole("button", { name: "Back to its round" }).click();
+  await expect(route.getByRole("button", { name: "Send in the simulation" })).toBeVisible({ timeout: 30_000 });
+  expect(writes).toEqual([]);
+
+  await expect(page.getByRole("region", { name: /People encountered/ })).toContainText("The people are invented");
+  await page.getByRole("checkbox", { name: "People" }).uncheck();
 });
 
 test("without 3D the list of robots still works", async ({ page, mock }) => {
@@ -114,6 +133,40 @@ test("doors open the walls of a drawn plan, and the route becomes a round", () =
       touched += simulation.robots.filter((r) => near(simulation.floor.walls, r, 0.31).length > 0).length;
     }
     expect(touched).toBe(0);
+    for (const r of simulation.robots) expect(r.driven).toBeGreaterThan(150);
+  }
+});
+
+test("the fastest route is never longer than the round, and robots keep away from people", () => {
+  for (const { plan } of SAMPLES) {
+    const units = Array.from({ length: 3 }, (_, i) => ({ id: String(i), running: true, tone: "good" as const }));
+    const simulation = new Simulation(plan, units, peopleOn(plan));
+    for (const { name } of simulation.floor.places) {
+      const way = simulation.way("0", name);
+      if (!way) throw new Error(`no way to ${name}`);
+      if (way.usual) expect(way.metres).toBeLessThan(way.usual.metres + 1);
+    }
+    const goal = simulation.floor.places.at(-1)?.name ?? "";
+    expect(simulation.send("0", goal)).toBe(true);
+    expect(simulation.goal("0", goal)?.state).toBe("going");
+
+    let arrived = false;
+    let closest = Infinity;
+    for (let t = 0; t < 600; t += 0.2) {
+      simulation.advance(0.2);
+      arrived ||= simulation.goal("0", goal)?.state === "there";
+      for (const r of simulation.robots) {
+        for (const p of simulation.people) {
+          const d = Math.hypot(p.x - r.x, p.z - r.z);
+          closest = Math.min(closest, d);
+          // Closer than this there is no room for a wall in between, so the robot sees the person.
+          if (d < 0.8) expect(r.lamp).toBe(false);
+        }
+      }
+    }
+    expect(arrived).toBe(true);
+    expect(closest).toBeGreaterThan(0.45);
+    expect(simulation.encounters.length).toBeGreaterThan(3);
     for (const r of simulation.robots) expect(r.driven).toBeGreaterThan(150);
   }
 });

@@ -40,7 +40,7 @@ function Fleet({ devices }: { devices: Device[] }) {
       units={units}
       note={
         <>
-          {recorded.notice ? "Robot status is from a recording" : "Robot status is live"}. Positions, laser, odometry and lamps are simulated in this browser, and the floor plan is {INVENTED ? "invented" : "drawn by hand"}. Cells are 15 cm wide.
+          {recorded.notice ? "Robot status is from a recording" : "Robot status is live"}. Positions, laser, odometry, lamps and people are simulated in this browser, and the floor plan is {INVENTED ? "invented" : "drawn by hand"}. Cells are 15 cm wide.
           {devices.length > CAPACITY && ` Showing ${CAPACITY} of ${plural(devices.length, "device")}.`}
         </>
       }
