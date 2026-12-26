@@ -1,7 +1,7 @@
 .map {
   --map-free: #ffffff;
   --map-unknown: #ccd7d5;
-  --map-occupied: #2f4b4a;
+  --map-occupied: #f8e7a8;
   --map-light: #58b7ea;
   display: grid;
   grid-template: auto auto minmax(0, 1fr) auto auto / minmax(0, 1fr) 18.5rem;

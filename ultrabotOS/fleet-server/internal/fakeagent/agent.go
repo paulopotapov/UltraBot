@@ -313,8 +313,13 @@ func (a *Agent) inventory() *pb.Inventory {
 func (a *Agent) Event(kind, severity, service, experiment string, attrs map[string]string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.event(time.Now().UnixMilli(), kind, severity, service, experiment, attrs)
+}
+
+// event is Event for a caller that holds the lock.
+func (a *Agent) event(at int64, kind, severity, service, experiment string, attrs map[string]string) {
 	id := store.NewID()
-	m := &pb.AgentMessage{Body: &pb.AgentMessage_Event{Event: &pb.DeviceEvent{EventId: id, AtMs: time.Now().UnixMilli(), Kind: kind, Severity: severity,
+	m := &pb.AgentMessage{Body: &pb.AgentMessage_Event{Event: &pb.DeviceEvent{EventId: id, AtMs: at, Kind: kind, Severity: severity,
 		Service: service, ExperimentId: experiment, Attrs: attrs}}}
 	a.unacked[id] = m
 	a.order = append(a.order, id)
@@ -324,8 +329,22 @@ func (a *Agent) Event(kind, severity, service, experiment string, attrs map[stri
 func (a *Agent) setService(name string, s pb.ServiceState) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.set(time.Now().UnixMilli(), name, s)
+}
+
+// change sets the state of a service and reports it in one step, with one time. Between two steps a heartbeat could carry the new state
+// long before the event, whenever the computer pauses this process, and the server would measure two different moments.
+func (a *Agent) change(name string, s pb.ServiceState, kind, severity string, attrs map[string]string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	at := time.Now().UnixMilli()
+	a.set(at, name, s)
+	a.event(at, kind, severity, name, "", attrs)
+}
+
+func (a *Agent) set(at int64, name string, s pb.ServiceState) {
 	if v := a.services[name]; v != nil && v.State != s {
-		v.State, v.SinceMs = s, time.Now().UnixMilli()
+		v.State, v.SinceMs = s, at
 	}
 }
 
@@ -337,8 +356,7 @@ func (a *Agent) Measure(memBytes uint64, rttMs float64) {
 }
 
 func (a *Agent) FailService(name string) {
-	a.setService(name, pb.ServiceState_SERVICE_FAILED)
-	a.Event("service.failed", "critical", name, "", nil)
+	a.change(name, pb.ServiceState_SERVICE_FAILED, "service.failed", "critical", nil)
 }
 
 func (a *Agent) finish(id string, s pb.CommandState, msg string, lines ...string) {
@@ -571,12 +589,10 @@ func (a *Agent) fault(cmd string, f *pb.InjectFault) {
 		if f.Kind == pb.InjectFault_PROCESS_HANG {
 			kind, state = "service.unhealthy", pb.ServiceState_SERVICE_UNHEALTHY
 		}
-		a.setService(f.Service, state)
-		a.Event(kind, "warning", f.Service, "", map[string]string{"exit_signal": "9"})
+		a.change(f.Service, state, kind, "warning", map[string]string{"exit_signal": "9"})
 		if !b.NeverRecover {
 			time.Sleep(150 * time.Millisecond)
-			a.setService(f.Service, pb.ServiceState_SERVICE_HEALTHY)
-			a.Event("service.recovered", "info", f.Service, "", map[string]string{"down_ms": "150"})
+			a.change(f.Service, pb.ServiceState_SERVICE_HEALTHY, "service.recovered", "info", map[string]string{"down_ms": "150"})
 		}
 	case pb.InjectFault_NETWORK_LOSS:
 		a.Block(true)
